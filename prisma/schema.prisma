@@ -1,5 +1,6 @@
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -487,6 +488,9 @@ model CoverRequest {
 
   events CoverRequestEvent[]
 
+  // At most one unresolved request per assignment. Keep the status list in
+  // sync with ACTIVE_REQUEST_STATUSES in cover-request.utils.ts.
+  @@unique([shiftAssignmentId], map: "cover_requests_one_active_per_assignment", where: raw("status IN ('OPEN', 'PENDING_USER', 'DECLINED')"))
   @@index([storeId, status])
   @@index([shiftAssignmentId])
   @@index([swapAssignmentId])

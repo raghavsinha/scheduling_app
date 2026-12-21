@@ -16,6 +16,7 @@ describe('Assignment handlers',()=>{
   let db: ReturnType<typeof createMockDatabase>;
   beforeEach(()=>{
     db=createMockDatabase();
+    db.$transaction.mockImplementation((async (cb:any)=>cb(db)) as any);
     db.scheduleDay.findFirst.mockResolvedValue(day as any);
     db.storeUser.findUnique.mockResolvedValue(membership as any);
     db.workType.findFirst.mockResolvedValue({id:'work'} as any);

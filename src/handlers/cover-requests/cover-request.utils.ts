@@ -5,6 +5,7 @@ import { NotFoundError } from '../../common/errors/not-found.error';
 import { ValidationError } from '../../common/errors/validation.error';
 import { SameDayAssignmentSummary } from './cover-request.types';
 export type CoverDb=DatabaseExecutor;
+// Must match the WHERE clause of the partial unique index cover_requests_one_active_per_assignment.
 export const ACTIVE_REQUEST_STATUSES:CoverRequestStatus[]=[CoverRequestStatus.OPEN,CoverRequestStatus.PENDING_USER,CoverRequestStatus.DECLINED];
 export async function validateActiveStoreUser(db:CoverDb,storeId:string,userId:string) {
   const member=await db.storeUser.findUnique({where:{storeId_userId:{storeId,userId}}});

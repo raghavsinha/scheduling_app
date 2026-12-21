@@ -1,11 +1,11 @@
 import { CoverRequestType } from '@prisma/client';
-import { DatabaseClient } from '../../database/database-client.type';
+import { DatabaseExecutor } from '../../database/database-client.type';
 import { ValidationError } from '../../common/errors/validation.error';
 import { availabilitySignals,loadAvailability } from '../schedule-builder/schedule-builder.utils';
 import { CoverRequestValidationResult,CoverRequestWarning } from './cover-request.types';
 import {assertRequesterOwnsAssignment,getPublishedAssignment,getSameDayAssignments,sameDaySummary,validateActiveStoreUser,validateNoResultingOverlap,validateQualification} from './cover-request.utils';
 export interface ValidateCoverRequestInput {storeId:string;shiftAssignmentId:string;requestingUserId:string;requestType:CoverRequestType;coveringUserId?:string;swapAssignmentId?:string;}
-export async function validateCoverRequest(db:DatabaseClient,input:ValidateCoverRequestInput):Promise<CoverRequestValidationResult>{
+export async function validateCoverRequest(db:DatabaseExecutor,input:ValidateCoverRequestInput):Promise<CoverRequestValidationResult>{
   const reasons:string[]=[]; const warnings:CoverRequestWarning[]=[];
   const source=await getPublishedAssignment(db,input.storeId,input.shiftAssignmentId);
   assertRequesterOwnsAssignment(source.userId,input.requestingUserId);

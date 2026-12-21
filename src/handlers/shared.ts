@@ -1,4 +1,4 @@
-import { DatabaseExecutor } from '../database/database-client.type';
+import { DatabaseExecutor, TransactionClient } from '../database/database-client.type';
 import { NotFoundError } from '../common/errors/not-found.error';
 import { ValidationError } from '../common/errors/validation.error';
 
@@ -43,4 +43,32 @@ export async function requireMembership(db: DatabaseExecutor, storeId: string, u
     throw new ValidationError('Active store membership is required.');
   }
   return membership;
+}
+
+/**
+ * Row locks, held until the surrounding transaction ends. Only meaningful on a
+ * transaction client. Lock order everywhere: schedule, cover request, then
+ * members sorted by user id, so concurrent callers cannot deadlock.
+ */
+
+/** Serializes every change to one employee's shifts in a store. */
+export async function lockMembers(tx: TransactionClient, storeId: string, userIds: Array<string | null | undefined>) {
+  const ids = [...new Set(userIds.filter((id): id is string => Boolean(id)))].sort();
+  if (!ids.length) return;
+  await tx.$queryRaw`SELECT user_id FROM store_users
+    WHERE store_id = ${storeId}::uuid AND user_id = ANY(${ids}::uuid[])
+    ORDER BY user_id FOR NO KEY UPDATE`;
+}
+
+/** Blocks publishing (or other updates) of the schedule owning this day until the transaction ends. */
+export async function lockScheduleOfDay(tx: TransactionClient, storeId: string, scheduleDayId: string) {
+  await tx.$queryRaw`SELECT s.id FROM schedules s
+    JOIN schedule_weeks w ON w.schedule_id = s.id
+    JOIN schedule_days d ON d.schedule_week_id = w.id
+    WHERE d.id = ${scheduleDayId}::uuid AND s.store_id = ${storeId}::uuid
+    FOR SHARE OF s`;
+}
+
+export async function lockCoverRequest(tx: TransactionClient, coverRequestId: string) {
+  await tx.$queryRaw`SELECT id FROM cover_requests WHERE id = ${coverRequestId}::uuid FOR NO KEY UPDATE`;
 }

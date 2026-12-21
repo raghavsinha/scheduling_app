@@ -1,4 +1,4 @@
-import { DatabaseClient } from '../../database/database-client.type';
+import { DatabaseClient,DatabaseExecutor } from '../../database/database-client.type';
 import { NotFoundError } from '../../common/errors/not-found.error';
 import { ScheduleStatus } from '@prisma/client';
 
@@ -12,7 +12,7 @@ export async function loadBuilderSchedule(db:DatabaseClient,storeId:string,sched
   if(!schedule) throw new NotFoundError('Schedule not found.');
   return schedule;
 }
-export async function loadAvailability(db:DatabaseClient,storeId:string,userId:string,date:Date) {
+export async function loadAvailability(db:DatabaseExecutor,storeId:string,userId:string,date:Date) {
   // Prefer the period covering this date; don't misrepresent a past or future period as current.
   return db.userAvailability.findFirst({where:{storeId,userId,availabilityPeriod:{startDate:{lte:date},endDate:{gte:date}}},include:{dayAvailability:true,shiftPreferences:true}});
 }

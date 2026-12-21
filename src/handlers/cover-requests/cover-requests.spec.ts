@@ -1,4 +1,4 @@
-import { CoverRequestStatus as Status, CoverRequestType as Type, ScheduleStatus, UserType } from '@prisma/client';
+import { CoverRequestStatus as Status, CoverRequestType as Type, Prisma, ScheduleStatus, UserType } from '@prisma/client';
 import { createMockDatabase, MockDatabaseClient } from '../../test/database.mock';
 import { ConflictError } from '../../common/errors/conflict.error';
 import { ValidationError } from '../../common/errors/validation.error';
@@ -68,6 +68,20 @@ describe('Cover request handlers — recovered tests adapted to Batch 5A',()=>{
   const r=await createCoverRequest(db,{storeId:'store',shiftAssignmentId:'source',requestingUserId:'requester',coveringUserId:'target',requestType:Type.COVER});
   expect(r.status).toBe(Status.PENDING_USER);
   expect(db.coverRequestEvent.create).toHaveBeenCalledWith({data:expect.objectContaining({eventType:'CREATED'})});
+ });
+ it('maps a lost race on the active-request unique index to ConflictError',async()=>{
+  db.coverRequest.findFirst.mockResolvedValue(null);published();qualified();db.shiftAssignment.findMany.mockResolvedValue([]);
+  db.coverRequest.create.mockRejectedValue(new Prisma.PrismaClientKnownRequestError('Unique constraint failed',{code:'P2002',clientVersion:'test'}));
+  await expect(createCoverRequest(db,{storeId:'store',shiftAssignmentId:'source',requestingUserId:'requester',requestType:Type.COVER})).rejects.toBeInstanceOf(ConflictError);
+ });
+ it('locks the request, then both employees, before reading shifts on accept',async()=>{
+  db.coverRequest.findFirst.mockResolvedValue(request as any);published();qualified();db.shiftAssignment.findMany.mockResolvedValue([]);done(Status.ACCEPTED,{resolvedAt:now});
+  await acceptCoverRequest(db,{storeId:'store',coverRequestId:'req',actorUserId:'target'});
+  const sql=db.$queryRaw.mock.calls.map(c=>(c[0] as unknown as string[]).join('?'));
+  expect(sql[0]).toContain('FROM cover_requests');
+  expect(sql[1]).toContain('FROM store_users');
+  expect(db.$queryRaw.mock.calls[1]).toContainEqual(['requester','target']);
+  expect(db.$queryRaw.mock.invocationCallOrder[1]).toBeLessThan(db.shiftAssignment.findFirst.mock.invocationCallOrder[0]);
  });
  it('declines a directed request without preventing a later redirect',async()=>{
   db.coverRequest.findFirst.mockResolvedValue(request as any);done(Status.DECLINED);

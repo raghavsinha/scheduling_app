@@ -3,16 +3,21 @@ import { DatabaseClient } from '../../database/database-client.type';
 import { ConflictError } from '../../common/errors/conflict.error';
 import { NotFoundError } from '../../common/errors/not-found.error';
 import { ValidationError } from '../../common/errors/validation.error';
+import { lockCoverRequest,lockMembers } from '../shared';
 import { CoverRequestView } from './cover-request.types';
 import { coverRequestInclude,mapCoverRequest } from './cover-request.mapper';
 import { assertRequesterOwnsAssignment,createCoverEvent,getPublishedAssignment,getSameDayAssignments,validateNoResultingOverlap,validateQualification } from './cover-request.utils';
 export async function acceptCoverRequest(db:DatabaseClient,input:{storeId:string;coverRequestId:string;actorUserId:string}):Promise<CoverRequestView>{
   return db.$transaction(async tx=>{
+    // Lock the request, then both employees whose shifts change, before reading any shifts:
+    // concurrent accepts/edits touching the same person then see each other's committed changes.
+    await lockCoverRequest(tx,input.coverRequestId);
     const request=await tx.coverRequest.findFirst({where:{id:input.coverRequestId,storeId:input.storeId}});
     if(!request)throw new NotFoundError('Cover request not found.');
     if(request.status!==CoverRequestStatus.OPEN&&request.status!==CoverRequestStatus.PENDING_USER)throw new ConflictError('Cover request is not available.');
     if(input.actorUserId===request.requestingUserId)throw new ValidationError('Requester cannot accept their own request.');
     if(request.coveringUserId&&request.coveringUserId!==input.actorUserId)throw new ValidationError('Cover request is directed to a different employee.');
+    await lockMembers(tx,input.storeId,[input.actorUserId,request.requestingUserId]);
     const source=await getPublishedAssignment(tx,input.storeId,request.shiftAssignmentId);
     assertRequesterOwnsAssignment(source.userId,request.requestingUserId);
     await validateQualification(tx,input.storeId,input.actorUserId,source.workTypeId);

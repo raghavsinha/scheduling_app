@@ -4,6 +4,7 @@ import { DatabaseClient } from '../database/database-client.type';
 import { requireMembership } from '../handlers/shared';
 import { ValidationError } from '../common/errors/validation.error';
 import { ResolveActor } from './auth';
+import { healthResponse } from './responses';
 import { ForbiddenError, registerErrorHandling, UnauthorizedError } from './errors';
 import { storeRoutes, storeScopedRoutes } from './routes/stores.routes';
 import { storeUserRoutes } from './routes/store-users.routes';
@@ -48,7 +49,13 @@ export function buildApp(options: AppOptions): FastifyInstance {
     request.actor = actor;
   });
 
-  app.get('/health', { config: { public: true } }, async () => ({ status: 'ok' }));
+  // Every route must declare its response schemas: they are the API's output contract.
+  app.addHook('onRoute', (route) => {
+    if (!route.schema?.response) throw new Error(`Route ${route.method} ${route.url} has no response schema.`);
+  });
+
+  app.get('/health', { config: { public: true }, schema: { response: { 200: healthResponse } } },
+    async () => ({ status: 'ok' as const }));
 
   const db = options.db;
   // /stores (create, list) — any authenticated user.

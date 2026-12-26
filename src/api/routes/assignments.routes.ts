@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { RouteOptions } from '../app';
+import { assignmentResponse, eligibilityResponse, noContent } from '../responses';
 import { adminOnly } from '../auth';
 import { id, localTime, storeParams } from '../schemas';
 import { getAssignment } from '../../handlers/assignments/get-assignment.handler';
@@ -16,25 +17,25 @@ const params = storeParams.extend({ assignmentId: id });
  * e.g. to look at a shift before asking for cover. userId null = unfilled slot.
  */
 export const assignmentRoutes: FastifyPluginAsyncZod<RouteOptions> = async (app, { db }) => {
-  app.post('/schedule-days/:scheduleDayId/assignments', { preHandler: adminOnly, schema: {
+  app.post('/schedule-days/:scheduleDayId/assignments', { preHandler: adminOnly, schema: { response: { 201: assignmentResponse },
     params: storeParams.extend({ scheduleDayId: id }),
     body: z.object({ userId: id.nullable().optional(), workTypeId: id, shiftTypeId: id.nullable().optional(),
       startTime: localTime, endTime: localTime }) } },
   async (request, reply) => reply.code(201).send(await createAssignment(db, {
     ...request.params, ...request.body, actorUserId: request.actor.userId })));
 
-  app.get('/assignments/:assignmentId', { schema: { params } }, async (request) => getAssignment(db, request.params));
+  app.get('/assignments/:assignmentId', { schema: { response: { 200: assignmentResponse }, params } }, async (request) => getAssignment(db, request.params));
 
-  app.patch('/assignments/:assignmentId', { preHandler: adminOnly, schema: { params,
+  app.patch('/assignments/:assignmentId', { preHandler: adminOnly, schema: { response: { 200: assignmentResponse }, params,
     body: z.object({ userId: id.nullable().optional(), workTypeId: id.optional(), shiftTypeId: id.nullable().optional(),
       startTime: localTime.optional(), endTime: localTime.optional() }) } },
   async (request) => updateAssignment(db, { ...request.params, ...request.body, actorUserId: request.actor.userId }));
 
-  app.delete('/assignments/:assignmentId', { preHandler: adminOnly, schema: { params } }, async (request, reply) => {
+  app.delete('/assignments/:assignmentId', { preHandler: adminOnly, schema: { response: { 204: noContent }, params } }, async (request, reply) => {
     await deleteAssignment(db, { ...request.params, actorUserId: request.actor.userId });
     return reply.code(204).send();
   });
 
-  app.get('/assignments/:assignmentId/eligibility', { preHandler: adminOnly, schema: { params } },
+  app.get('/assignments/:assignmentId/eligibility', { preHandler: adminOnly, schema: { response: { 200: eligibilityResponse }, params } },
     async (request) => getAssignmentEligibility(db, request.params));
 };

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { CoverRequestStatus, CoverRequestType } from '@prisma/client';
 import { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { RouteOptions } from '../app';
+import { coverRequestResponse, coverValidationResponse } from '../responses';
 import { id, storeParams } from '../schemas';
 import { listCoverRequests } from '../../handlers/cover-requests/list-cover-requests.handler';
 import { getCoverRequest } from '../../handlers/cover-requests/get-cover-request.handler';
@@ -23,29 +24,29 @@ const draft = z.object({ shiftAssignmentId: id, requestType, coveringUserId: id.
  * request (requester, recipient, any qualified employee, or an admin for viewing).
  */
 export const coverRequestRoutes: FastifyPluginAsyncZod<RouteOptions> = async (app, { db }) => {
-  app.get('/cover-requests', { schema: { params: storeParams, querystring: z.object({
+  app.get('/cover-requests', { schema: { response: { 200: z.array(coverRequestResponse) }, params: storeParams, querystring: z.object({
     mode: z.enum(['MY_REQUESTS', 'AVAILABLE', 'ADMIN']).default('MY_REQUESTS'),
     status: z.enum(CoverRequestStatus).optional(), requestType: requestType.optional() }) } },
   async (request) => listCoverRequests(db, { storeId: request.params.storeId, actorUserId: request.actor.userId, ...request.query }));
 
-  app.get('/cover-requests/:coverRequestId', { schema: { params } },
+  app.get('/cover-requests/:coverRequestId', { schema: { response: { 200: coverRequestResponse }, params } },
     async (request) => getCoverRequest(db, { ...request.params, actorUserId: request.actor.userId }));
 
   // Preflight: what would happen, with warnings, without creating anything.
-  app.post('/cover-requests/validate', { schema: { params: storeParams, body: draft } },
+  app.post('/cover-requests/validate', { schema: { response: { 200: coverValidationResponse }, params: storeParams, body: draft } },
     async (request) => validateCoverRequest(db, { storeId: request.params.storeId, requestingUserId: request.actor.userId, ...request.body }));
 
-  app.post('/cover-requests', { schema: { params: storeParams, body: draft } },
+  app.post('/cover-requests', { schema: { response: { 201: coverRequestResponse }, params: storeParams, body: draft } },
     async (request, reply) => reply.code(201).send(await createCoverRequest(db, {
       storeId: request.params.storeId, requestingUserId: request.actor.userId, ...request.body })));
 
   const actions = { accept: acceptCoverRequest, decline: declineCoverRequest, open: makeCoverRequestOpen, cancel: cancelCoverRequest };
   for (const [action, handler] of Object.entries(actions)) {
-    app.post(`/cover-requests/:coverRequestId/${action}`, { schema: { params } },
+    app.post(`/cover-requests/:coverRequestId/${action}`, { schema: { response: { 200: coverRequestResponse }, params } },
       async (request) => handler(db, { ...request.params, actorUserId: request.actor.userId }));
   }
 
-  app.post('/cover-requests/:coverRequestId/redirect', { schema: { params,
+  app.post('/cover-requests/:coverRequestId/redirect', { schema: { response: { 200: coverRequestResponse }, params,
     body: z.object({ coveringUserId: id, requestType, swapAssignmentId: id.optional() }) } },
   async (request) => redirectCoverRequest(db, { ...request.params, ...request.body, actorUserId: request.actor.userId }));
 };

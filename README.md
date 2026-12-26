@@ -48,7 +48,7 @@ A staff-scheduling backend for restaurants and similar shops (the demo seed is a
 - `docker-compose.yml` runs Postgres 17 with user, password and database all named `scheduler`, plus a named volume. The local `.env` currently points at a database called `scheduler_validation`, not `scheduler`.
 - Jest 30 with ts-jest. The config is `jest.config.cjs`, and tests are the `*.spec.ts` files under `src/`. Unit tests use `jest-mock-extended` deep mocks of the Prisma client, never a real database.
 - npm scripts in `package.json`: dev (local API server), start (the compiled server), build, typecheck, test, test:watch, db:generate, db:migrate, db:seed. The DB smoke scripts in `src/dev/` run directly with tsx.
-- State as of the last session: typecheck and build pass, all 120 unit tests pass (102 handler tests and 18 API tests), and the concurrency and API smoke scripts pass against a real Postgres.
+- State as of the last session: typecheck and build pass, all 122 unit tests pass (102 handler tests and 20 API tests), and the concurrency and API smoke scripts pass against a real Postgres.
 
 ### Recovery history
 
@@ -379,6 +379,12 @@ Fastify 5 with Zod 4, through `fastify-type-provider-zod`. Zod checks only the r
   - Fastify's own client errors, such as malformed JSON, keep their status.
   - Anything else gives a generic 500 that hides the real message, and is logged.
   - Unknown routes get a JSON 404.
+- **`responses.ts`:** the output contract. There is one strict Zod schema per view (store, member, work type, shift type, template, availability period and submission, assignment, schedule, builder view, eligibility, schedule validation, cover request, cover preflight, health), mirroring the domain models.
+  - Every route declares a schema for each success status, with 204 routes declaring an empty body.
+  - TypeScript checks that each route's return value matches its schema.
+  - Fastify validates each response while serializing it. Because the objects are strict, an added, missing or renamed field fails as a logged 500 rather than silently reaching clients.
+  - The app refuses to start if any route is registered without response schemas.
+  - The cover preflight's same-day assignment times are full ISO timestamps, unlike the hour-minute text used elsewhere.
 - **`schemas.ts`:** shared request schemas for IDs, dates, times, weekdays, optional text, query-string booleans and the store path parameters.
 - **`server.ts`:** the local server. It uses the dev header, listens on 127.0.0.1 at the port from the environment (default 3000), and shuts down cleanly. Run it with `npm run dev`, which uses tsx in watch mode.
 - **`routes/`:** one file per area. All paths below are under a store's path unless noted. Creates return 201 and deletes return 204.
@@ -391,9 +397,18 @@ Fastify 5 with Zod 4, through `fastify-type-provider-zod`. Zod checks only the r
   - **schedules:** admins list everything; employees never see drafts (left out of lists, and not found when fetched). Admins create, add and remove weeks, publish, delete, and use the builder and validation views.
   - **assignments:** admins create a slot on a schedule day, update, delete, and view eligibility. Members can fetch a single assignment.
   - **cover requests:** any member. List (my requests by default, or available, or admin), get, preflight check, create, and the actions accept, decline, open, cancel and redirect. The requester and actor always come from the caller, never from the request body.
-- **Tests.** `src/api/api.spec.ts` has 18 tests that inject requests against a mocked database. They cover login, store access, admin guards, the status-code mapping, hidden drafts, the availability self-or-admin rule, and that the cover requester can't be spoofed.
+- **Tests.** `src/api/api.spec.ts` has 20 tests that inject requests against a mocked database. They cover login, store access, admin guards, the status-code mapping, the response contract (startup rejects a route without a schema; a response that breaks its schema becomes a 500), hidden drafts, the availability self-or-admin rule, and that the cover requester can't be spoofed.
   - The Jest config compiles the ESM-only `cookie` package, which Fastify's inject helper needs. Its patterns match both path separators so they work on Windows.
-  - `src/dev/test-api.ts` is a smoke test over real HTTP against a running server (the API_URL setting defaults to port 3000). It walks the full flow with 21 checks: admin builds and publishes a schedule, Bob asks for cover, David accepts, with permission, overlap and duplicate checks along the way.
+  - `src/dev/test-api.ts` covers every route over real HTTP against a running server (the API_URL setting defaults to port 3000). It sends 92 requests through a realistic scenario:
+    - create, rename and delete a store;
+    - member management;
+    - create, update and archive for each kind of configuration;
+    - the availability period lifecycle and submissions;
+    - building a schedule from a template, adding and removing weeks, filling slots, validating, publishing and deleting a draft;
+    - every cover-request transition, including a swap;
+    - permission refusals, conflicts and validation failures along the way.
+
+    It then builds the app's route table in-process and fails if any route was never called; all 61 currently are. Because the server validates every response against its schema, a passing run also confirms every response shape. It creates its own records far in the future and deletes them, so it can be re-run.
 
 ### Concurrency model
 
@@ -414,7 +429,7 @@ Fastify 5 with Zod 4, through `fastify-type-provider-zod`. Zod checks only the r
 ### Suggested next steps
 
 1. Add the Lambda entry point (an API Gateway adapter around the app factory) and Cognito: an identity function that reads JWT claims, plus a Cognito user ID column on users.
-2. Add response schemas and an OpenAPI document (generated from the Zod schemas), then generate a typed client for the frontend.
+2. Generate an OpenAPI document from the existing request and response schemas (`@fastify/swagger` with the type provider's transform), then generate a typed client for the frontend.
 3. Decide on admin approval of covers (PENDING_ADMIN), request expiry (EXPIRED) and schedule archiving.
 4. Optionally run validate-schedule as a gate inside publish-schedule.
 5. Close the remaining concurrency gaps listed above.

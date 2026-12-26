@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { AvailabilityEntryMode } from '@prisma/client';
 import { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { RouteOptions } from '../app';
+import { availabilityPeriodResponse, noContent, userAvailabilityResponse } from '../responses';
 import { adminOnly, assertSelfOrAdmin, isAdmin } from '../auth';
 import { dayType, id, isoDate, localTime, queryFlag, storeParams } from '../schemas';
 import { listAvailabilityPeriods } from '../../handlers/availability-periods/list-availability-periods.handler';
@@ -25,46 +26,46 @@ const entryMode = z.enum(AvailabilityEntryMode);
  * .../submissions — employees manage their own submission; admins see and manage everyone's.
  */
 export const availabilityRoutes: FastifyPluginAsyncZod<RouteOptions> = async (app, { db }) => {
-  app.get('/availability-periods', { schema: { params: storeParams, querystring: z.object({ onlyOpen: queryFlag }) } },
+  app.get('/availability-periods', { schema: { response: { 200: z.array(availabilityPeriodResponse) }, params: storeParams, querystring: z.object({ onlyOpen: queryFlag }) } },
     async (request) => listAvailabilityPeriods(db, { storeId: request.params.storeId, onlyOpen: request.query.onlyOpen }));
 
-  app.get('/availability-periods/:availabilityPeriodId', { schema: { params: periodParams } },
+  app.get('/availability-periods/:availabilityPeriodId', { schema: { response: { 200: availabilityPeriodResponse }, params: periodParams } },
     async (request) => getAvailabilityPeriod(db, request.params));
 
-  app.post('/availability-periods', { preHandler: adminOnly, schema: { params: storeParams,
+  app.post('/availability-periods', { preHandler: adminOnly, schema: { response: { 201: availabilityPeriodResponse }, params: storeParams,
     body: z.object({ startDate: isoDate, endDate: isoDate, entryMode, isOpen: z.boolean().optional() }) } },
   async (request, reply) => reply.code(201).send(await createAvailabilityPeriod(db, { storeId: request.params.storeId, ...request.body })));
 
-  app.patch('/availability-periods/:availabilityPeriodId', { preHandler: adminOnly, schema: { params: periodParams,
+  app.patch('/availability-periods/:availabilityPeriodId', { preHandler: adminOnly, schema: { response: { 200: availabilityPeriodResponse }, params: periodParams,
     body: z.object({ startDate: isoDate.optional(), endDate: isoDate.optional(),
       entryMode: entryMode.optional(), isOpen: z.boolean().optional() }) } },
   async (request) => updateAvailabilityPeriod(db, { ...request.params, ...request.body }));
 
-  app.post('/availability-periods/:availabilityPeriodId/open', { preHandler: adminOnly, schema: { params: periodParams } },
+  app.post('/availability-periods/:availabilityPeriodId/open', { preHandler: adminOnly, schema: { response: { 200: availabilityPeriodResponse }, params: periodParams } },
     async (request) => openAvailabilityPeriod(db, request.params));
 
-  app.post('/availability-periods/:availabilityPeriodId/close', { preHandler: adminOnly, schema: { params: periodParams } },
+  app.post('/availability-periods/:availabilityPeriodId/close', { preHandler: adminOnly, schema: { response: { 200: availabilityPeriodResponse }, params: periodParams } },
     async (request) => closeAvailabilityPeriod(db, request.params));
 
-  app.delete('/availability-periods/:availabilityPeriodId', { preHandler: adminOnly, schema: { params: periodParams } },
+  app.delete('/availability-periods/:availabilityPeriodId', { preHandler: adminOnly, schema: { response: { 204: noContent }, params: periodParams } },
     async (request, reply) => {
       await deleteAvailabilityPeriod(db, request.params);
       return reply.code(204).send();
     });
 
   // Employees only ever see their own submission in the list.
-  app.get('/availability-periods/:availabilityPeriodId/submissions', { schema: { params: periodParams } },
+  app.get('/availability-periods/:availabilityPeriodId/submissions', { schema: { response: { 200: z.array(userAvailabilityResponse) }, params: periodParams } },
     async (request) => listUserAvailability(db, { ...request.params,
       ...(isAdmin(request) ? {} : { userId: request.actor.userId }) }));
 
-  app.get('/availability-periods/:availabilityPeriodId/submissions/:userId', { schema: { params: submissionParams } },
+  app.get('/availability-periods/:availabilityPeriodId/submissions/:userId', { schema: { response: { 200: userAvailabilityResponse }, params: submissionParams } },
     async (request) => {
       assertSelfOrAdmin(request, request.params.userId);
       return getUserAvailability(db, request.params);
     });
 
   // PUT: a submission fully replaces the previous one.
-  app.put('/availability-periods/:availabilityPeriodId/submissions/:userId', { schema: { params: submissionParams,
+  app.put('/availability-periods/:availabilityPeriodId/submissions/:userId', { schema: { response: { 200: userAvailabilityResponse }, params: submissionParams,
     body: z.object({
       preferredNumShifts: z.number().nullable().optional(),
       days: z.array(z.object({ date: isoDate, ranges: z.array(z.object({ startTime: localTime, endTime: localTime })) })).optional(),
@@ -75,7 +76,7 @@ export const availabilityRoutes: FastifyPluginAsyncZod<RouteOptions> = async (ap
     return submitUserAvailability(db, { ...request.params, ...request.body });
   });
 
-  app.delete('/availability-periods/:availabilityPeriodId/submissions/:userId', { schema: { params: submissionParams } },
+  app.delete('/availability-periods/:availabilityPeriodId/submissions/:userId', { schema: { response: { 204: noContent }, params: submissionParams } },
     async (request, reply) => {
       assertSelfOrAdmin(request, request.params.userId);
       await deleteUserAvailability(db, request.params);

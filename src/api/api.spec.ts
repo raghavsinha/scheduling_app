@@ -135,6 +135,22 @@ describe('HTTP API', () => {
     });
   });
 
+  describe('response contract', () => {
+    it('refuses to register a route without a response schema', async () => {
+      const fresh = buildApp({ db, resolveActor: async () => null });
+      expect(() => fresh.get('/undocumented', async () => ({}))).toThrow(/no response schema/);
+      await fresh.close();
+    });
+
+    it('turns a response that breaks its schema into a 500', async () => {
+      // displayOrder must be an integer in the contract.
+      db.workType.findFirst.mockResolvedValue({ id: WORK_TYPE, storeId: STORE, name: 'Cashier', description: null, displayOrder: 1.5, archived: false } as any);
+      const res = await app.inject({ method: 'GET', url: `/stores/${STORE}/work-types/${WORK_TYPE}`, headers: as(ADMIN) });
+      expect(res.statusCode).toBe(500);
+      expect(res.json().error).toBe('INTERNAL_ERROR');
+    });
+  });
+
   describe('per-route rules', () => {
     it('hides draft schedules from employees', async () => {
       const DRAFT = '66666666-6666-4666-8666-666666666666';

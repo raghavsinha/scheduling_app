@@ -18,7 +18,12 @@ export function poolMax(value = process.env.DATABASE_POOL_MAX): number | undefin
  * use the direct endpoint instead (DIRECT_DATABASE_URL, read by prisma.config.ts).
  */
 export function createPrismaClient(connectionString = process.env.DATABASE_URL!, max = poolMax()): PrismaClient {
-  return new PrismaClient({ adapter: new PrismaPg({ connectionString, ...(max ? { max } : {}) }) });
+  return new PrismaClient({
+    adapter: new PrismaPg({ connectionString, ...(max ? { max } : {}) }),
+    // Prisma waits only 2 s by default to start a transaction. Neon scales to zero, and waking it
+    // plus a TLS connect can take longer, so the first transaction after a quiet spell would fail.
+    transactionOptions: { maxWait: 10_000 },
+  });
 }
 
 export const prisma = createPrismaClient();

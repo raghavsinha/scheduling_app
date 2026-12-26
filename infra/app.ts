@@ -15,4 +15,4 @@ const tags = { project: 'scheduling-app' };
 const scheduling = new SchedulingStack(app, 'SchedulingApp', { env, tags, alertEmail: process.env.ALERT_EMAIL || undefined });
 
 // GitHub Actions' deploy role. Deployed by hand (npx cdk deploy SchedulingAppCi), never by CI.
-new CiStack(app, 'SchedulingAppCi', { env, tags, repository: 'raghavsinha/scheduling_app', environment: 'production', app: scheduling });
+new CiStack(app, 'SchedulingAppCi', { env, tags, repository: { owner: 'raghavsinha', ownerId: 55924032, name: 'scheduling_app', id: 1383488339 }, environment: 'production', app: scheduling });

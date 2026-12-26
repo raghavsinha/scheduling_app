@@ -4,9 +4,17 @@ import { Effect, OidcProviderNative, PolicyStatement, Role, WebIdentityPrincipal
 import { SchedulingStack } from './scheduling-stack';
 import { PARAMETERS } from './secrets';
 
+/** A GitHub repository, with the numeric IDs its OIDC tokens carry. */
+export interface GitHubRepository {
+  owner: string;
+  ownerId: number;
+  name: string;
+  id: number;
+}
+
 export interface CiStackProps extends StackProps {
-  /** GitHub "owner/repo" allowed to deploy. */
-  repository: string;
+  /** The repository allowed to deploy (gh api repos/OWNER/REPO gives the IDs). */
+  repository: GitHubRepository;
   /** GitHub environment whose jobs may assume the role. */
   environment: string;
   app: SchedulingStack;
@@ -22,6 +30,9 @@ export interface CiStackProps extends StackProps {
  * deploys with admin rights. So anyone who can run a production job can change the account;
  * the protection is the trust policy above plus who can push to main.
  */
+/** e.g. repo:octo-org@123/octo-repo@456 (see the repo's actions/oidc/customization/sub setting). */
+export const immutableSubjectPrefix = (r: GitHubRepository) => `repo:${r.owner}@${r.ownerId}/${r.name}@${r.id}`;
+
 export class CiStack extends Stack {
   constructor(scope: Construct, id: string, props: CiStackProps) {
     super(scope, id, props);
@@ -34,12 +45,14 @@ export class CiStack extends Stack {
 
     const role = new Role(this, 'DeployRole', {
       roleName: 'scheduling-app-github-deploy',
-      description: `GitHub Actions deploys for ${props.repository} (${props.environment} environment only)`,
+      description: `GitHub Actions deploys for ${props.repository.owner}/${props.repository.name} (${props.environment} environment only)`,
       maxSessionDuration: Duration.hours(1),
       assumedBy: new WebIdentityPrincipal(github.oidcProviderArn, {
         StringEquals: {
           'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
-          'token.actions.githubusercontent.com:sub': `repo:${props.repository}:environment:${props.environment}`,
+          // GitHub's immutable subject format: owner and repo IDs mean a deleted-and-recreated repo
+          // with the same name can't assume this role.
+          'token.actions.githubusercontent.com:sub': `${immutableSubjectPrefix(props.repository)}:environment:${props.environment}`,
         },
       }),
     });

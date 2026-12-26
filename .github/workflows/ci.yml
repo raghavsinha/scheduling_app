@@ -126,7 +126,8 @@ jobs:
       - run: npx prisma generate
       - uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          # A secret only so GitHub masks it: the ARN contains the account ID, and inputs are echoed in public logs.
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
           aws-region: us-east-1
           mask-aws-account-id: true
       - name: Pre-deploy backup

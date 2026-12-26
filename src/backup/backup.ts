@@ -77,7 +77,7 @@ export async function createBackup(db: DatabaseClient): Promise<Backup> {
     }
     return { format: 'scheduling-app-backup', version: 1, createdAt: new Date().toISOString(),
       migrations: await appliedMigrations(tx), tables } satisfies Backup;
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 60_000 });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, maxWait: 30_000, timeout: 60_000 }); // maxWait: a sleeping Neon may need to wake
 }
 
 export const encodeBackup = (backup: Backup): Buffer => gzipSync(JSON.stringify(backup));
@@ -122,5 +122,5 @@ export async function restoreBackup(db: DatabaseClient, backup: Backup): Promise
         `INSERT INTO ${quote(table)} SELECT * FROM json_populate_recordset(NULL::${quote(table)}, $1::json)`, JSON.stringify(rows));
     }
     return counts;
-  }, { timeout: 120_000 });
+  }, { maxWait: 30_000, timeout: 120_000 });
 }

@@ -44,9 +44,17 @@ describe('backup file format', () => {
 });
 
 describe('backup Lambda', () => {
-  const { handler, backupKey } = require('./lambda') as typeof import('./lambda');
+  const { handler, backupKey, verifyBackup } = require('./lambda') as typeof import('./lambda');
+  let logs: Array<Record<string, any>>;
 
-  beforeEach(() => { send.mockReset(); createBackup.mockReset(); delete process.env.BACKUP_BUCKET; });
+  beforeEach(() => {
+    send.mockReset().mockResolvedValue({}); createBackup.mockReset(); delete process.env.BACKUP_BUCKET;
+    logs = [];
+    const capture = (line: string) => { logs.push(JSON.parse(line)); };
+    jest.spyOn(console, 'log').mockImplementation(capture);
+    jest.spyOn(console, 'error').mockImplementation(capture);
+  });
+  afterEach(() => jest.restoreAllMocks());
 
   it('names objects by day, with a filesystem-safe timestamp', () => {
     expect(backupKey('2027-01-02T03:04:05.678Z')).toBe('daily/2027-01-02/scheduler-2027-01-02T03-04-05-678Z.json.gz');
@@ -60,6 +68,29 @@ describe('backup Lambda', () => {
     const { input } = send.mock.calls[0][0];
     expect(input).toEqual(expect.objectContaining({ Bucket: 'my-bucket', Key: result.key, ContentType: 'application/gzip' }));
     expect(decodeBackup(input.Body)).toEqual(sample);
+  });
+
+  it('logs each step, ending with the key and both timestamps', async () => {
+    process.env.BACKUP_BUCKET = 'my-bucket';
+    createBackup.mockResolvedValue(sample);
+    send.mockResolvedValue({ ETag: '"abc"' });
+    const result = await handler({}, { awsRequestId: 'req-1' });
+    expect(logs.map((l) => l.msg)).toEqual(['Backup started', 'Database read', 'Backup verified', 'Uploading to S3', 'Backup uploaded']);
+    expect(logs.at(-1)).toEqual(expect.objectContaining({ level: 'info', awsRequestId: 'req-1', bucket: 'my-bucket', key: result.key,
+      backupCreatedAt: sample.createdAt, uploadedAt: result.uploadedAt, rows: 3, etag: '"abc"' }));
+  });
+
+  it('logs the failing step and rethrows', async () => {
+    process.env.BACKUP_BUCKET = 'my-bucket';
+    createBackup.mockResolvedValue(sample);
+    send.mockRejectedValue(new Error('Access Denied'));
+    await expect(handler()).rejects.toThrow('Access Denied');
+    expect(logs.at(-1)).toEqual(expect.objectContaining({ level: 'error', msg: 'Backup failed', step: 'upload', detail: 'Access Denied' }));
+  });
+
+  it('verification catches an encoding that lost rows', () => {
+    expect(() => verifyBackup(sample, encodeBackup(sample))).not.toThrow();
+    expect(() => verifyBackup(sample, encodeBackup({ ...sample, tables: { ...sample.tables, stores: [] } }))).toThrow('does not match');
   });
 
   it('fails before touching the database when no bucket is configured', async () => {

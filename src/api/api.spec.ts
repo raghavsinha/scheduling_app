@@ -64,6 +64,19 @@ describe('HTTP API', () => {
       expect(db.workType.create).not.toHaveBeenCalled();
     });
 
+    it('logs one line per request with the route, caller, store, status and the reason for a 4xx', async () => {
+      const lines: any[] = [];
+      const logged = buildApp({ db, logger: { level: 'info', stream: { write: (l: string) => lines.push(JSON.parse(l)) } },
+        resolveActor: async (request) => ({ userId: request.headers['x-test-user'] as string }) });
+      await logged.ready();
+      await logged.inject({ method: 'POST', url: `/stores/${STORE}/work-types`, headers: as(EMPLOYEE), payload: { name: 'Cashier' } });
+      await logged.close();
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toEqual(expect.objectContaining({ level: 40, msg: 'POST /stores/:storeId/work-types 403',
+        route: '/stores/:storeId/work-types', status: 403, userId: EMPLOYEE, storeId: STORE, role: UserType.EMPLOYEE, error: 'FORBIDDEN' }));
+      expect(lines[0].detail).toEqual(expect.any(String));
+    });
+
     it('creates the store with the caller as owner', async () => {
       db.user.findUnique.mockResolvedValue({ id: OUTSIDER } as any);
       db.store.create.mockResolvedValue({ id: STORE, name: 'New', ownerUserId: OUTSIDER, createdAt: now, timeZone: 'UTC', coverApprovalRequired: false } as any);

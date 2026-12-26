@@ -10,6 +10,9 @@ import { AlertQueue, EmailJob } from './queue';
  * The queue call happens inside the transaction: if it fails, the rows stay PENDING and the
  * next change retries them. If the queue accepts but the commit fails, an email can go out
  * twice; that's the safer failure.
+ *
+ * Only notifications from the last day are emailed, so turning emails back on (EMAIL_ALERTS) or a
+ * long queue outage doesn't send a burst of stale alerts; older ones stay in the app only.
  */
 export async function flushEmails(db: DatabaseClient, queue: AlertQueue, limit = 100): Promise<number> {
   return db.$transaction(async (tx) => {
@@ -17,6 +20,7 @@ export async function flushEmails(db: DatabaseClient, queue: AlertQueue, limit =
       UPDATE notifications n SET email_status = 'QUEUED'
       FROM users u, stores s
       WHERE n.id IN (SELECT id FROM notifications WHERE email_status = 'PENDING'
+                       AND created_at > now() - interval '1 day'
                      ORDER BY created_at LIMIT ${limit} FOR UPDATE SKIP LOCKED)
         AND u.id = n.recipient_user_id AND s.id = n.store_id
       RETURNING n.id, n.title, n.body, u.email, s.name AS store_name,

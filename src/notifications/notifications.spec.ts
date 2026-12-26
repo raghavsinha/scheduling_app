@@ -64,10 +64,26 @@ describe('email outbox', () => {
 describe('email sender', () => {
   it('reports only the failed records back to SQS for retry', async () => {
     const job = (to: string) => JSON.stringify({ notificationId: to, to, subject: 'S', text: 'T' });
-    const sender = { send: jest.fn(async (j: { to: string }) => { if (j.to === 'bad') throw new Error('SES said no'); }) };
+    const sender = { send: jest.fn(async (j: { to: string }) => { if (j.to === 'bad') throw new Error('SES said no'); return undefined; }) };
     const result = await sendEmailRecords([{ messageId: 'm1', body: job('ok') }, { messageId: 'm2', body: job('bad') }], sender, () => undefined);
     expect(sender.send).toHaveBeenCalledTimes(2);
     expect(result).toEqual({ batchItemFailures: [{ itemIdentifier: 'm2' }] });
+  });
+
+  it('drops emails SES permanently rejects, and logs every outcome by notification ID', async () => {
+    const job = (to: string) => JSON.stringify({ notificationId: `n-${to}`, to, subject: 'S', text: 'T' });
+    const rejected = Object.assign(new Error('Email address is not verified.'), { name: 'MessageRejected' });
+    const sender = { send: jest.fn(async (j: { to: string }) => { if (j.to === 'unverified') throw rejected; return 'ses-1'; }) };
+    const logs: Array<[string, string, Record<string, unknown> | undefined]> = [];
+    const result = await sendEmailRecords([{ messageId: 'm1', body: job('ok') }, { messageId: 'm2', body: job('unverified') }],
+      sender, (level, msg, fields) => logs.push([level, msg, fields]));
+    expect(result).toEqual({ batchItemFailures: [] });
+    expect(logs).toEqual([
+      ['info', 'Email sent', { notificationId: 'n-ok', sqsMessageId: 'm1', sesMessageId: 'ses-1' }],
+      ['warn', 'Email rejected by SES; not retried', expect.objectContaining({ notificationId: 'n-unverified', error: 'MessageRejected' })],
+      ['info', 'Email batch done', { received: 2, sent: 1, dropped: 1, retrying: 0 }],
+    ]);
+    expect(JSON.stringify(logs)).not.toContain('"unverified"'); // addresses never reach the logs
   });
 });
 

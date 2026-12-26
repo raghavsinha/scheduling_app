@@ -36,6 +36,8 @@ declare module 'fastify' {
     actor: Actor;
     /** The caller's active membership; set on every /stores/:storeId/* route. */
     membership: StoreUser;
+    /** The error response sent, if any; read by the request log line. */
+    failure: { error: string; message: string } | null;
   }
   interface FastifyContextConfig {
     /** Route needs no authenticated caller. */

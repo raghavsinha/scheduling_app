@@ -41,7 +41,8 @@ export interface RouteOptions {
  * Holds no per-process state, so either host works.
  */
 export function buildApp(options: AppOptions): FastifyInstance {
-  const app = Fastify({ logger: options.logger ?? false }).withTypeProvider<ZodTypeProvider>();
+  // Fastify's two default lines per request are replaced by the single summary line below.
+  const app = Fastify({ logger: options.logger ?? false, disableRequestLogging: true }).withTypeProvider<ZodTypeProvider>();
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
   registerErrorHandling(app);
@@ -49,6 +50,21 @@ export function buildApp(options: AppOptions): FastifyInstance {
 
   app.decorateRequest('actor', null as never);
   app.decorateRequest('membership', null as never);
+  app.decorateRequest('failure', null);
+
+  // One line per request: what was called, by whom, in which store, the outcome and, for errors,
+  // why. IDs only (no emails, names or bodies). 4xx logs as warn, 5xx as error.
+  app.addHook('onResponse', async (request, reply) => {
+    const status = reply.statusCode;
+    const route = request.routeOptions.url ?? 'unmatched';
+    const { storeId } = (request.params ?? {}) as { storeId?: string };
+    request.log[status >= 500 ? 'error' : status >= 400 ? 'warn' : 'info']({
+      method: request.method, route, path: request.url, status, ms: Math.round(reply.elapsedTime),
+      userId: request.actor?.userId, storeId, role: request.membership?.userType,
+      awsRequestId: (request as { awsLambda?: { context?: { awsRequestId?: string } } }).awsLambda?.context?.awsRequestId,
+      ...(request.failure ? { error: request.failure.error, detail: request.failure.message } : {}),
+    }, `${request.method} ${route} ${status}`);
+  });
 
   // Authenticate every non-public route.
   app.addHook('onRequest', async (request) => {
@@ -77,7 +93,8 @@ export function buildApp(options: AppOptions): FastifyInstance {
     app.addHook('onSend', async (request, reply, payload) => {
       if (request.method !== 'GET' && reply.statusCode < 400) {
         try {
-          await flushEmails(db, alertQueue);
+          const queued = await flushEmails(db, alertQueue);
+          if (queued) request.log.info({ emailsQueued: queued }, `Queued ${queued} alert email(s)`);
         } catch (error) {
           request.log.error({ err: error }, 'Queueing alert emails failed; they will be retried on the next change.');
         }

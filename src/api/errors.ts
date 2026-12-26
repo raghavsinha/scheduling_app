@@ -54,8 +54,11 @@ export function registerErrorHandling(app: FastifyInstance): void {
   app.setErrorHandler((error: FastifyError, request, reply) => {
     const { status, body } = classify(error);
     if (status >= 500) request.log.error({ err: error }, 'Unhandled error');
+    request.failure = body;
     return reply.code(status).send(body);
   });
-  app.setNotFoundHandler((request, reply) =>
-    reply.code(404).send({ error: 'NOT_FOUND', message: `Route ${request.method} ${request.url} not found.` }));
+  app.setNotFoundHandler((request, reply) => {
+    request.failure = { error: 'NOT_FOUND', message: `Route ${request.method} ${request.url} not found.` };
+    return reply.code(404).send(request.failure);
+  });
 }

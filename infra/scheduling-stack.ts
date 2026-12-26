@@ -38,6 +38,11 @@ export interface SchedulingStackProps extends StackProps {
    * reaches verified addresses: request production access before real staff use it.
    */
   emailFrom?: string;
+  /**
+   * Turns the email sidecar off (no queue, sender, SES identity or alarm). In-app notifications are
+   * unaffected; their emails are simply never sent. Defaults to on when a sender address exists.
+   */
+  emailAlerts?: boolean;
 }
 
 const root = path.join(__dirname, '..');
@@ -189,17 +194,17 @@ export class SchedulingStack extends Stack {
     // ---- Alert emails (the sidecar to notifications) ---------------------------------------------
     // The API queues one message per new notification; the sender Lambda delivers each through SES.
     // Failed sends retry 3 times, then park in the dead-letter queue and raise an alarm.
-    const deadLetters = new Queue(this, 'AlertEmailsFailed', { retentionPeriod: Duration.days(14), encryption: QueueEncryption.SQS_MANAGED });
-    const alertQueue = new Queue(this, 'AlertEmails', {
-      visibilityTimeout: Duration.seconds(60), // 6x the sender's timeout, as AWS recommends
-      encryption: QueueEncryption.SQS_MANAGED,
-      deadLetterQueue: { queue: deadLetters, maxReceiveCount: 3 },
-    });
-    alertQueue.grantSendMessages(apiFunction);
-    apiFunction.addEnvironment('ALERT_QUEUE_URL', alertQueue.queueUrl);
-
     const emailFrom = props.emailFrom ?? props.alertEmail;
-    if (emailFrom) {
+    if (emailFrom && props.emailAlerts !== false) {
+      const deadLetters = new Queue(this, 'AlertEmailsFailed', { retentionPeriod: Duration.days(14), encryption: QueueEncryption.SQS_MANAGED });
+      const alertQueue = new Queue(this, 'AlertEmails', {
+        visibilityTimeout: Duration.seconds(60), // 6x the sender's timeout, as AWS recommends
+        encryption: QueueEncryption.SQS_MANAGED,
+        deadLetterQueue: { queue: deadLetters, maxReceiveCount: 3 },
+      });
+      alertQueue.grantSendMessages(apiFunction);
+      apiFunction.addEnvironment('ALERT_QUEUE_URL', alertQueue.queueUrl);
+
       new EmailIdentity(this, 'AlertSender', { identity: Identity.email(emailFrom) });
       const senderFunction = new NodejsFunction(this, 'AlertSenderFunction', {
         ...lambdaDefaults('AlertSender'),
@@ -215,15 +220,15 @@ export class SchedulingStack extends Stack {
       }));
       // At most 2 senders at once: a burst of emails waits in the queue instead of using up Lambda concurrency.
       senderFunction.addEventSource(new SqsEventSource(alertQueue, { batchSize: 10, reportBatchItemFailures: true, maxConcurrency: 2 }));
+      new Alarm(this, 'AlertEmailsFailedAlarm', {
+        alarmDescription: 'Alert emails failed to send and are in the dead-letter queue.',
+        metric: deadLetters.metricApproximateNumberOfMessagesVisible({ period: Duration.minutes(5), statistic: 'Maximum' }),
+        threshold: 1,
+        evaluationPeriods: 1,
+        comparisonOperator: ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+        treatMissingData: TreatMissingData.NOT_BREACHING,
+      }).addAlarmAction(new SnsAction(alerts));
     }
-    new Alarm(this, 'AlertEmailsFailedAlarm', {
-      alarmDescription: 'Alert emails failed to send and are in the dead-letter queue.',
-      metric: deadLetters.metricApproximateNumberOfMessagesVisible({ period: Duration.minutes(5), statistic: 'Maximum' }),
-      threshold: 1,
-      evaluationPeriods: 1,
-      comparisonOperator: ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
-      treatMissingData: TreatMissingData.NOT_BREACHING,
-    }).addAlarmAction(new SnsAction(alerts));
 
     // ---- Outputs (the frontend needs the first three) -------------------------------------------
     new CfnOutput(this, 'ApiUrl', { value: api.apiEndpoint });

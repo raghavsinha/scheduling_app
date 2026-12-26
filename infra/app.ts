@@ -14,7 +14,9 @@ const tags = { project: 'scheduling-app' };
 // The app itself. CI deploys only this stack.
 // ALLOWED_ORIGINS: comma-separated frontend origins for CORS (the local dev server when unset).
 const allowedOrigins = process.env.ALLOWED_ORIGINS?.split(',').map(o => o.trim()).filter(Boolean);
-const scheduling = new SchedulingStack(app, 'SchedulingApp', { env, tags, alertEmail: process.env.ALERT_EMAIL || undefined, allowedOrigins });
+// EMAIL_ALERTS=off turns off alert emails (in-app notifications stay); they are on by default.
+const emailAlerts = process.env.EMAIL_ALERTS !== 'off';
+const scheduling = new SchedulingStack(app, 'SchedulingApp', { env, tags, alertEmail: process.env.ALERT_EMAIL || undefined, allowedOrigins, emailAlerts });
 
 // GitHub Actions' deploy role. Deployed by hand (npx cdk deploy SchedulingAppCi), never by CI.
 new CiStack(app, 'SchedulingAppCi', { env, tags, repository: { owner: 'raghavsinha', ownerId: 55924032, name: 'scheduling_app', id: 1383488339 }, environment: 'production', app: scheduling });

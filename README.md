@@ -90,7 +90,7 @@ A staff-scheduling backend for restaurants and similar shops (the demo seed is a
 - `docker-compose.yml` runs Postgres 17 with user, password and database all named `scheduler`, plus a named volume. The local `.env` currently points at a database called `scheduler_validation`, not `scheduler`.
 - Jest 30 with ts-jest. The config is `jest.config.cjs`, and tests are the `*.spec.ts` files under `src/`. Unit tests use `jest-mock-extended` deep mocks of the Prisma client, never a real database.
 - npm scripts in `package.json`: dev (local API server), start (the compiled server), build, typecheck, test, test:watch, db:generate, db:migrate, db:seed, db:backup, db:restore, deploy, cdk. The typecheck script also checks `infra/`. The DB smoke scripts in `src/dev/` run directly with tsx.
-- State as of the last session: typecheck and build pass, all 177 unit tests pass (108 handler, 23 API, 14 Cognito identity, 10 notification, 8 backup, 5 database-URL, 5 deploy-secrets and 5 typed-client tests; Jest looks in `src/`, `infra/` and `client/`). Every DB smoke script (including test-revisions-alerts), the full-route HTTP test (81 routes), the Lambda test and the backup round trip pass against local Postgres, and the deployed-stack smoke test passes against AWS and Neon.
+- State as of the last session: typecheck and build pass, all 182 unit tests pass (108 handler, 24 API, 14 Cognito identity, 11 notification, 11 backup, 5 database-URL, 5 deploy-secrets and 5 typed-client tests; Jest looks in `src/`, `infra/` and `client/`). Every DB smoke script (including test-revisions-alerts), the full-route HTTP test (81 routes), the Lambda test and the backup round trip pass against local Postgres, and the deployed-stack smoke test passes against AWS and Neon.
 
 ### Recovery history
 
@@ -400,7 +400,7 @@ Every handler takes the database client first and an input object second. "Store
 - **notification.handlers:** list (unread and read; dismissed ones are gone), unread count, mark one read, mark all read, dismiss. Each person only ever touches their own.
 - **message.handlers:** the blank type. An admin sends a subject and body to everyone, admins, employees or chosen people; each gets a MESSAGE notification and email, with replies going to the admin. The list shows recipients, read and dismissed counts.
 - **The email sidecar:** every notification starts with email status PENDING. After each successful non-GET request, `app.ts` runs `flushEmails`, which claims PENDING rows (SKIP LOCKED), turns them into ready-to-send emails, hands them to the queue and marks them QUEUED in one transaction. A queue failure leaves them PENDING for the next change and never fails the request. Nothing polls the database.
-- **The sender** (`sender.ts`, `sender.lambda.ts`): consumes the queue and sends each email through SES; it needs no database. Failed records are returned to SQS for retry, and after 3 tries they go to the dead-letter queue. Both sides are interfaces (`AlertQueue`, `EmailSender`), so either can be replaced.
+- **The sender** (`sender.ts`, `sender.lambda.ts`): consumes the queue and sends each email through SES; it needs no database. Failed records are returned to SQS for retry, and after 3 tries they go to the dead-letter queue. Both sides are interfaces (`AlertQueue`, `EmailSender`), so either can be replaced. SES's permanent rejections (`MessageRejected`, `BadRequestException`, such as an unverified recipient in the sandbox) are logged and dropped, not retried, so the dead-letter alarm means a real outage. Only notifications from the last day are emailed, so re-enabling email never sends a burst of stale alerts.
 
 ### Unit tests (`src/handlers/*/*.spec.ts`)
 
@@ -567,7 +567,7 @@ Deployed with the AWS profile `personal-iam-admin` (an IAM user with admin right
   - **Backup bucket:** private, S3-managed encryption, HTTPS only, backups deleted after 35 days, kept if the stack is deleted.
   - **Backup Lambda:** 512 MB, 2-minute timeout, pool of 1. Its role may write only under `daily/` in that bucket, plus read the database-URL parameter.
   - **Daily schedule:** an EventBridge rule at 08:00 UTC, with 2 retries.
-  - **Alert emails:** an SQS queue (60-second visibility, SQS-managed encryption) that the API Lambda may only send to, with a dead-letter queue after 3 failed tries (kept 14 days) and an alarm on it to the same SNS topic. A sender Lambda (256 MB, 10 seconds, at most 2 at once, batches of 10, partial-batch retries) sends through SES from `ALERT_EMAIL` (or `emailFrom`); the stack creates that SES email identity, so the first deploy emails a verification link that must be clicked. The sender may only call `ses:SendEmail`. The SES account starts in the sandbox (mail only to verified addresses, 200 a day): request production access, and ideally verify a domain, before staff rely on it. Lambda's queue polling uses SQS requests continuously but stays inside SQS's always-free million requests a month.
+  - **Alert emails:** an SQS queue (60-second visibility, SQS-managed encryption) that the API Lambda may only send to, with a dead-letter queue after 3 failed tries (kept 14 days) and an alarm on it to the same SNS topic. A sender Lambda (256 MB, 10 seconds, at most 2 at once, batches of 10, partial-batch retries) sends through SES from `ALERT_EMAIL` (or `emailFrom`); the stack creates that SES email identity, so the first deploy emails a verification link that must be clicked. The sender may only call `ses:SendEmail`. The SES account starts in the sandbox (mail only to verified addresses, 200 a day): request production access, and ideally verify a domain, before staff rely on it. Lambda's queue polling uses SQS requests continuously but stays inside SQS's always-free million requests a month. **Off switch:** deploying with `EMAIL_ALERTS=off` removes the queue, sender, SES identity and alarm, and the API stops queueing; in-app notifications are unchanged. Turning it back on recreates the SES identity, which has to be verified again.
   - **Alarm:** fires when the backup Lambda reports any error within an hour, and notifies an SNS topic. An email address is subscribed only when `ALERT_EMAIL` is set at deploy time; the subscription must then be confirmed from the email.
   - Both Lambdas bundle all their code, including the AWS SDK, so what's deployed is exactly what was tested. Prisma's query compiler is WebAssembly embedded as base64 JavaScript, so it needs no native binary. Bundles are about 6–7 MB.
 - **`infra/ci-stack.ts`** (`SchedulingAppCi`; deploy with `AWS_PROFILE=personal-iam-admin npx cdk deploy SchedulingAppCi`):
@@ -631,6 +631,13 @@ GitHub Actions, on pull requests, pushes to `main` and manual runs. The repo is 
 - **Build logs:** every run keeps its full step-by-step log in GitHub (downloadable; kept for 90 days by default, adjustable in repo settings). The run summary page shows the highlights. The `production` environment page lists every deploy with its commit and logs. CloudFormation keeps each stack update's events, and CloudWatch keeps Lambda logs for 2 weeks.
 - `actionlint` (run locally in Docker) reports no problems with the workflow. Its single-quoted JavaScript snippets carry shellcheck SC2016 suppressions.
 
+### Logging (CloudWatch)
+
+All three Lambdas log one JSON object per line, with IDs only (never emails, names or request bodies), so CloudWatch Logs Insights can filter on any field.
+- **API:** one line per request instead of Fastify's two: method, route pattern, path, status, milliseconds, user ID, store ID, the caller's role in that store and the Lambda request ID; 4xx responses add the error code and the message the caller saw, and log as warn; 5xx log as error, with a separate stack-trace line. A line also records how many alert emails each change queued.
+- **Backup:** Backup started → Database read (backup timestamp, table, migration and row counts, rows per table) → Backup verified (the gzipped bytes are decoded and compared with what was read: timestamp, migrations and every table's row count) → Uploading to S3 → Backup uploaded (bucket, key, backup timestamp, upload timestamp, bytes, rows, ETag, total milliseconds). On failure, one error line names the step that failed.
+- **Sender:** a line per email (notification ID, SQS and SES message IDs, or the error and whether it will be retried) and a summary per batch.
+
 ### Concurrency model
 
 - The default Postgres isolation level (READ COMMITTED) is used everywhere. Correctness comes from explicit row locks plus conditional updates, not from SERIALIZABLE transactions.
@@ -671,7 +678,7 @@ Everything on the open-backend-work list from the wireframe review is built (det
 16. Concurrency: add-week and remove-week now lock against publish; concurrent edits of one slot conflict instead of overwriting.
 17. Smaller items: phone number synced from Cognito; the admin-route permission rule is enforced by a test; a test proves publishing never runs validation.
 
-Not deployed yet: the new migration reaches Neon, and the queue, sender and SES identity reach AWS, on the next deploy.
+Deployed on 2026-12-26 (CI run 51943904159). The SES sender address is verified; the account is still in the SES sandbox, so only verified recipients get emails until production access (which in practice needs a domain).
 
 ### Suggested next steps
 

@@ -7,10 +7,14 @@ import { ConflictError } from '../../common/errors/conflict.error';
 import { NotFoundError } from '../../common/errors/not-found.error';
 
 import { mapStoreUser, storeUserInclude } from './store-user.mapper';
+import { normalizeEmail } from '../users/user.utils';
 
 export interface AddStoreUserInput {
   storeId: string;
-  userId: string;
+  /** Who to add. Matched case-insensitively; a new, not-yet-signed-in user is created if no one has it. */
+  email: string;
+  /** Display name for a newly created user. Ignored when the email already belongs to someone. */
+  name?: string;
   userType: UserType;
 }
 
@@ -28,21 +32,19 @@ export async function addStoreUser(
     throw new NotFoundError('Store not found.');
   }
 
-  const user = await db.user.findUnique({
-    where: {
-      id: input.userId,
-    },
+  const email = normalizeEmail(input.email);
+  // An invite: the row links to a Cognito account the first time someone signs in with this verified email.
+  const user = await db.user.upsert({
+    where: { email },
+    update: {},
+    create: { email, name: input.name?.trim() || email.split('@')[0] },
   });
-
-  if (!user) {
-    throw new NotFoundError('User not found.');
-  }
 
   const existing = await db.storeUser.findUnique({
     where: {
       storeId_userId: {
         storeId: input.storeId,
-        userId: input.userId,
+        userId: user.id,
       },
     },
   });
@@ -56,7 +58,7 @@ export async function addStoreUser(
   await db.storeUser.create({
     data: {
       storeId: input.storeId,
-      userId: input.userId,
+      userId: user.id,
       userType: input.userType,
     },
   });
@@ -65,7 +67,7 @@ export async function addStoreUser(
     where: {
       storeId_userId: {
         storeId: input.storeId,
-        userId: input.userId,
+        userId: user.id,
       },
     },
     include: storeUserInclude,

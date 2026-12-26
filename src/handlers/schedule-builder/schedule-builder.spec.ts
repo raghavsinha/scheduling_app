@@ -17,7 +17,7 @@ describe('Schedule builder',()=>{
  });
  it('marks an unqualified member ineligible without treating missing availability as a blocker',async()=>{
    db.shiftAssignment.findFirst.mockResolvedValue({...assignment,scheduleDay:{...day,scheduleWeek:{id:'week',scheduleId:'schedule'}}} as any);
-   db.storeUser.findMany.mockResolvedValue([{storeId:'store',userId:'bob',userType:'EMPLOYEE',joinedAt:date,archivedAt:null,user:{id:'bob',name:'Bob',username:'bob',email:'bob@example.com',phoneNumber:null}}] as any);
+   db.storeUser.findMany.mockResolvedValue([{storeId:'store',userId:'bob',userType:'EMPLOYEE',joinedAt:date,archivedAt:null,user:{id:'bob',name:'Bob',email:'bob@example.com',phoneNumber:null}}] as any);
    db.storeUserWorkType.findMany.mockResolvedValue([]);
    db.shiftAssignment.findMany.mockResolvedValue([]);
    db.userAvailability.findFirst.mockResolvedValue(null);

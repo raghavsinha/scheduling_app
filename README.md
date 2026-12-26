@@ -1,6 +1,6 @@
 # Scheduling App — notes for Claude
 
-This file is a working memory for future sessions. It explains what the app is meant to be, then describes everything that exists. It describes behaviour in words and points at files; read the files for the code itself. Last updated 2026-12-20.
+This file is a working memory for future sessions. It explains what the app is meant to be, then describes everything that exists. It describes behaviour in words and points at files; read the files for the code itself. Last updated 2026-12-25.
 
 ---
 
@@ -27,12 +27,16 @@ A staff-scheduling backend for restaurants and similar shops (the demo seed is a
 - **Availability is advisory, qualification and overlap are hard rules.** A missing availability submission means "unknown", never "unavailable".
 - **Calendar dates are stored as UTC midnight and times of day as times on 1970-01-01 UTC**, so the server's timezone never matters. Overnight shifts (end before start) are not supported anywhere.
 - **Transport-agnostic handlers.** Each operation is a plain async function that takes a database client and an input object and returns a view object. The HTTP layer in `src/api/` is a thin shell over them.
-- **Target hosting: AWS, mostly serverless.** One Lambda behind API Gateway will run the whole Fastify app, with routing inside Fastify. Cognito will handle sign-in, through API Gateway's JWT authorizer. Where Postgres is hosted is still undecided.
+- **Target hosting: AWS, mostly serverless.** One Lambda behind an API Gateway HTTP API runs the whole Fastify app (`src/api/lambda.ts`), with routing inside Fastify. Cognito handles sign-in, and API Gateway's JWT authorizer verifies the token before the Lambda sees it.
+- **Scale and cost.** One small store: about 30 users, with a read spike roughly once a week when a schedule is published. Every piece should cost as little as possible and stay serverless.
+- **Database: Neon free tier (decided; app-side settings built, no Neon project yet).** Serverless Postgres that scales to zero when idle. The Lambda connects through Neon's built-in pooled endpoint with the existing pg driver, keeps only 1–2 connections per instance, and runs outside a VPC (no NAT gateway or VPC endpoint costs). Migrations use Neon's direct, unpooled connection string. Lambda reserved concurrency (about 10) caps instances and therefore connections. RDS, RDS Proxy and Aurora were rejected for cost or slow wake-up; Supabase's free tier pauses after about a week of inactivity, which suits a weekly app badly.
+- **Backups: a daily backup of the database to S3 (built, not deployed),** because the free tier's own restore history is short and the database is tiny. See the Backups section.
 
 ### What is not built yet
 
-- No real authentication yet. The API learns the caller through a development-only header; Cognito will replace it. There is no Lambda entry point yet either.
-- No user sign-up or password handling beyond the seed, which writes an Argon2 hash.
+- Nothing is deployed. There is no infrastructure-as-code yet (API Gateway, authorizer, Cognito user pool, Lambda, Neon database, backup job).
+- The app stores no passwords or usernames: Cognito owns sign-in, name and email. Phone number is not synced from Cognito.
+- No OpenAPI document or typed client yet.
 - Some statuses exist in the schema but nothing uses them yet: cover request PENDING_ADMIN and EXPIRED, and schedule ARCHIVED.
 - No admin approval step for covers, no notifications, no request expiry, no automatic schedule filling.
 - Permissions inside the handlers are uneven. Many configuration handlers don't check who is acting; the API layer's route guards supply those checks (see the HTTP API section).
@@ -44,11 +48,12 @@ A staff-scheduling backend for restaurants and similar shops (the demo seed is a
 ### Stack and tooling
 
 - Node with TypeScript 6 (strict, compiled to CommonJS), configured in `tsconfig.json`. The build output goes to `dist/`, which git ignores.
+- Fastify 5 and Zod 4 for the HTTP layer, `@fastify/aws-lambda` to run it on Lambda, and `@aws-sdk/client-s3` for the backup upload. `argon2` was removed when passwords moved to Cognito.
 - Prisma 7.10 with the `@prisma/adapter-pg` driver adapter on PostgreSQL 17. Prisma settings, including the seed command, live in `prisma.config.ts`. The datasource URL comes from `DATABASE_URL` in `.env`.
 - `docker-compose.yml` runs Postgres 17 with user, password and database all named `scheduler`, plus a named volume. The local `.env` currently points at a database called `scheduler_validation`, not `scheduler`.
 - Jest 30 with ts-jest. The config is `jest.config.cjs`, and tests are the `*.spec.ts` files under `src/`. Unit tests use `jest-mock-extended` deep mocks of the Prisma client, never a real database.
-- npm scripts in `package.json`: dev (local API server), start (the compiled server), build, typecheck, test, test:watch, db:generate, db:migrate, db:seed. The DB smoke scripts in `src/dev/` run directly with tsx.
-- State as of the last session: typecheck and build pass, all 122 unit tests pass (102 handler tests and 20 API tests), and the concurrency and API smoke scripts pass against a real Postgres.
+- npm scripts in `package.json`: dev (local API server), start (the compiled server), build, typecheck, test, test:watch, db:generate, db:migrate, db:seed, db:backup, db:restore. The DB smoke scripts in `src/dev/` run directly with tsx.
+- State as of the last session: typecheck and build pass, all 146 unit tests pass (103 handler tests, 22 API tests, 13 Cognito identity tests and 8 backup tests), and every DB smoke script, the full-route HTTP test, the Lambda test and the backup round trip pass against a real Postgres.
 
 ### Recovery history
 
@@ -63,7 +68,9 @@ The project was rebuilt from 13 recovered ZIP batches. `recovery/` holds each ba
 - `src/handlers/<area>/` holds the business operations, one file per operation. Each area also has a mapper (database row to domain view), sometimes a utils or validation file, and a spec file.
 - `src/handlers/shared.ts` holds helpers used across areas.
 - `src/test/database.mock.ts` holds the mock-database factory for unit tests.
-- `src/dev/` holds the DB smoke-test scripts that run against a real database.
+- `src/api/` holds the HTTP layer: the app factory, identity (dev header and Cognito), error mapping, request and response schemas, the local server, the Lambda handler, and `routes/` with one file per area.
+- `src/backup/` holds the backup and restore logic, the daily backup Lambda and the backup CLI.
+- `src/dev/` holds the DB smoke-test scripts, the full-route HTTP test, the Lambda test and the backup round trip, all run against a real database.
 
 ### Database model (`prisma/schema.prisma`)
 
@@ -76,7 +83,7 @@ All IDs are UUIDs. Column and table names are snake_case through Prisma mappings
   - CoverRequestStatus: OPEN, PENDING_USER, PENDING_ADMIN, ACCEPTED, DECLINED, CANCELLED, EXPIRED.
   - CoverRequestType: COVER, SWAP.
   - AvailabilityEntryMode: TIME, SHIFT.
-- **User.** The global identity: unique username and unique email, a password hash, a name and an optional phone number. Not tied to any store.
+- **User.** The global identity: a unique email (always stored lowercase) and a name, both kept in sync from Cognito, an optional phone number, and an optional unique Cognito user ID (`cognito_sub`). The Cognito ID is empty until the person first signs in; an admin can add someone by email before that. There are no usernames or passwords. Not tied to any store.
 - **Store.** A name and an owner user.
 - **StoreUser.** A membership. Its primary key is store plus user. It has a user type, a joined date and an archived date; a set archived date means the member was removed.
 - **WorkType.** A store-scoped role. Its name is unique per store. It has a description, a display order and an archived flag.
@@ -103,21 +110,26 @@ No relation cascades on delete. Handlers that delete things remove child rows th
 1. `20260923125309_recovered_baseline`: the whole schema, rebuilt during recovery. The original migration history was lost, so apply it only to an empty database.
 2. `20260923130357_add_store_user_work_types_relation`: adds the foreign key from qualifications to memberships.
 3. `20261220120000_one_active_cover_request_per_assignment`: adds the partial unique index on cover requests. It fails if a database already holds duplicate unresolved requests; cancel the extras first. It has been applied to the local `scheduler_validation` database.
+4. `20261225120000_cognito_identity`: drops the username and password-hash columns (and the username index), lowercases every email, and adds the nullable, unique `cognito_sub` column. Destructive for the dropped columns. Applied to the local `scheduler_validation` database. When diffing the database against the schema afterwards, Prisma still prints the cover-request partial index; that is only a difference in how the WHERE clause is written, not real drift.
 
 ### Seed (`prisma/seed.ts`)
 
-Development-only and idempotent: it uses upserts, so it can be re-run. It creates four users, all with the password `password123` hashed with Argon2:
+Development-only and idempotent: it upserts by email, so it can be re-run. It creates four users with no Cognito ID and no password. Each row links to a Cognito account the first time someone signs in with that verified email:
 
-- alice.admin (Alice Chen), the owner and admin;
-- bob (Bob Martinez), carol (Carol Patel) and david (David Kim), employees.
+- alice@example.com (Alice Chen), the owner and admin;
+- bob@example.com (Bob Martinez), carol@example.com (Carol Patel) and david@example.com (David Kim), employees.
+
+Locally, the dev header identifies users by their row ID, so the seed works without Cognito. Scripts look up seed users by email.
 
 It also creates the store "Sample Tea Shop" with all four as members, a Teamaker work type that Alice, Bob and David are qualified for (the cover smoke tests need two non-admin employees who share a qualification), and a Morning shift type with times on all seven days. Never run it against production.
 
 ### Infrastructure files
 
-- `src/database/prisma.client.ts` loads `.env` and exports a single shared Prisma client built on the pg driver adapter. The dev scripts use it; handlers receive a client as a parameter instead.
+- `src/database/prisma.client.ts` loads `.env` and exports a single shared Prisma client built on the pg driver adapter, connecting with `DATABASE_URL` (Neon's pooled endpoint when deployed). The pool size comes from `DATABASE_POOL_MAX` (1–2 on Lambda; unset means pg's default of 10, and a bad value fails at startup). It also exports a factory for clients on other URLs, which the backup test uses. The dev scripts use the shared client; handlers receive a client as a parameter instead.
+- `prisma.config.ts` gives the Prisma CLI (migrate, seed) `DIRECT_DATABASE_URL` when set, otherwise `DATABASE_URL`. On Neon, migrations must use the direct endpoint because the pooler doesn't keep a session. In Prisma 7 the CLI reads only this file and the app connects only through the adapter, so the two never mix.
+- `.env.example` documents the Neon variables (pooled and direct URLs, pool size) and the backup bucket.
 - `src/database/database-client.type.ts` defines three type aliases: the full client, a transaction client, and an "executor" that accepts either. Helpers that must work both inside and outside a transaction accept the executor.
-- `src/common/errors/` has three error classes: ValidationError (bad input or a broken business rule), NotFoundError, and ConflictError (state clash, duplicate, or a lost race). These are meant to become HTTP 400, 404 and 409.
+- `src/common/errors/` has three error classes: ValidationError (bad input or a broken business rule), NotFoundError, and ConflictError (state clash, duplicate, or a lost race). The API maps them to HTTP 400, 404 and 409.
 - `src/test/database.mock.ts` builds a deep mock of the Prisma client. Specs usually make the mocked transaction method simply run its callback with the same mock.
 - `src/handlers/shared.ts`:
   - Strict date parsing from year-month-day text to UTC midnight, rejecting impossible dates such as February 30.
@@ -136,7 +148,7 @@ It also creates the store "Sample Tea Shop" with all four as members, a Teamaker
 These are the plain shapes handlers return. IDs are text, dates are year-month-day text, times are hour-minute text, and timestamps are ISO text.
 
 - `common.types.ts`: aliases for UUID, ISO date, ISO timestamp and local time, plus a weekday enum that mirrors the database one.
-- `user.model.ts`: a user's public fields. The password hash is never included.
+- `user.model.ts`: a user's public fields: ID, name, email, phone and creation time. The Cognito ID is internal and never returned.
 - `store.model.ts`: ID, name, owner and created time.
 - `store-user.model.ts`: a membership with its user type, joined and archived times, the embedded user, and the list of work types the member is qualified for.
 - `work-type.model.ts`: name, description, display order and archived flag.
@@ -161,13 +173,17 @@ Every handler takes the database client first and an input object second. "Store
 - **store.mapper.** Turns a row into the store view.
 
 #### Store users (`store-users/`)
-- **add-store-user.** Requires the store and user to exist and refuses a duplicate membership, even an archived one. Creates the membership with the given type and returns it with its work types.
+- **add-store-user.** Adds a person by email, not by user ID, because admins don't know other users' IDs. Requires the store to exist. The email is matched case-insensitively. If no user has it, a new invited user is created (named from the optional name, or the email's local part) and links to Cognito on first sign-in. Refuses a duplicate membership, even an archived one. Creates the membership with the given type and returns it with its work types.
 - **get-store-user.** Returns one membership with its user and work types. Archived memberships are returned too.
 - **list-store-users.** Lists active memberships by join date. An option includes archived ones.
 - **update-store-user.** Changes ADMIN or EMPLOYEE. The owner must stay an admin.
 - **remove-store-user.** Archives a membership by setting the archived time. The owner cannot be removed.
 - **set-store-user-work-types.** Replaces a member's qualifications with the given set after removing repeats. Every work type must belong to the store; archived work types are allowed. Runs as delete-then-insert in one transaction.
 - **store-user.mapper.** Builds the membership view with its embedded user and its work types, flattened out of the qualification rows.
+
+#### Users (`users/`)
+- **get-me.** Returns the caller's public user fields and their active memberships, each with the store, user type and joined time, sorted by store name.
+- **user.utils.** Email normalization (trim and lowercase), shared by member invites and Cognito sign-in.
 
 #### Work types (`work-types/`)
 - **create-work-type.** Trims and requires a name, requires the display order to be a whole number, requires the store, and refuses a duplicate name within the store. An empty description is stored as missing.
@@ -316,10 +332,10 @@ Every handler takes the database client first and an input object second. "Store
 
 ### Unit tests (`src/handlers/*/*.spec.ts`)
 
-All of them use the mocked Prisma client, so they test handler logic and error types, not SQL or locking. 102 tests in 11 files.
+All of them use the mocked Prisma client, so they test handler logic and error types, not SQL or locking. 103 tests in 11 files.
 
 - **stores.spec:** atomic create with the owner as admin; empty name and unknown owner rejected; get, including the missing case; listing visible stores; owner rename allowed and non-owner rename rejected; deleting an empty store in one transaction; deletion refused when configuration exists.
-- **store-users.spec:** adding a member, rejecting a duplicate and an unknown user; get with work types and the missing case; listing active members by default; changing the user type and stopping the owner from being demoted; archiving on removal and refusing to remove the owner; replacing qualifications and rejecting work types from another store.
+- **store-users.spec:** adding an existing user by email (case-insensitive), creating an invited user with a default or given name, rejecting a duplicate membership, and rejecting an unknown store before touching users; get with work types and the missing case; listing active members by default; changing the user type and stopping the owner from being demoted; archiving on removal and refusing to remove the owner; replacing qualifications and rejecting work types from another store.
 - **work-types.spec:** scoped create with a trimmed name; empty name, missing store and duplicate name rejected; scoped get and an unknown ID; listing that hides archived items and sorts by display order and name, with the include-archived option; updating name and order, rejecting a duplicate rename and a fractional order; archiving instead of deleting, and doing nothing when already archived.
 - **shift-types.spec:** create with day-time mapping; duplicate name, empty name, repeated weekday and bad time range rejected; get and list; the missing case; day-times replaced inside a transaction; archiving instead of deleting.
 - **weekly-templates.spec:** create clears the old default inside the transaction; repeated requirement and duplicate name rejected; scoped get and the missing case; listing non-archived templates; replacing requirements; refusing to archive the default; archiving a non-default.
@@ -364,14 +380,22 @@ Running these scripts prints a harmless pg deprecation warning about overlapping
 
 Fastify 5 with Zod 4, through `fastify-type-provider-zod`. Zod checks only the request's shape and types; business rules stay in the handlers, so each rule lives in one place.
 
-- **`app.ts`:** the app factory. It takes the database client, the function that identifies the caller, and an optional logger. It never listens, so the local server and the future Lambda entry point can both wrap it. It holds no per-process state.
+- **`app.ts`:** the app factory. It takes the database client, the function that identifies the caller, and an optional logger. It never listens, so the local server and the Lambda entry point can both wrap it. It holds no per-process state.
   - Every route except the health check requires a caller. If none is found, the response is 401.
   - Every route under a store's path requires the caller to be an active member of that store, and stores the membership on the request. Otherwise the response is 403, with the same message whether or not the store exists.
-  - The store routes for create and list are outside that check; get, rename and delete are inside it.
+  - `/me` and the store routes for create and list are outside that check; get, rename and delete are inside it.
 - **`auth.ts`:** defines the caller (always a row in the users table) and the pluggable function that identifies them.
   - The development implementation trusts a header naming a user ID and checks that the user exists. It must never be deployed.
   - It also provides the admin-only route guard, a self-or-admin check, and the request type additions.
-  - Cognito plan: the identity function will read the claims API Gateway has already verified and map them to a user. The users table will need a column for the Cognito user ID.
+- **`cognito.ts`:** the production identity function.
+  - It reads the claims API Gateway's JWT authorizer already verified, from the Lambda event the adapter attaches to the request. It never reads client headers, so forged event headers and the dev header are ignored.
+  - It accepts only ID tokens (`token_use` must be `id`), because access tokens carry no email or name. The frontend must send the ID token.
+  - It maps the `sub` claim to a user. On first sign-in it needs a verified email: it links an existing row with that email and no Cognito ID (an invite or seed row), or creates a new user named from the name claims.
+  - It never links on an unverified email; otherwise someone could sign up with a staff member's address and take over the invited row.
+  - Anyone may sign in and create a store. Store data stays behind membership, which only a store admin grants.
+  - An email already linked to a different Cognito account gives 409. Parallel first requests from one person resolve to a single row.
+  - **Profile sync:** Cognito owns name and email. On every request, the token's name (the name claim, or given plus family name) and its *verified* email are copied onto the row when they differ; nothing is written when they match. When the user is first linked to an invited row, Cognito's name replaces the name the admin typed. An unverified email is never synced, and a request without a name claim leaves the name unchanged. If the new email already belongs to another row (for example an unclaimed invite), the old email is kept, the name still syncs, and a warning is logged; merging the two rows is not built. The table reflects Cognito as of each user's latest ID token, which refreshes about hourly.
+- **`lambda.ts`:** the Lambda handler (compiled to `dist/src/api/lambda.handler`). It wraps the app with `@fastify/aws-lambda`, using Cognito identity and JSON logging. The app is built once per Lambda instance. It expects API Gateway HTTP API payload format 2.0.
 - **`errors.ts`:** maps errors to status codes. Every error response has an error code and a message, plus details for schema failures.
   - Zod failures give 400 with details. Handler validation errors give 400.
   - Login and access failures give 401 and 403. Not-found errors give 404.
@@ -379,7 +403,7 @@ Fastify 5 with Zod 4, through `fastify-type-provider-zod`. Zod checks only the r
   - Fastify's own client errors, such as malformed JSON, keep their status.
   - Anything else gives a generic 500 that hides the real message, and is logged.
   - Unknown routes get a JSON 404.
-- **`responses.ts`:** the output contract. There is one strict Zod schema per view (store, member, work type, shift type, template, availability period and submission, assignment, schedule, builder view, eligibility, schedule validation, cover request, cover preflight, health), mirroring the domain models.
+- **`responses.ts`:** the output contract. There is one strict Zod schema per view (me, store, member, work type, shift type, template, availability period and submission, assignment, schedule, builder view, eligibility, schedule validation, cover request, cover preflight, health), mirroring the domain models.
   - Every route declares a schema for each success status, with 204 routes declaring an empty body.
   - TypeScript checks that each route's return value matches its schema.
   - Fastify validates each response while serializing it. Because the objects are strict, an added, missing or renamed field fails as a logged 500 rather than silently reaching clients.
@@ -388,8 +412,9 @@ Fastify 5 with Zod 4, through `fastify-type-provider-zod`. Zod checks only the r
 - **`schemas.ts`:** shared request schemas for IDs, dates, times, weekdays, optional text, query-string booleans and the store path parameters.
 - **`server.ts`:** the local server. It uses the dev header, listens on 127.0.0.1 at the port from the environment (default 3000), and shuts down cleanly. Run it with `npm run dev`, which uses tsx in watch mode.
 - **`routes/`:** one file per area. All paths below are under a store's path unless noted. Creates return 201 and deletes return 204.
+  - **me** (outside the store path): the caller and the stores they can open. The first call a client makes after sign-in.
   - **stores:** create (the caller becomes owner) and list the caller's stores, outside the store path. Get, rename and delete inside it; the handlers allow rename and delete only for the owner.
-  - **members:** members can list and get, with archived members on request. Admins add, change type, remove (archive) and replace qualifications.
+  - **members:** members can list and get, with archived members on request. Admins add by email (with an optional name for people not yet signed up), change type, remove (archive) and replace qualifications.
   - **work types** and **shift types:** members can read, admins write. Delete archives.
   - **weekly templates:** admin only, including reads.
   - **availability periods:** members read, admins create, update, open, close and delete.
@@ -397,18 +422,36 @@ Fastify 5 with Zod 4, through `fastify-type-provider-zod`. Zod checks only the r
   - **schedules:** admins list everything; employees never see drafts (left out of lists, and not found when fetched). Admins create, add and remove weeks, publish, delete, and use the builder and validation views.
   - **assignments:** admins create a slot on a schedule day, update, delete, and view eligibility. Members can fetch a single assignment.
   - **cover requests:** any member. List (my requests by default, or available, or admin), get, preflight check, create, and the actions accept, decline, open, cancel and redirect. The requester and actor always come from the caller, never from the request body.
-- **Tests.** `src/api/api.spec.ts` has 20 tests that inject requests against a mocked database. They cover login, store access, admin guards, the status-code mapping, the response contract (startup rejects a route without a schema; a response that breaks its schema becomes a 500), hidden drafts, the availability self-or-admin rule, and that the cover requester can't be spoofed.
+- **Tests.** `src/api/api.spec.ts` has 22 tests that inject requests against a mocked database. They cover login, store access, admin guards, `/me` (including that the Cognito ID never leaks), the add-member body, the status-code mapping, the response contract (startup rejects a route without a schema; a response that breaks its schema becomes a 500), hidden drafts, the availability self-or-admin rule, and that the cover requester can't be spoofed.
   - The Jest config compiles the ESM-only `cookie` package, which Fastify's inject helper needs. Its patterns match both path separators so they work on Windows.
-  - `src/dev/test-api.ts` covers every route over real HTTP against a running server (the API_URL setting defaults to port 3000). It sends 92 requests through a realistic scenario:
+  - `src/dev/test-api.ts` covers every route over real HTTP against a running server (the API_URL setting defaults to port 3000). It sends 95 requests through a realistic scenario:
+    - `/me`;
     - create, rename and delete a store;
-    - member management;
+    - member management, including inviting a new person by email;
     - create, update and archive for each kind of configuration;
     - the availability period lifecycle and submissions;
     - building a schedule from a template, adding and removing weeks, filling slots, validating, publishing and deleting a draft;
     - every cover-request transition, including a swap;
     - permission refusals, conflicts and validation failures along the way.
 
-    It then builds the app's route table in-process and fails if any route was never called; all 61 currently are. Because the server validates every response against its schema, a passing run also confirms every response shape. It creates its own records far in the future and deletes them, so it can be re-run.
+    It then builds the app's route table in-process and fails if any route was never called; all 62 currently are. Because the server validates every response against its schema, a passing run also confirms every response shape. It creates its own records far in the future and deletes them, so it can be re-run.
+  - `src/api/cognito.spec.ts` (13 tests) covers every branch of the Cognito identity function: no claims, access tokens, known sub, profile sync (changed name and email, unverified email, missing name, email clash), unverified or missing email, linking an invite, creating a user, a parallel first sign-in, a taken email, unexpected errors, and that claims come only from the Lambda event.
+  - `src/dev/test-lambda.ts` (also verified with a pool cap of 2) calls the real Lambda handler with fake API Gateway HTTP API events against Postgres, with no AWS account needed. It covers no claims, the dev header, forged event headers and access tokens (all 401), unverified email, profile sync (name, unverified and verified email changes, an email clash, and the synced profile showing in other views), first sign-in linking a seed row, an email takeover attempt (409), path, query and body passing through the adapter, a brand-new sign-up that creates a store, an admin invite followed by the invitee's first sign-in, and six parallel first requests that resolve to one row. It restores the seed rows' Cognito IDs, names and emails, and deletes what it creates.
+
+### Backups (`src/backup/`)
+
+A logical backup in plain Node, because the Lambda Node runtime has no `pg_dump` binary and a container image would cost upkeep and need its version kept in step with Neon's.
+
+- **`backup.ts`:**
+  - A backup is a gzipped JSON file. It holds a format and version marker, the creation time, the names of the applied migrations, and every table's rows as Postgres's own JSON. The schema is not included; it comes from the migrations in git.
+  - Taking a backup reads every table in one read-only, repeatable-read transaction, so all tables come from the same moment.
+  - Restoring requires an empty target database with exactly the backup's migrations applied, and the same table list. Otherwise it refuses with a clear message. It inserts tables in foreign-key order, worked out from the database catalog, and lets Postgres convert each JSON field to its column type. It all happens in one transaction, so a restore either fully succeeds or changes nothing.
+  - A shortcut, noted in the code: the whole database is held in memory, which is fine for a few-MB database. Switch to a `pg_dump` container image if it ever passes about 100 MB.
+- **`lambda.ts`:** the daily backup handler (`dist/src/backup/lambda.handler`). EventBridge Scheduler is meant to trigger it once a day. It writes to `daily/<date>/scheduler-<timestamp>.json.gz` in the bucket named by `BACKUP_BUCKET`, logs the size and row count, and fails before touching the database if the bucket isn't set. An S3 lifecycle rule should expire old backups. On Neon, each run wakes the database for a few minutes a day, which is negligible.
+- **`cli.ts`:** `npm run db:backup -- <file>` writes a backup of `DATABASE_URL` to a file. `npm run db:restore -- <file>` loads one into `DATABASE_URL`. To recover: download the backup from S3, create a fresh database (for example a new Neon branch), run `prisma migrate deploy` on it, then restore into it.
+- **Tests:**
+  - `backup.spec.ts` has 8 tests: foreign-key ordering and cycle detection, the file format round trip and rejecting other files, the S3 key and upload with S3 mocked, the missing-bucket guard, and pool-size parsing.
+  - `src/dev/test-backup.ts` is the real round trip. It adds a far-future fixture so all 19 tables have rows (nulls, enums, dates, times, and text with quotes, Unicode, an emoji, newlines and backslashes). It backs up with the CLI, creates and migrates a scratch database, restores with the CLI, and checks every row of every table is identical and reads back correctly through Prisma. It then checks that a second restore (non-empty target) and a migration mismatch are both refused. It drops the scratch database and removes the fixture.
 
 ### Concurrency model
 
@@ -418,7 +461,7 @@ Fastify 5 with Zod 4, through `fastify-type-provider-zod`. Zod checks only the r
 - Known remaining gaps:
   - concurrent edits of the same assignment: the last write wins;
   - add-week and remove-week are not locked against a concurrent publish (they check the draft status, then write);
-  - most configuration handlers do read-then-write without locks, so duplicate-name races are caught only by the database's unique constraints, which surface as raw Prisma errors rather than conflicts.
+  - most configuration handlers do read-then-write without locks, so duplicate-name races are caught only by the database's unique constraints. The handlers then throw raw Prisma errors, which the API turns into 409 conflicts.
 
 ### Local setup notes
 
@@ -428,7 +471,10 @@ Fastify 5 with Zod 4, through `fastify-type-provider-zod`. Zod checks only the r
 
 ### Suggested next steps
 
-1. Add the Lambda entry point (an API Gateway adapter around the app factory) and Cognito: an identity function that reads JWT claims, plus a Cognito user ID column on users.
+1. Deploy:
+   - Neon: create the project. The API Lambda gets the pooled URL and `DATABASE_POOL_MAX=2`; migrations run with `DIRECT_DATABASE_URL`.
+   - Backup: an S3 bucket with a lifecycle rule that expires old backups, the backup Lambda (handler `dist/src/backup/lambda.handler`, permission to put objects in that bucket only), and a daily EventBridge Scheduler rule. Test a restore into a Neon branch once after the first real backup.
+   - Write infrastructure-as-code for the Cognito user pool (email sign-in, verified emails), an HTTP API with a JWT authorizer whose audience is the app client, the Lambda (handler `dist/src/api/lambda.handler`, `DATABASE_URL` from a secret), Lambda reserved concurrency of about 10, and running migrations.
 2. Generate an OpenAPI document from the existing request and response schemas (`@fastify/swagger` with the type provider's transform), then generate a typed client for the frontend.
 3. Decide on admin approval of covers (PENDING_ADMIN), request expiry (EXPIRED) and schedule archiving.
 4. Optionally run validate-schedule as a gate inside publish-schedule.

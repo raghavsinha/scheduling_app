@@ -10,8 +10,8 @@ const db = new PrismaClient({adapter:new PrismaPg({connectionString:process.env.
 async function main() {
   const suffix=`${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const user=await db.user.create({data:{
-    username:`shift-test-${suffix}`,email:`shift-test-${suffix}@example.invalid`,
-    name:'Shift Test Owner',passwordHash:'TEST_ONLY_NOT_A_PASSWORD_HASH',
+    email:`shift-test-${suffix}@example.invalid`,
+    name:'Shift Test Owner',
   }});
   let storeId:string|undefined;
   try {

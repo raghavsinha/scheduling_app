@@ -20,10 +20,15 @@ export const healthResponse = s({ status: z.literal('ok') });
 export const noContent = z.void();
 
 export const userResponse = s({
-  id: uuid, username: z.string(), name: z.string(), email: z.string(), phoneNumber: z.string().nullable(), createdAt: timestamp,
+  id: uuid, name: z.string(), email: z.string(), phoneNumber: z.string().nullable(), createdAt: timestamp,
 });
 
 export const storeResponse = s({ id: uuid, name: z.string(), ownerUserId: uuid, createdAt: timestamp });
+
+export const meResponse = s({
+  user: userResponse,
+  memberships: z.array(s({ store: storeResponse, userType: z.enum(UserType), joinedAt: timestamp })),
+});
 
 export const workTypeResponse = s({
   id: uuid, storeId: uuid, name: z.string(), description: z.string().nullable(), displayOrder: z.number().int(), archived: z.boolean(),
@@ -73,7 +78,7 @@ export const scheduleResponse = s({
   })),
 });
 
-const contact = { userId: uuid, name: z.string(), username: z.string(), email: z.string(), phoneNumber: z.string().nullable() };
+const contact = { userId: uuid, name: z.string(), email: z.string(), phoneNumber: z.string().nullable() };
 
 export const scheduleBuilderResponse = s({
   schedule: scheduleResponse,
@@ -91,7 +96,7 @@ const scheduleIssue = s({
 });
 export const scheduleValidationResponse = s({ valid: z.boolean(), errors: z.array(scheduleIssue), warnings: z.array(scheduleIssue) });
 
-const person = s({ id: uuid, name: z.string(), username: z.string(), email: z.string(), phoneNumber: z.string().nullable() });
+const person = s({ id: uuid, name: z.string(), email: z.string(), phoneNumber: z.string().nullable() });
 
 export const coverRequestResponse = s({
   id: uuid, storeId: uuid, requestType: z.enum(CoverRequestType), shiftAssignmentId: uuid, swapAssignmentId: uuid.nullable(),

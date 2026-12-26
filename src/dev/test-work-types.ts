@@ -15,10 +15,8 @@ async function main() {
   const unique = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const user = await db.user.create({
     data: {
-      username: `work-test-${unique}`,
       email: `work-test-${unique}@example.invalid`,
       name: 'Work Type Test Owner',
-      passwordHash: 'TEST_ONLY_NOT_A_PASSWORD_HASH',
     },
   });
   let storeId: string | undefined;

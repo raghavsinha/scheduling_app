@@ -69,13 +69,16 @@ const created = {
 
 async function main() {
   const seed = Object.fromEntries((await prisma.user.findMany({
-    where: { username: { in: ['alice.admin', 'bob', 'carol', 'david'] } } })).map(u => [u.username, u.id]));
-  const alice = seed['alice.admin'], bob = seed.bob, carol = seed.carol, david = seed.david;
+    where: { email: { in: ['alice', 'bob', 'carol', 'david'].map(n => `${n}@example.com`) } } })).map(u => [u.email.split('@')[0], u.id]));
+  const { alice, bob, carol, david } = seed;
   assert(alice && bob && carol && david, 'Seed users missing. Run npm run db:seed.');
 
   console.log('Auth');
   await req('health is public', 200, 'GET', '/health', null);
   await req('no identity is rejected', 401, 'GET', '/stores', null);
+  const me = await req('me: user and memberships', 200, 'GET', '/me', bob);
+  assert(me.user.id === bob && me.memberships.some((m: any) => m.store.name === 'Sample Tea Shop' && m.userType === 'EMPLOYEE'),
+    'Bob should see himself as an employee of Sample Tea Shop.');
 
   console.log('Stores');
   const temp = await req('carol creates a store and owns it', 201, 'POST', '/stores', carol, { name: `API test ${RUN}` });
@@ -97,10 +100,16 @@ async function main() {
   const roster = await req('member lists the roster', 200, 'GET', `${S}/members`, bob);
   assert(roster.length >= 4, 'Roster should include the seed users.');
   await req('get one member', 200, 'GET', `${S}/members/${carol}`, bob);
-  const tempUser = await prisma.user.create({ data: { username: `api-${RUN}`, email: `api-${RUN}@example.test`, name: 'API Temp', passwordHash: 'x' } });
+  const invite = { email: `API-${RUN}@Example.test`, name: 'API Temp', userType: 'EMPLOYEE' };
+  await req('employee cannot add members', 403, 'POST', `${S}/members`, bob, invite);
+  const added = await req('admin invites a new person by email', 201, 'POST', `${S}/members`, alice, invite);
+  const tempUser = { id: added.userId as string };
   created.tempUserId = tempUser.id;
-  await req('employee cannot add members', 403, 'POST', `${S}/members`, bob, { userId: tempUser.id, userType: 'EMPLOYEE' });
-  await req('admin adds a member', 201, 'POST', `${S}/members`, alice, { userId: tempUser.id, userType: 'EMPLOYEE' });
+  assert(added.user.email === `api-${RUN}@example.test`, 'Invited email should be stored lowercase.');
+  await req('inviting them again conflicts', 409, 'POST', `${S}/members`, alice, invite);
+  const existing = await req('adding an existing user by email reuses their row', 409, 'POST', `${S}/members`, alice,
+    { email: 'BOB@example.com', userType: 'EMPLOYEE' });
+  assert(existing.error === 'CONFLICT', 'Bob is already a member.');
   await req('admin promotes them', 200, 'PATCH', `${S}/members/${tempUser.id}`, alice, { userType: 'ADMIN' });
 
   console.log('Work types');

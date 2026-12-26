@@ -18,7 +18,6 @@ interface StoreUserRecord {
 
   user: {
     id: string;
-    username: string;
     name: string;
     email: string;
     phoneNumber: string | null;
@@ -46,7 +45,6 @@ export function mapStoreUser(
 
     user: {
       id: record.user.id,
-      username: record.user.username,
       name: record.user.name,
       email: record.user.email,
       phoneNumber: record.user.phoneNumber,

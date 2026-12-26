@@ -152,6 +152,30 @@ describe('HTTP API', () => {
   });
 
   describe('per-route rules', () => {
+    it('returns the caller and their active memberships from /me', async () => {
+      db.user.findUnique.mockResolvedValue({ id: EMPLOYEE, cognitoSub: 'sub', name: 'Emp', email: 'emp@example.com', phoneNumber: null, createdAt: now,
+        storeMemberships: [{ ...membership(EMPLOYEE, UserType.EMPLOYEE), store: { id: STORE, name: 'Shop', ownerUserId: ADMIN, createdAt: now } }] } as any);
+      const res = await app.inject({ method: 'GET', url: '/me', headers: as(EMPLOYEE) });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({
+        user: { id: EMPLOYEE, name: 'Emp', email: 'emp@example.com', phoneNumber: null, createdAt: now.toISOString() },
+        memberships: [{ store: { id: STORE, name: 'Shop', ownerUserId: ADMIN, createdAt: now.toISOString() }, userType: 'EMPLOYEE', joinedAt: now.toISOString() }],
+      });
+      // The Cognito sub is internal and must not leak.
+      expect(res.body).not.toContain('cognitoSub');
+      expect(db.user.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { id: EMPLOYEE } }));
+    });
+
+    it('adds members by email and rejects a body without a valid email', async () => {
+      const bad = await app.inject({ method: 'POST', url: `/stores/${STORE}/members`, headers: as(ADMIN),
+        payload: { userId: EMPLOYEE, userType: 'EMPLOYEE' } });
+      expect(bad.statusCode).toBe(400);
+      const badEmail = await app.inject({ method: 'POST', url: `/stores/${STORE}/members`, headers: as(ADMIN),
+        payload: { email: 'not-an-email', userType: 'EMPLOYEE' } });
+      expect(badEmail.statusCode).toBe(400);
+      expect(db.user.upsert).not.toHaveBeenCalled();
+    });
+
     it('hides draft schedules from employees', async () => {
       const DRAFT = '66666666-6666-4666-8666-666666666666';
       const PUBLISHED = '77777777-7777-4777-8777-777777777777';

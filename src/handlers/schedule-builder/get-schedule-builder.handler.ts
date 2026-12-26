@@ -6,5 +6,5 @@ export async function getScheduleBuilder(db:DatabaseClient,input:{storeId:string
     getSchedule(db,input),
     db.storeUser.findMany({where:{storeId:input.storeId,archivedAt:null},include:{user:true},orderBy:{joinedAt:'asc'}}),
   ]);
-  return {schedule,employees:members.map(m=>({userId:m.userId,name:m.user.name,username:m.user.username,email:m.user.email,phoneNumber:m.user.phoneNumber,userType:m.userType}))};
+  return {schedule,employees:members.map(m=>({userId:m.userId,name:m.user.name,email:m.user.email,phoneNumber:m.user.phoneNumber,userType:m.userType}))};
 }

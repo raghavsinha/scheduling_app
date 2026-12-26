@@ -11,7 +11,7 @@ import { deleteStore } from './delete-store.handler';
 
 const now = new Date('2026-09-07T00:00:00Z');
 const store = { id: 'store-1', name: 'Sample Tea Shop', ownerUserId: 'owner-1', createdAt: now };
-const user = { id: 'owner-1', username: 'owner', passwordHash: 'hash', name: 'Owner', email: 'owner@example.com', phoneNumber: null, createdAt: now };
+const user = { id: 'owner-1', cognitoSub: null, name: 'Owner', email: 'owner@example.com', phoneNumber: null, createdAt: now };
 
 describe('Store handlers', () => {
   let db: MockDatabaseClient;

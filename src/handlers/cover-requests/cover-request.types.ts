@@ -5,7 +5,7 @@ export interface CoverRequestValidationResult { allowed:boolean; requiresSwap:bo
 export interface CoverRequestView {
   id:string; storeId:string; requestType:CoverRequestType; shiftAssignmentId:string; swapAssignmentId:string|null;
   requestingUserId:string; coveringUserId:string|null; status:CoverRequestStatus; createdAt:string; resolvedAt:string|null;
-  requester:{id:string;name:string;username:string;email:string;phoneNumber:string|null};
-  coveringUser:{id:string;name:string;username:string;email:string;phoneNumber:string|null}|null;
+  requester:{id:string;name:string;email:string;phoneNumber:string|null};
+  coveringUser:{id:string;name:string;email:string;phoneNumber:string|null}|null;
   events:Array<{id:string;actorUserId:string;eventType:string;createdAt:string}>;
 }

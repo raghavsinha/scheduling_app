@@ -11,8 +11,8 @@ const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.
 async function main() {
   const unique = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const owner = await db.user.create({ data: {
-    username: `recovery-owner-${unique}`, name: 'Store Recovery Owner',
-    email: `recovery-${unique}@example.invalid`, passwordHash: 'TEST_ONLY_NOT_A_PASSWORD_HASH',
+    name: 'Store Recovery Owner',
+    email: `recovery-${unique}@example.invalid`,
   } });
   let storeId: string | undefined;
   try {

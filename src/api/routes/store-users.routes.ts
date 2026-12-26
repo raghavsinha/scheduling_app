@@ -22,7 +22,7 @@ export const storeUserRoutes: FastifyPluginAsyncZod<RouteOptions> = async (app, 
   app.get('/members/:userId', { schema: { response: { 200: storeUserResponse }, params: memberParams } }, async (request) => getStoreUser(db, request.params));
 
   app.post('/members', { preHandler: adminOnly, schema: { response: { 201: storeUserResponse }, params: storeParams,
-    body: z.object({ userId: id, userType: z.enum(UserType) }) } },
+    body: z.object({ email: z.email(), name: z.string().trim().min(1).max(200).optional(), userType: z.enum(UserType) }) } },
   async (request, reply) => reply.code(201).send(await addStoreUser(db, { storeId: request.params.storeId, ...request.body })));
 
   app.patch('/members/:userId', { preHandler: adminOnly, schema: { response: { 200: storeUserResponse }, params: memberParams,

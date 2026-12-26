@@ -57,13 +57,14 @@ enum AvailabilityEntryMode {
 // ============================================================
 
 model User {
-  id           String   @id @default(uuid()) @db.Uuid
-  username     String   @unique
-  passwordHash String   @map("password_hash")
-  name         String
-  email        String   @unique
-  phoneNumber  String?  @map("phone_number")
-  createdAt    DateTime @default(now()) @map("created_at")
+  id          String   @id @default(uuid()) @db.Uuid
+  /// Cognito `sub` claim. Null until the person first signs in (e.g. an admin added them by email).
+  cognitoSub  String?  @unique @map("cognito_sub")
+  name        String
+  /// Always stored lowercase; the key used to link a first sign-in to an invited row.
+  email       String   @unique
+  phoneNumber String?  @map("phone_number")
+  createdAt   DateTime @default(now()) @map("created_at")
 
   ownedStores      Store[]             @relation("StoreOwner")
   storeMemberships StoreUser[]

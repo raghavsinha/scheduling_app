@@ -22,6 +22,6 @@ export async function getAssignmentEligibility(db:DatabaseClient,input:{storeId:
     if(conflicting) reasons.push('OVERLAPPING_ASSIGNMENT');
     // Availability/preference are advisory, not assignment blockers.
     if(!availability.available) reasons.push('OUTSIDE_AVAILABILITY');
-    return {userId:m.userId,name:m.user.name,username:m.user.username,email:m.user.email,phoneNumber:m.user.phoneNumber,qualified:hasQualification,available:availability.available,preferred:availability.preferred,overlapping:conflicting,eligible:hasQualification&&!conflicting,reasons};
+    return {userId:m.userId,name:m.user.name,email:m.user.email,phoneNumber:m.user.phoneNumber,qualified:hasQualification,available:availability.available,preferred:availability.preferred,overlapping:conflicting,eligible:hasQualification&&!conflicting,reasons};
   }));
 }

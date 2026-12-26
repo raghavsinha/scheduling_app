@@ -19,8 +19,8 @@ const source={id:'source',storeId:'store',scheduleDayId:'day',userId:'requester'
  startTime:t('10:00'),endTime:t('14:00'),assignedBy:'admin',createdAt:now,updatedAt:now,
  scheduleDay:{date,dayOfWeek:'MONDAY',scheduleWeek:{schedule:{status:ScheduleStatus.PUBLISHED}}}};
 const other={...source,id:'other',userId:'target',startTime:t('14:00'),endTime:t('18:00')};
-const requester={id:'requester',name:'Requester',username:'requester',email:'r@example.com',phoneNumber:null,createdAt:now};
-const target={id:'target',name:'Target',username:'target',email:'t@example.com',phoneNumber:null,createdAt:now};
+const requester={id:'requester',name:'Requester',email:'r@example.com',phoneNumber:null,createdAt:now};
+const target={id:'target',name:'Target',email:'t@example.com',phoneNumber:null,createdAt:now};
 const request={id:'req',storeId:'store',shiftAssignmentId:'source',swapAssignmentId:null,requestingUserId:'requester',
  coveringUserId:'target',requestType:Type.COVER,status:Status.PENDING_USER,createdAt:now,resolvedAt:null};
 const full=(status:Status=Status.PENDING_USER,extra:Record<string,unknown>={})=>({

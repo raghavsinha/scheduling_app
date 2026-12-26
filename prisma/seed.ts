@@ -1,7 +1,6 @@
 import 'dotenv/config';
 import { PrismaClient, DayType, UserType } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
-import * as argon2 from 'argon2';
 
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }),
@@ -10,18 +9,18 @@ const prisma = new PrismaClient({
 // Reconstruction: representative seed for local development. The original fully populated
 // schedule seed was not provided as a retrievable file; later batches may replace it.
 async function main() {
-  // Development-only password. Change it before exposing this database to any network.
-  const passwordHash = await argon2.hash('password123');
+  // No passwords: Cognito owns sign-in. Each row links to a Cognito user the first time
+  // someone signs in with that verified email (see src/api/cognito.ts).
   const users = [
-    { username: 'alice.admin', name: 'Alice Chen', email: 'alice@example.com' },
-    { username: 'bob', name: 'Bob Martinez', email: 'bob@example.com' },
-    { username: 'carol', name: 'Carol Patel', email: 'carol@example.com' },
-    { username: 'david', name: 'David Kim', email: 'david@example.com' },
+    { name: 'Alice Chen', email: 'alice@example.com' },
+    { name: 'Bob Martinez', email: 'bob@example.com' },
+    { name: 'Carol Patel', email: 'carol@example.com' },
+    { name: 'David Kim', email: 'david@example.com' },
   ];
   const saved = await Promise.all(users.map(user => prisma.user.upsert({
-    where: { username: user.username },
-    update: { email: user.email, name: user.name },
-    create: { ...user, passwordHash, phoneNumber: null },
+    where: { email: user.email },
+    update: { name: user.name },
+    create: { ...user, phoneNumber: null },
   })));
   const [alice, bob, carol, david] = saved;
   const store = await prisma.store.findFirst({ where: { name: 'Sample Tea Shop', ownerUserId: alice.id } })

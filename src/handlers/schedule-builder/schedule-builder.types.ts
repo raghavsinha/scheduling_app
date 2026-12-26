@@ -4,7 +4,6 @@ export type EligibilityReason = 'NOT_ACTIVE_MEMBER' | 'NOT_QUALIFIED' | 'OUTSIDE
 export interface EligibilityCandidate {
   userId: string;
   name: string;
-  username: string;
   email: string;
   phoneNumber: string | null;
   qualified: boolean;
@@ -16,7 +15,7 @@ export interface EligibilityCandidate {
 }
 export interface ScheduleBuilderView {
   schedule: Schedule;
-  employees: Array<{userId:string;name:string;username:string;email:string;phoneNumber:string|null;userType:'ADMIN'|'EMPLOYEE'}>;
+  employees: Array<{userId:string;name:string;email:string;phoneNumber:string|null;userType:'ADMIN'|'EMPLOYEE'}>;
 }
 export interface ScheduleValidationIssue {
   code: 'UNFILLED_ASSIGNMENT'|'EMPLOYEE_NOT_ACTIVE'|'EMPLOYEE_NOT_QUALIFIED'|'OVERLAPPING_ASSIGNMENTS'|'OUTSIDE_AVAILABILITY'|'EMPLOYEE_NOT_PREFERRED';

@@ -7,6 +7,7 @@ import { ResolveActor } from './auth';
 import { healthResponse } from './responses';
 import { ForbiddenError, registerErrorHandling, UnauthorizedError } from './errors';
 import { storeRoutes, storeScopedRoutes } from './routes/stores.routes';
+import { meRoutes } from './routes/me.routes';
 import { storeUserRoutes } from './routes/store-users.routes';
 import { workTypeRoutes } from './routes/work-types.routes';
 import { shiftTypeRoutes } from './routes/shift-types.routes';
@@ -29,7 +30,7 @@ export interface RouteOptions {
 
 /**
  * Builds the whole API without listening. The local server calls listen() on it;
- * the Lambda entry point will hand the same instance to an API Gateway adapter.
+ * the Lambda entry point (lambda.ts) hands the same instance to the API Gateway adapter.
  * Holds no per-process state, so either host works.
  */
 export function buildApp(options: AppOptions): FastifyInstance {
@@ -58,7 +59,8 @@ export function buildApp(options: AppOptions): FastifyInstance {
     async () => ({ status: 'ok' as const }));
 
   const db = options.db;
-  // /stores (create, list) — any authenticated user.
+  // /me and /stores (create, list) — any authenticated user.
+  app.register(meRoutes, { db });
   app.register(storeRoutes, { db });
 
   // /stores/:storeId/* — the caller must be an active member of that store.

@@ -31,8 +31,7 @@ describe('Store User handlers', () => {
 
   const userRecord = {
     id: 'user-1',
-    username: 'bob',
-    passwordHash: 'hash',
+    cognitoSub: null,
     name: 'Bob',
     email: 'bob@example.com',
     phoneNumber: '123-456-7890',
@@ -81,99 +80,52 @@ describe('Store User handlers', () => {
   });
 
   describe('addStoreUser', () => {
-    it('adds a user to a store', async () => {
-      db.store.findUnique.mockResolvedValue(
-        storeRecord,
-      );
+    const full = { ...fullMembershipRecord, workTypes: [] } as any;
 
-      db.user.findUnique.mockResolvedValue(
-        userRecord,
-      );
+    it('adds an existing user by email, matching case-insensitively', async () => {
+      db.store.findUnique.mockResolvedValue(storeRecord);
+      db.user.upsert.mockResolvedValue(userRecord);
+      db.storeUser.findUnique.mockResolvedValue(null);
+      db.storeUser.create.mockResolvedValue(membershipRecord);
+      db.storeUser.findUniqueOrThrow.mockResolvedValue(full);
 
-      db.storeUser.findUnique.mockResolvedValue(
-        null,
-      );
+      const result = await addStoreUser(db, { storeId: 'store-1', email: ' Bob@Example.com ', userType: UserType.EMPLOYEE });
 
-      db.storeUser.create.mockResolvedValue(
-        membershipRecord,
-      );
+      expect(db.user.upsert).toHaveBeenCalledWith(expect.objectContaining({ where: { email: 'bob@example.com' }, update: {} }));
+      expect(db.storeUser.create).toHaveBeenCalledWith({ data: { storeId: 'store-1', userId: 'user-1', userType: UserType.EMPLOYEE } });
+      expect(result.user.email).toBe('bob@example.com');
+      expect(result.userType).toBe('EMPLOYEE');
+    });
 
-      db.storeUser.findUniqueOrThrow.mockResolvedValue({
-        ...fullMembershipRecord,
-        workTypes: [],
-      } as any);
+    it('creates an invited user, defaulting the name to the email local part', async () => {
+      db.store.findUnique.mockResolvedValue(storeRecord);
+      db.user.upsert.mockResolvedValue(userRecord);
+      db.storeUser.findUnique.mockResolvedValue(null);
+      db.storeUser.create.mockResolvedValue(membershipRecord);
+      db.storeUser.findUniqueOrThrow.mockResolvedValue(full);
 
-      const result = await addStoreUser(
-        db,
-        {
-          storeId: 'store-1',
-          userId: 'user-1',
-          userType:
-            UserType.EMPLOYEE,
-        },
-      );
+      await addStoreUser(db, { storeId: 'store-1', email: 'new.hire@example.com', userType: UserType.EMPLOYEE });
+      expect(db.user.upsert.mock.calls[0][0].create).toEqual({ email: 'new.hire@example.com', name: 'new.hire' });
 
-      expect(result.user.id).toBe(
-        'user-1',
-      );
-
-      expect(result.user.email).toBe(
-        'bob@example.com',
-      );
-
-      expect(result.userType).toBe(
-        'EMPLOYEE',
-      );
+      await addStoreUser(db, { storeId: 'store-1', email: 'new.hire@example.com', name: '  New Hire ', userType: UserType.EMPLOYEE });
+      expect(db.user.upsert.mock.calls[1][0].create).toEqual({ email: 'new.hire@example.com', name: 'New Hire' });
     });
 
     it('rejects duplicate membership', async () => {
-      db.store.findUnique.mockResolvedValue(
-        storeRecord,
-      );
+      db.store.findUnique.mockResolvedValue(storeRecord);
+      db.user.upsert.mockResolvedValue(userRecord);
+      db.storeUser.findUnique.mockResolvedValue(membershipRecord);
 
-      db.user.findUnique.mockResolvedValue(
-        userRecord,
-      );
-
-      db.storeUser.findUnique.mockResolvedValue(
-        membershipRecord,
-      );
-
-      await expect(
-        addStoreUser(db, {
-          storeId: 'store-1',
-          userId: 'user-1',
-          userType:
-            UserType.EMPLOYEE,
-        }),
-      ).rejects.toBeInstanceOf(
-        ConflictError,
-      );
-
-      expect(
-        db.storeUser.create,
-      ).not.toHaveBeenCalled();
+      await expect(addStoreUser(db, { storeId: 'store-1', email: 'bob@example.com', userType: UserType.EMPLOYEE }))
+        .rejects.toBeInstanceOf(ConflictError);
+      expect(db.storeUser.create).not.toHaveBeenCalled();
     });
 
-    it('throws when user does not exist', async () => {
-      db.store.findUnique.mockResolvedValue(
-        storeRecord,
-      );
-
-      db.user.findUnique.mockResolvedValue(
-        null,
-      );
-
-      await expect(
-        addStoreUser(db, {
-          storeId: 'store-1',
-          userId: 'missing',
-          userType:
-            UserType.EMPLOYEE,
-        }),
-      ).rejects.toBeInstanceOf(
-        NotFoundError,
-      );
+    it('throws when the store does not exist, before touching users', async () => {
+      db.store.findUnique.mockResolvedValue(null);
+      await expect(addStoreUser(db, { storeId: 'missing', email: 'bob@example.com', userType: UserType.EMPLOYEE }))
+        .rejects.toBeInstanceOf(NotFoundError);
+      expect(db.user.upsert).not.toHaveBeenCalled();
     });
   });
 

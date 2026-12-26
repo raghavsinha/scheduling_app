@@ -13,7 +13,7 @@
 import 'dotenv/config';
 import { prisma } from '../database/prisma.client';
 import { DEV_USER_HEADER } from '../api/auth';
-import { handler } from '../api/lambda';
+import { closeLambdaApp, handler } from '../api/lambda';
 
 const RUN = Date.now().toString(36);
 let requestNo = 0;
@@ -141,5 +141,6 @@ main()
   .catch(error => { console.error('\nFAIL:', error.message ?? error); process.exitCode = 1; })
   .finally(async () => {
     try { await cleanup(); } catch (error) { console.error('Cleanup failed:', error); process.exitCode = 1; }
+    await closeLambdaApp();
     await prisma.$disconnect();
   });

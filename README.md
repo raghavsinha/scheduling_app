@@ -1,6 +1,6 @@
 # Scheduling App — notes for Claude
 
-This file is a working memory for future sessions. It explains what the app is meant to be, then describes everything that exists. It describes behaviour in words and points at files; read the files for the code itself. Last updated 2026-12-25.
+This file is a working memory for future sessions. It explains what the app is meant to be, then describes everything that exists. It describes behaviour in words and points at files; read the files for the code itself. Last updated 2026-12-26.
 
 ---
 
@@ -29,12 +29,13 @@ A staff-scheduling backend for restaurants and similar shops (the demo seed is a
 - **Transport-agnostic handlers.** Each operation is a plain async function that takes a database client and an input object and returns a view object. The HTTP layer in `src/api/` is a thin shell over them.
 - **Target hosting: AWS, mostly serverless.** One Lambda behind an API Gateway HTTP API runs the whole Fastify app (`src/api/lambda.ts`), with routing inside Fastify. Cognito handles sign-in, and API Gateway's JWT authorizer verifies the token before the Lambda sees it.
 - **Scale and cost.** One small store: about 30 users, with a read spike roughly once a week when a schedule is published. Every piece should cost as little as possible and stay serverless.
-- **Database: Neon free tier (decided; app-side settings built, no Neon project yet).** Serverless Postgres that scales to zero when idle. The Lambda connects through Neon's built-in pooled endpoint with the existing pg driver, keeps only 1–2 connections per instance, and runs outside a VPC (no NAT gateway or VPC endpoint costs). Migrations use Neon's direct, unpooled connection string. Lambda reserved concurrency (about 10) caps instances and therefore connections. RDS, RDS Proxy and Aurora were rejected for cost or slow wake-up; Supabase's free tier pauses after about a week of inactivity, which suits a weekly app badly.
-- **Backups: a daily backup of the database to S3 (built, not deployed),** because the free tier's own restore history is short and the database is tiny. See the Backups section.
+- **Database: Neon free tier (live).** Project in us-east-1, Postgres 17, all migrations applied. Serverless Postgres that scales to zero when idle. The Lambda connects through Neon's built-in pooled endpoint with the existing pg driver, keeps only 1–2 connections per instance, and runs outside a VPC (no NAT gateway or VPC endpoint costs). Migrations use Neon's direct, unpooled connection string. Lambda reserved concurrency (about 10) caps instances and therefore connections. RDS, RDS Proxy and Aurora were rejected for cost or slow wake-up; Supabase's free tier pauses after about a week of inactivity, which suits a weekly app badly.
+- **Backups: a daily backup of the database to S3 (live),** because the free tier's own restore history is short and the database is tiny. See the Backups section.
 
 ### What is not built yet
 
-- Nothing is deployed. There is no infrastructure-as-code yet (API Gateway, authorizer, Cognito user pool, Lambda, Neon database, backup job).
+- One environment only (production on AWS and Neon); local Docker is the dev environment. No CI/CD yet: deploys run from a developer machine.
+- No CORS configuration yet (added with the frontend). No email address is subscribed to the backup-failure alarm yet (set `ALERT_EMAIL` and redeploy).
 - The app stores no passwords or usernames: Cognito owns sign-in, name and email. Phone number is not synced from Cognito.
 - No OpenAPI document or typed client yet.
 - Some statuses exist in the schema but nothing uses them yet: cover request PENDING_ADMIN and EXPIRED, and schedule ARCHIVED.
@@ -48,12 +49,13 @@ A staff-scheduling backend for restaurants and similar shops (the demo seed is a
 ### Stack and tooling
 
 - Node with TypeScript 6 (strict, compiled to CommonJS), configured in `tsconfig.json`. The build output goes to `dist/`, which git ignores.
-- Fastify 5 and Zod 4 for the HTTP layer, `@fastify/aws-lambda` to run it on Lambda, and `@aws-sdk/client-s3` for the backup upload. `argon2` was removed when passwords moved to Cognito.
+- Fastify 5 and Zod 4 for the HTTP layer, `@fastify/aws-lambda` to run it on Lambda, `@aws-sdk/client-s3` for the backup upload and `@aws-sdk/client-ssm` to read the database URL.
+- AWS CDK 2 (TypeScript) for infrastructure, with esbuild bundling the Lambdas. The Cognito and Lambda SDK clients are dev dependencies used only by the smoke test. `argon2` was removed when passwords moved to Cognito.
 - Prisma 7.10 with the `@prisma/adapter-pg` driver adapter on PostgreSQL 17. Prisma settings, including the seed command, live in `prisma.config.ts`. The datasource URL comes from `DATABASE_URL` in `.env`.
 - `docker-compose.yml` runs Postgres 17 with user, password and database all named `scheduler`, plus a named volume. The local `.env` currently points at a database called `scheduler_validation`, not `scheduler`.
 - Jest 30 with ts-jest. The config is `jest.config.cjs`, and tests are the `*.spec.ts` files under `src/`. Unit tests use `jest-mock-extended` deep mocks of the Prisma client, never a real database.
-- npm scripts in `package.json`: dev (local API server), start (the compiled server), build, typecheck, test, test:watch, db:generate, db:migrate, db:seed, db:backup, db:restore. The DB smoke scripts in `src/dev/` run directly with tsx.
-- State as of the last session: typecheck and build pass, all 146 unit tests pass (103 handler tests, 22 API tests, 13 Cognito identity tests and 8 backup tests), and every DB smoke script, the full-route HTTP test, the Lambda test and the backup round trip pass against a real Postgres.
+- npm scripts in `package.json`: dev (local API server), start (the compiled server), build, typecheck, test, test:watch, db:generate, db:migrate, db:seed, db:backup, db:restore, deploy, cdk. The typecheck script also checks `infra/`. The DB smoke scripts in `src/dev/` run directly with tsx.
+- State as of the last session: typecheck and build pass, all 151 unit tests pass (103 handler, 22 API, 13 Cognito identity, 8 backup and 5 database-URL tests). Every DB smoke script, the full-route HTTP test, the Lambda test and the backup round trip pass against local Postgres, and the deployed-stack smoke test passes against AWS and Neon.
 
 ### Recovery history
 
@@ -69,6 +71,7 @@ The project was rebuilt from 13 recovered ZIP batches. `recovery/` holds each ba
 - `src/handlers/shared.ts` holds helpers used across areas.
 - `src/test/database.mock.ts` holds the mock-database factory for unit tests.
 - `src/api/` holds the HTTP layer: the app factory, identity (dev header and Cognito), error mapping, request and response schemas, the local server, the Lambda handler, and `routes/` with one file per area.
+- `infra/` holds the AWS CDK app, the stack and the deploy script (see Deployment).
 - `src/backup/` holds the backup and restore logic, the daily backup Lambda and the backup CLI.
 - `src/dev/` holds the DB smoke-test scripts, the full-route HTTP test, the Lambda test and the backup round trip, all run against a real database.
 
@@ -110,7 +113,7 @@ No relation cascades on delete. Handlers that delete things remove child rows th
 1. `20260923125309_recovered_baseline`: the whole schema, rebuilt during recovery. The original migration history was lost, so apply it only to an empty database.
 2. `20260923130357_add_store_user_work_types_relation`: adds the foreign key from qualifications to memberships.
 3. `20261220120000_one_active_cover_request_per_assignment`: adds the partial unique index on cover requests. It fails if a database already holds duplicate unresolved requests; cancel the extras first. It has been applied to the local `scheduler_validation` database.
-4. `20261225120000_cognito_identity`: drops the username and password-hash columns (and the username index), lowercases every email, and adds the nullable, unique `cognito_sub` column. Destructive for the dropped columns. Applied to the local `scheduler_validation` database. When diffing the database against the schema afterwards, Prisma still prints the cover-request partial index; that is only a difference in how the WHERE clause is written, not real drift.
+4. `20261225120000_cognito_identity`: drops the username and password-hash columns (and the username index), lowercases every email, and adds the nullable, unique `cognito_sub` column. Destructive for the dropped columns. Applied to the local `scheduler_validation` database. All four migrations are also applied to Neon. When diffing the database against the schema afterwards, Prisma still prints the cover-request partial index; that is only a difference in how the WHERE clause is written, not real drift.
 
 ### Seed (`prisma/seed.ts`)
 
@@ -126,6 +129,7 @@ It also creates the store "Sample Tea Shop" with all four as members, a Teamaker
 ### Infrastructure files
 
 - `src/database/prisma.client.ts` loads `.env` and exports a single shared Prisma client built on the pg driver adapter, connecting with `DATABASE_URL` (Neon's pooled endpoint when deployed). The pool size comes from `DATABASE_POOL_MAX` (1–2 on Lambda; unset means pg's default of 10, and a bad value fails at startup). It also exports a factory for clients on other URLs, which the backup test uses. The dev scripts use the shared client; handlers receive a client as a parameter instead.
+- `src/database/database-url.ts` resolves a Lambda's database URL: `DATABASE_URL` if set (local runs and tests), otherwise it decrypts the SSM SecureString named by `DATABASE_URL_PARAMETER`. It also has a run-once helper that builds each Lambda's app a single time per instance, but forgets a failed attempt so a temporary SSM or network error doesn't break the instance for good. `database-url.spec.ts` has 5 tests.
 - `prisma.config.ts` gives the Prisma CLI (migrate, seed) `DIRECT_DATABASE_URL` when set, otherwise `DATABASE_URL`. On Neon, migrations must use the direct endpoint because the pooler doesn't keep a session. In Prisma 7 the CLI reads only this file and the app connects only through the adapter, so the two never mix.
 - `.env.example` documents the Neon variables (pooled and direct URLs, pool size) and the backup bucket.
 - `src/database/database-client.type.ts` defines three type aliases: the full client, a transaction client, and an "executor" that accepts either. Helpers that must work both inside and outside a transaction accept the executor.
@@ -395,7 +399,7 @@ Fastify 5 with Zod 4, through `fastify-type-provider-zod`. Zod checks only the r
   - Anyone may sign in and create a store. Store data stays behind membership, which only a store admin grants.
   - An email already linked to a different Cognito account gives 409. Parallel first requests from one person resolve to a single row.
   - **Profile sync:** Cognito owns name and email. On every request, the token's name (the name claim, or given plus family name) and its *verified* email are copied onto the row when they differ; nothing is written when they match. When the user is first linked to an invited row, Cognito's name replaces the name the admin typed. An unverified email is never synced, and a request without a name claim leaves the name unchanged. If the new email already belongs to another row (for example an unclaimed invite), the old email is kept, the name still syncs, and a warning is logged; merging the two rows is not built. The table reflects Cognito as of each user's latest ID token, which refreshes about hourly.
-- **`lambda.ts`:** the Lambda handler (compiled to `dist/src/api/lambda.handler`). It wraps the app with `@fastify/aws-lambda`, using Cognito identity and JSON logging. The app is built once per Lambda instance. It expects API Gateway HTTP API payload format 2.0.
+- **`lambda.ts`:** the Lambda handler. On the first invocation in each instance it reads the database URL (from SSM when deployed), creates a Prisma client, wraps the app with `@fastify/aws-lambda` (this must happen before the app starts, because the adapter adds a request decorator), and reuses all of it afterwards. It uses Cognito identity and JSON logging, expects API Gateway HTTP API payload format 2.0, and exports a close function for local tests.
 - **`errors.ts`:** maps errors to status codes. Every error response has an error code and a message, plus details for schema failures.
   - Zod failures give 400 with details. Handler validation errors give 400.
   - Login and access failures give 401 and 403. Not-found errors give 404.
@@ -447,11 +451,52 @@ A logical backup in plain Node, because the Lambda Node runtime has no `pg_dump`
   - Taking a backup reads every table in one read-only, repeatable-read transaction, so all tables come from the same moment.
   - Restoring requires an empty target database with exactly the backup's migrations applied, and the same table list. Otherwise it refuses with a clear message. It inserts tables in foreign-key order, worked out from the database catalog, and lets Postgres convert each JSON field to its column type. It all happens in one transaction, so a restore either fully succeeds or changes nothing.
   - A shortcut, noted in the code: the whole database is held in memory, which is fine for a few-MB database. Switch to a `pg_dump` container image if it ever passes about 100 MB.
-- **`lambda.ts`:** the daily backup handler (`dist/src/backup/lambda.handler`). EventBridge Scheduler is meant to trigger it once a day. It writes to `daily/<date>/scheduler-<timestamp>.json.gz` in the bucket named by `BACKUP_BUCKET`, logs the size and row count, and fails before touching the database if the bucket isn't set. An S3 lifecycle rule should expire old backups. On Neon, each run wakes the database for a few minutes a day, which is negligible.
+- **`lambda.ts`:** the daily backup handler. It reads the database URL the same way as the API Lambda. EventBridge Scheduler is meant to trigger it once a day. It writes to `daily/<date>/scheduler-<timestamp>.json.gz` in the bucket named by `BACKUP_BUCKET`, logs the size and row count, and fails before touching the database if the bucket isn't set. An S3 lifecycle rule should expire old backups. On Neon, each run wakes the database for a few minutes a day, which is negligible.
 - **`cli.ts`:** `npm run db:backup -- <file>` writes a backup of `DATABASE_URL` to a file. `npm run db:restore -- <file>` loads one into `DATABASE_URL`. To recover: download the backup from S3, create a fresh database (for example a new Neon branch), run `prisma migrate deploy` on it, then restore into it.
 - **Tests:**
   - `backup.spec.ts` has 8 tests: foreign-key ordering and cycle detection, the file format round trip and rejecting other files, the S3 key and upload with S3 mocked, the missing-bucket guard, and pool-size parsing.
   - `src/dev/test-backup.ts` is the real round trip. It adds a far-future fixture so all 19 tables have rows (nulls, enums, dates, times, and text with quotes, Unicode, an emoji, newlines and backslashes). It backs up with the CLI, creates and migrates a scratch database, restores with the CLI, and checks every row of every table is identical and reads back correctly through Prisma. It then checks that a second restore (non-empty target) and a migration mismatch are both refused. It drops the scratch database and removes the fixture.
+
+### Deployment (`infra/`, `cdk.json`)
+
+Deployed to AWS account `personal-iam-admin` (an IAM user with admin rights; the root user has MFA and no access keys) in **us-east-1**, as the CloudFormation stack **`SchedulingApp`**. The account is CDK-bootstrapped. `cdk-outputs.json` (gitignored) holds the outputs from the last deploy: API URL, user pool ID, app client ID, backup bucket and function names. The first three are what the frontend needs, and none of them are secrets.
+
+- **`infra/scheduling-stack.ts`** defines everything:
+  - **Cognito user pool** (Lite plan, free): self sign-up, sign-in with email, required verified email and name. An email change stays pending until verified, so the API never sees an unverified email for an existing user. Recovery is by email only, with Cognito's built-in email sender (roughly 50 emails a day). Passwords need at least 10 characters with a lowercase letter and a digit. Deletion protection is on and the pool is kept if the stack is deleted.
+  - **App client:** no secret, because it's for a browser. It allows SRP sign-in for the frontend and admin password sign-in, which only works with IAM credentials and is used by the smoke test. Unknown users get the same error as a wrong password. It can read email, verified-email and name, and write email and name.
+  - **HTTP API** with a Cognito **JWT authorizer**, whose audience is the app client. `/health` is open; `/{proxy+}` requires a token, so requests without one get a 401 from the gateway and never run Lambda. The default stage is throttled to 10 requests a second with bursts of 20, as a cost guard.
+  - **API Lambda:** Node 24 on ARM, 512 MB, 10-second timeout, pool of 2, source maps on, logs kept 2 weeks. Its role may only write logs and read the one database-URL parameter (decrypting only through SSM).
+  - **No reserved concurrency.** The account-wide limit is 10 concurrent Lambdas (the new-account default). That already caps database connections at about 20, and AWS refuses reservations while the limit is that low. A limit increase is free to request if ever needed.
+  - **Backup bucket:** private, S3-managed encryption, HTTPS only, backups deleted after 35 days, kept if the stack is deleted.
+  - **Backup Lambda:** 512 MB, 2-minute timeout, pool of 1. Its role may write only under `daily/` in that bucket, plus read the database-URL parameter.
+  - **Daily schedule:** an EventBridge rule at 08:00 UTC, with 2 retries.
+  - **Alarm:** fires when the backup Lambda reports any error within an hour, and notifies an SNS topic. An email address is subscribed only when `ALERT_EMAIL` is set at deploy time; the subscription must then be confirmed from the email.
+  - Both Lambdas bundle all their code, including the AWS SDK, so what's deployed is exactly what was tested. Prisma's query compiler is WebAssembly embedded as base64 JavaScript, so it needs no native binary. Bundles are about 6–7 MB.
+- **`infra/app.ts`:** the CDK entry point. It loads `.env` for `ALERT_EMAIL` and tags everything `project=scheduling-app`.
+- **`infra/deploy.ts`** (`AWS_PROFILE=personal-iam-admin npm run deploy`, with extra arguments passed to `cdk deploy`):
+  1. Checks that `NEON_DATABASE_URL` is the pooled endpoint and `NEON_DIRECT_URL` the direct one (both in `.env`).
+  2. Typechecks the app and infra, and runs the unit tests (`SKIP_TESTS=1` skips them).
+  3. Runs `prisma migrate deploy` on Neon over the direct URL. Migrations always run before the code deploy.
+  4. Creates or updates the SecureString `/scheduling-app/database-url` with the pooled URL, only when it changed (CloudFormation can't create SecureStrings).
+  5. Runs `cdk deploy`, writing `cdk-outputs.json`.
+
+  It never seeds Neon.
+- **`src/dev/test-deployed.ts`** (`AWS_PROFILE=... npx tsx src/dev/test-deployed.ts`): a smoke test of the live stack. It checks:
+  - the gateway rejects missing and invalid tokens;
+  - a throwaway Cognito user (created without sending email) gets real tokens;
+  - the app refuses access tokens;
+  - the first sign-in creates the user in Neon, and store create, get, members and delete work;
+  - a Cognito name change syncs on the next token;
+  - invoking the backup Lambda writes a backup to S3 that decodes correctly.
+
+  It deletes the Cognito user and its Neon rows afterwards.
+- **Verified on the first deploy:**
+  - the smoke test passed;
+  - a backup downloaded from S3 restored cleanly into a fresh, migrated database with `db:restore`;
+  - neither Lambda logged an error or warning;
+  - after the smoke test, Neon held no data (4 migrations, 0 users).
+
+  Measured times: a cold start takes about 0.8 s to load the code plus about 2.8 s for the first request (reading SSM, connecting to Neon over TLS, starting the app). Warm requests take 4–450 ms. Peak memory was about 360 MB of the 512 MB.
 
 ### Concurrency model
 
@@ -471,11 +516,9 @@ A logical backup in plain Node, because the Lambda Node runtime has no `pg_dump`
 
 ### Suggested next steps
 
-1. Deploy:
-   - Neon: create the project. The API Lambda gets the pooled URL and `DATABASE_POOL_MAX=2`; migrations run with `DIRECT_DATABASE_URL`.
-   - Backup: an S3 bucket with a lifecycle rule that expires old backups, the backup Lambda (handler `dist/src/backup/lambda.handler`, permission to put objects in that bucket only), and a daily EventBridge Scheduler rule. Test a restore into a Neon branch once after the first real backup.
-   - Write infrastructure-as-code for the Cognito user pool (email sign-in, verified emails), an HTTP API with a JWT authorizer whose audience is the app client, the Lambda (handler `dist/src/api/lambda.handler`, `DATABASE_URL` from a secret), Lambda reserved concurrency of about 10, and running migrations.
-2. Generate an OpenAPI document from the existing request and response schemas (`@fastify/swagger` with the type provider's transform), then generate a typed client for the frontend.
-3. Decide on admin approval of covers (PENDING_ADMIN), request expiry (EXPIRED) and schedule archiving.
-4. Optionally run validate-schedule as a gate inside publish-schedule.
-5. Close the remaining concurrency gaps listed above.
+1. Set `ALERT_EMAIL` in `.env`, redeploy, and confirm the subscription email so backup failures reach someone.
+2. CI/CD with GitHub Actions: typecheck and tests on pull requests; migrate and deploy on merges to `main`, signing in to AWS through OIDC (no stored keys); optionally run the deployed smoke test afterwards.
+3. Generate an OpenAPI document from the existing request and response schemas (`@fastify/swagger` with the type provider's transform), then generate a typed client for the frontend.
+4. Decide on admin approval of covers (PENDING_ADMIN), request expiry (EXPIRED) and schedule archiving.
+5. Optionally run validate-schedule as a gate inside publish-schedule.
+6. Close the remaining concurrency gaps listed above.

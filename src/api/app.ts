@@ -63,6 +63,8 @@ export function buildApp(options: AppOptions): FastifyInstance {
       userId: request.actor?.userId, storeId, role: request.membership?.userType,
       awsRequestId: (request as { awsLambda?: { context?: { awsRequestId?: string } } }).awsLambda?.context?.awsRequestId,
       ...(request.failure ? { error: request.failure.error, detail: request.failure.message } : {}),
+      // Bad requests: the failing fields and why (paths and reasons only, never the submitted values).
+      ...(request.failure?.details ? { part: (request.failure as { part?: string }).part, fields: request.failure.details } : {}),
     }, `${request.method} ${route} ${status}`);
   });
 

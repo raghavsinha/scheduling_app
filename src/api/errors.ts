@@ -54,7 +54,8 @@ export function registerErrorHandling(app: FastifyInstance): void {
   app.setErrorHandler((error: FastifyError, request, reply) => {
     const { status, body } = classify(error);
     if (status >= 500) request.log.error({ err: error }, 'Unhandled error');
-    request.failure = body;
+    // For bad requests, which part failed (body, query, params); field paths and reasons are in details.
+    request.failure = { ...body, ...(hasZodFastifySchemaValidationErrors(error) ? { part: error.validationContext } : {}) } as ErrorBody;
     return reply.code(status).send(body);
   });
   app.setNotFoundHandler((request, reply) => {

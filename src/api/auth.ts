@@ -37,7 +37,7 @@ declare module 'fastify' {
     /** The caller's active membership; set on every /stores/:storeId/* route. */
     membership: StoreUser;
     /** The error response sent, if any; read by the request log line. */
-    failure: { error: string; message: string } | null;
+    failure: { error: string; message: string; details?: unknown } | null;
   }
   interface FastifyContextConfig {
     /** Route needs no authenticated caller. */

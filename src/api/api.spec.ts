@@ -77,6 +77,18 @@ describe('HTTP API', () => {
       expect(lines[0].detail).toEqual(expect.any(String));
     });
 
+    it('logs which fields failed validation on a 400, without their values', async () => {
+      const lines: any[] = [];
+      const logged = buildApp({ db, logger: { level: 'info', stream: { write: (l: string) => lines.push(JSON.parse(l)) } },
+        resolveActor: async (request) => ({ userId: request.headers['x-test-user'] as string }) });
+      await logged.ready();
+      await logged.inject({ method: 'POST', url: `/stores/${STORE}/work-types`, headers: as(ADMIN), payload: { name: 'secret-value-42', displayOrder: 'x' } });
+      await logged.close();
+      expect(lines.at(-1)).toEqual(expect.objectContaining({ status: 400, error: 'BAD_REQUEST', part: 'body',
+        fields: [expect.objectContaining({ path: '/displayOrder', message: expect.any(String) })] }));
+      expect(JSON.stringify(lines)).not.toContain('secret-value-42');
+    });
+
     it('creates the store with the caller as owner', async () => {
       db.user.findUnique.mockResolvedValue({ id: OUTSIDER } as any);
       db.store.create.mockResolvedValue({ id: STORE, name: 'New', ownerUserId: OUTSIDER, createdAt: now, timeZone: 'UTC', coverApprovalRequired: false } as any);

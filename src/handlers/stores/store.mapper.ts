@@ -7,5 +7,7 @@ export function mapStore(store: PrismaStore): Store {
     name: store.name,
     ownerUserId: store.ownerUserId,
     createdAt: store.createdAt.toISOString(),
+    timeZone: store.timeZone,
+    coverApprovalRequired: store.coverApprovalRequired,
   };
 }

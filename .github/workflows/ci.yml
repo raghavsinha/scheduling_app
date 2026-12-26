@@ -36,6 +36,8 @@ jobs:
       - run: npx prisma generate
       - name: Typecheck (app and infra)
         run: npm run typecheck
+      - name: OpenAPI document and client types are up to date
+        run: npm run openapi -- --check
       - name: Unit tests
         run: npx jest --ci --runInBand --json --outputFile=jest-results.json
       - name: Build

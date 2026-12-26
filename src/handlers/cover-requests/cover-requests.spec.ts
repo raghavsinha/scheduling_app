@@ -34,6 +34,10 @@ describe('Cover request handlers — recovered tests adapted to Batch 5A',()=>{
   db=createMockDatabase();
   db.$transaction.mockImplementation((async (cb:any)=>cb(db)) as any);
   db.userAvailability.findFirst.mockResolvedValue(null);
+  // Defaults for the store settings, released-revision check and alert recipients.
+  db.store.findUniqueOrThrow.mockResolvedValue({id:'store',timeZone:'UTC',coverApprovalRequired:false} as any);
+  db.scheduleRevision.findFirst.mockResolvedValue(null);db.shiftAssignment.findMany.mockResolvedValue([]);
+  db.user.findMany.mockResolvedValue([]);db.storeUser.findMany.mockResolvedValue([]);db.storeUserWorkType.findMany.mockResolvedValue([]);
  });
  const published=()=>db.shiftAssignment.findFirst.mockResolvedValue(source as any);
  const qualified=()=>{
@@ -74,14 +78,15 @@ describe('Cover request handlers — recovered tests adapted to Batch 5A',()=>{
   db.coverRequest.create.mockRejectedValue(new Prisma.PrismaClientKnownRequestError('Unique constraint failed',{code:'P2002',clientVersion:'test'}));
   await expect(createCoverRequest(db,{storeId:'store',shiftAssignmentId:'source',requestingUserId:'requester',requestType:Type.COVER})).rejects.toBeInstanceOf(ConflictError);
  });
- it('locks the request, then both employees, before reading shifts on accept',async()=>{
+ it('locks the schedule, the request, then both employees, before reading shifts on accept',async()=>{
   db.coverRequest.findFirst.mockResolvedValue(request as any);published();qualified();db.shiftAssignment.findMany.mockResolvedValue([]);done(Status.ACCEPTED,{resolvedAt:now});
   await acceptCoverRequest(db,{storeId:'store',coverRequestId:'req',actorUserId:'target'});
   const sql=db.$queryRaw.mock.calls.map(c=>(c[0] as unknown as string[]).join('?'));
-  expect(sql[0]).toContain('FROM cover_requests');
-  expect(sql[1]).toContain('FROM store_users');
-  expect(db.$queryRaw.mock.calls[1]).toContainEqual(['requester','target']);
-  expect(db.$queryRaw.mock.invocationCallOrder[1]).toBeLessThan(db.shiftAssignment.findFirst.mock.invocationCallOrder[0]);
+  expect(sql[0]).toContain('FROM schedules');
+  expect(sql[1]).toContain('FROM cover_requests');
+  expect(sql[2]).toContain('FROM store_users');
+  expect(db.$queryRaw.mock.calls[2]).toContainEqual(['requester','target']);
+  expect(db.$queryRaw.mock.invocationCallOrder[2]).toBeLessThan(db.shiftAssignment.findFirst.mock.invocationCallOrder[0]);
  });
  it('declines a directed request without preventing a later redirect',async()=>{
   db.coverRequest.findFirst.mockResolvedValue(request as any);done(Status.DECLINED);
@@ -148,5 +153,22 @@ describe('Cover request handlers — recovered tests adapted to Batch 5A',()=>{
   db.storeUser.findUnique.mockResolvedValue(member('admin',UserType.ADMIN));
   db.coverRequest.findMany.mockResolvedValue([full()] as any);
   expect(await listCoverRequests(db,{storeId:'store',actorUserId:'admin',mode:'ADMIN'})).toHaveLength(1);
+ });
+ it('waits for an admin when the store requires approval, without moving the shift',async()=>{
+  db.coverRequest.findFirst.mockResolvedValue(request as any);published();qualified();db.shiftAssignment.findMany.mockResolvedValue([]);done(Status.PENDING_ADMIN);
+  db.store.findUniqueOrThrow.mockResolvedValue({id:'store',timeZone:'UTC',coverApprovalRequired:true} as any);
+  const r=await acceptCoverRequest(db,{storeId:'store',coverRequestId:'req',actorUserId:'target'});
+  expect(r.status).toBe(Status.PENDING_ADMIN);
+  expect(db.coverRequest.updateMany).toHaveBeenCalledWith(expect.objectContaining({data:{status:Status.PENDING_ADMIN,coveringUserId:'target'}}));
+  expect(db.shiftAssignment.update).not.toHaveBeenCalled();
+ });
+ it('notifies the asked employee and the admins when a directed request is sent',async()=>{
+  db.coverRequest.findFirst.mockResolvedValue(null);published();qualified();db.shiftAssignment.findMany.mockResolvedValue([]);
+  db.coverRequest.create.mockResolvedValue(request as any);done(Status.PENDING_USER);
+  db.storeUser.findMany.mockImplementation((async(args:any)=>args.where.userType==='ADMIN'?[{userId:'admin'}]:args.where.userId.in.map((userId:string)=>({userId}))) as any);
+  await createCoverRequest(db,{storeId:'store',shiftAssignmentId:'source',requestingUserId:'requester',coveringUserId:'target',requestType:Type.COVER});
+  const rows=(db.notification.createMany.mock.calls[0][0] as any).data;
+  expect(rows.map((r:any)=>r.recipientUserId).sort()).toEqual(['admin','target']);
+  expect(rows[0].type).toBe('COVER_REQUEST_SENT');
  });
 });

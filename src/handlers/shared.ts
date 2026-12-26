@@ -29,6 +29,21 @@ export function localTime(value: Date): string {
   return value.toISOString().slice(11, 16);
 }
 
+/** Throws unless `zone` is an IANA time zone this runtime (and so Postgres) understands. */
+export function assertTimeZone(zone: string): string {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: zone });
+  } catch {
+    throw new ValidationError(`Unknown time zone: ${zone}.`);
+  }
+  return zone;
+}
+
+/** Today's calendar date in the given zone, as UTC midnight like every stored date. */
+export function todayIn(zone: string, now = new Date()): Date {
+  return date(new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now));
+}
+
 export async function requireStore(db: DatabaseExecutor, storeId: string) {
   const store = await db.store.findUnique({ where: { id: storeId } });
   if (!store) throw new NotFoundError('Store not found.');
@@ -62,11 +77,25 @@ export async function lockMembers(tx: TransactionClient, storeId: string, userId
 
 /** Blocks publishing (or other updates) of the schedule owning this day until the transaction ends. */
 export async function lockScheduleOfDay(tx: TransactionClient, storeId: string, scheduleDayId: string) {
+  await lockSchedulesOfDays(tx, storeId, [scheduleDayId]);
+}
+
+/** Share-locks the schedules owning these days, in id order (a swap can touch two schedules). */
+export async function lockSchedulesOfDays(tx: TransactionClient, storeId: string, scheduleDayIds: string[]) {
   await tx.$queryRaw`SELECT s.id FROM schedules s
     JOIN schedule_weeks w ON w.schedule_id = s.id
     JOIN schedule_days d ON d.schedule_week_id = w.id
-    WHERE d.id = ${scheduleDayId}::uuid AND s.store_id = ${storeId}::uuid
-    FOR SHARE OF s`;
+    WHERE d.id = ANY(${scheduleDayIds}::uuid[]) AND s.store_id = ${storeId}::uuid
+    ORDER BY s.id FOR SHARE OF s`;
+}
+
+/**
+ * Locks one schedule row. 'share' for edits to its content (many may run at once),
+ * 'update' for publish and archive, which must see a content snapshot nobody is changing.
+ */
+export async function lockSchedule(tx: TransactionClient, storeId: string, scheduleId: string, mode: 'share' | 'update') {
+  if (mode === 'share') await tx.$queryRaw`SELECT id FROM schedules WHERE id = ${scheduleId}::uuid AND store_id = ${storeId}::uuid FOR SHARE`;
+  else await tx.$queryRaw`SELECT id FROM schedules WHERE id = ${scheduleId}::uuid AND store_id = ${storeId}::uuid FOR UPDATE`;
 }
 
 export async function lockCoverRequest(tx: TransactionClient, coverRequestId: string) {

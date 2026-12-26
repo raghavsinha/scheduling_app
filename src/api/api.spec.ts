@@ -2,6 +2,7 @@ import { FastifyInstance } from 'fastify';
 import { Prisma, ScheduleStatus, UserType } from '@prisma/client';
 import { createMockDatabase, MockDatabaseClient } from '../test/database.mock';
 import { buildApp } from './app';
+import { adminOnly } from './auth';
 
 const STORE = '11111111-1111-4111-8111-111111111111';
 const ADMIN = '22222222-2222-4222-8222-222222222222';
@@ -13,7 +14,7 @@ const now = new Date('2031-01-01T00:00:00.000Z');
 const membership = (userId: string, userType: UserType) =>
   ({ storeId: STORE, userId, userType, joinedAt: now, archivedAt: null });
 const schedule = (id: string, status: ScheduleStatus) =>
-  ({ id, storeId: STORE, status, createdBy: ADMIN, publishedBy: null, publishedAt: null, createdAt: now, updatedAt: now, weeks: [] });
+  ({ id, storeId: STORE, status, createdBy: ADMIN, publishedBy: null, publishedAt: null, createdAt: now, updatedAt: now, draftNote: null, weeks: [], revisions: [] });
 
 describe('HTTP API', () => {
   let db: MockDatabaseClient;
@@ -65,7 +66,7 @@ describe('HTTP API', () => {
 
     it('creates the store with the caller as owner', async () => {
       db.user.findUnique.mockResolvedValue({ id: OUTSIDER } as any);
-      db.store.create.mockResolvedValue({ id: STORE, name: 'New', ownerUserId: OUTSIDER, createdAt: now } as any);
+      db.store.create.mockResolvedValue({ id: STORE, name: 'New', ownerUserId: OUTSIDER, createdAt: now, timeZone: 'UTC', coverApprovalRequired: false } as any);
       const res = await app.inject({ method: 'POST', url: '/stores', headers: as(OUTSIDER), payload: { name: 'New', ownerUserId: ADMIN } });
       expect(res.statusCode).toBe(201);
       expect(db.store.create).toHaveBeenCalledWith({ data: { name: 'New', ownerUserId: OUTSIDER } });
@@ -154,12 +155,12 @@ describe('HTTP API', () => {
   describe('per-route rules', () => {
     it('returns the caller and their active memberships from /me', async () => {
       db.user.findUnique.mockResolvedValue({ id: EMPLOYEE, cognitoSub: 'sub', name: 'Emp', email: 'emp@example.com', phoneNumber: null, createdAt: now,
-        storeMemberships: [{ ...membership(EMPLOYEE, UserType.EMPLOYEE), store: { id: STORE, name: 'Shop', ownerUserId: ADMIN, createdAt: now } }] } as any);
+        storeMemberships: [{ ...membership(EMPLOYEE, UserType.EMPLOYEE), store: { id: STORE, name: 'Shop', ownerUserId: ADMIN, createdAt: now, timeZone: 'America/Chicago', coverApprovalRequired: true } }] } as any);
       const res = await app.inject({ method: 'GET', url: '/me', headers: as(EMPLOYEE) });
       expect(res.statusCode).toBe(200);
       expect(res.json()).toEqual({
         user: { id: EMPLOYEE, name: 'Emp', email: 'emp@example.com', phoneNumber: null, createdAt: now.toISOString() },
-        memberships: [{ store: { id: STORE, name: 'Shop', ownerUserId: ADMIN, createdAt: now.toISOString() }, userType: 'EMPLOYEE', joinedAt: now.toISOString() }],
+        memberships: [{ store: { id: STORE, name: 'Shop', ownerUserId: ADMIN, createdAt: now.toISOString(), timeZone: 'America/Chicago', coverApprovalRequired: true }, userType: 'EMPLOYEE', joinedAt: now.toISOString() }],
       });
       // The Cognito sub is internal and must not leak.
       expect(res.body).not.toContain('cognitoSub');
@@ -179,7 +180,8 @@ describe('HTTP API', () => {
     it('hides draft schedules from employees', async () => {
       const DRAFT = '66666666-6666-4666-8666-666666666666';
       const PUBLISHED = '77777777-7777-4777-8777-777777777777';
-      db.schedule.findMany.mockResolvedValue([schedule(DRAFT, ScheduleStatus.DRAFT), schedule(PUBLISHED, ScheduleStatus.PUBLISHED)] as any);
+      const all = [schedule(DRAFT, ScheduleStatus.DRAFT), schedule(PUBLISHED, ScheduleStatus.PUBLISHED)];
+      db.schedule.findMany.mockImplementation((async (args: any) => all.filter(s => s.status === args.where.status)) as any);
       const list = await app.inject({ method: 'GET', url: `/stores/${STORE}/schedules`, headers: as(EMPLOYEE) });
       expect(list.json().map((s: any) => s.id)).toEqual([PUBLISHED]);
 
@@ -215,6 +217,34 @@ describe('HTTP API', () => {
       expect(res.statusCode).toBe(400);
       expect(res.json().message).toBe('Requester must own the source assignment.');
       expect(db.coverRequest.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('permission rule', () => {
+    // Every change under /stores/:storeId is admin-only at the route, unless it is listed here.
+    // Each listed route's handler (or route body) checks who may act: owner, self, recipient or requester.
+    const MEMBER_CHANGES = [
+      'PATCH /stores/:storeId', 'DELETE /stores/:storeId',
+      'PUT /stores/:storeId/availability-periods/:availabilityPeriodId/submissions/:userId',
+      'DELETE /stores/:storeId/availability-periods/:availabilityPeriodId/submissions/:userId',
+      'POST /stores/:storeId/cover-requests/validate', 'POST /stores/:storeId/cover-requests',
+      'POST /stores/:storeId/cover-requests/:coverRequestId/accept', 'POST /stores/:storeId/cover-requests/:coverRequestId/decline',
+      'POST /stores/:storeId/cover-requests/:coverRequestId/open', 'POST /stores/:storeId/cover-requests/:coverRequestId/cancel',
+      'POST /stores/:storeId/cover-requests/:coverRequestId/redirect',
+      'POST /stores/:storeId/notifications/read-all', 'POST /stores/:storeId/notifications/:notificationId/read',
+      'DELETE /stores/:storeId/notifications/:notificationId',
+    ];
+    it('guards every other store change with adminOnly', async () => {
+      const unguarded: string[] = [];
+      const fresh = buildApp({ db, resolveActor: async () => null });
+      fresh.addHook('onRoute', (route) => {
+        const methods = [route.method].flat().filter(m => m !== 'GET' && m !== 'HEAD');
+        const guarded = [route.preHandler].flat().includes(adminOnly);
+        for (const m of methods) if (route.url.startsWith('/stores/:storeId') && !guarded) unguarded.push(`${m} ${route.url}`);
+      });
+      await fresh.ready();
+      await fresh.close();
+      expect(unguarded.sort()).toEqual([...MEMBER_CHANGES].sort());
     });
   });
 });

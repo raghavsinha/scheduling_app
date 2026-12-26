@@ -1,7 +1,7 @@
 import * as path from 'node:path';
 import { CfnOutput, Duration, RemovalPolicy, Stack, StackProps } from 'aws-cdk-lib';
 import { Construct } from 'constructs';
-import { CfnStage, HttpApi, HttpMethod, HttpNoneAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2';
+import { CfnStage, CorsHttpMethod, HttpApi, HttpMethod, HttpNoneAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2';
 import { HttpJwtAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2-authorizers';
 import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
 import { Alarm, ComparisonOperator, TreatMissingData } from 'aws-cdk-lib/aws-cloudwatch';
@@ -16,6 +16,9 @@ import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
 import { BlockPublicAccess, Bucket, BucketEncryption } from 'aws-cdk-lib/aws-s3';
 import { Topic } from 'aws-cdk-lib/aws-sns';
 import { EmailSubscription } from 'aws-cdk-lib/aws-sns-subscriptions';
+import { Queue, QueueEncryption } from 'aws-cdk-lib/aws-sqs';
+import { SqsEventSource } from 'aws-cdk-lib/aws-lambda-event-sources';
+import { EmailIdentity, Identity } from 'aws-cdk-lib/aws-ses';
 
 import { PARAMETERS } from './secrets';
 
@@ -27,6 +30,14 @@ export interface SchedulingStackProps extends StackProps {
   alertEmail?: string;
   /** Days a daily backup is kept before S3 deletes it. */
   backupRetentionDays?: number;
+  /** Browser origins allowed to call the API (CORS). Defaults to the local Vite dev server. */
+  allowedOrigins?: string[];
+  /**
+   * Sender address for alert emails; defaults to alertEmail. SES must verify it (CDK creates the
+   * identity; SES emails a confirmation link). While the account is in the SES sandbox, mail only
+   * reaches verified addresses: request production access before real staff use it.
+   */
+  emailFrom?: string;
 }
 
 const root = path.join(__dirname, '..');
@@ -67,8 +78,8 @@ export class SchedulingStack extends Stack {
       // userSrp: the frontend's sign-in. adminUserPassword: only callable with IAM credentials, used by smoke tests.
       authFlows: { userSrp: true, adminUserPassword: true },
       preventUserExistenceErrors: true,
-      readAttributes: new ClientAttributes().withStandardAttributes({ email: true, emailVerified: true, fullname: true }),
-      writeAttributes: new ClientAttributes().withStandardAttributes({ email: true, fullname: true }),
+      readAttributes: new ClientAttributes().withStandardAttributes({ email: true, emailVerified: true, fullname: true, phoneNumber: true }),
+      writeAttributes: new ClientAttributes().withStandardAttributes({ email: true, fullname: true, phoneNumber: true }),
     });
 
     // ---- Shared Lambda settings ----------------------------------------------------------------
@@ -118,7 +129,13 @@ export class SchedulingStack extends Stack {
 
     const authorizer = new HttpJwtAuthorizer('CognitoAuthorizer',
       `https://cognito-idp.${this.region}.amazonaws.com/${userPool.userPoolId}`, { jwtAudience: [webClient.userPoolClientId] });
-    const api = new HttpApi(this, 'Api', { apiName: 'scheduling-app', defaultAuthorizer: authorizer });
+    // The gateway answers CORS preflights itself (before the authorizer) and adds the headers to responses.
+    const api = new HttpApi(this, 'Api', { apiName: 'scheduling-app', defaultAuthorizer: authorizer, corsPreflight: {
+      allowOrigins: props.allowedOrigins ?? ['http://localhost:5173'],
+      allowHeaders: ['authorization', 'content-type'],
+      allowMethods: [CorsHttpMethod.ANY],
+      maxAge: Duration.days(1),
+    } });
     const integration = new HttpLambdaIntegration('ApiIntegration', apiFunction);
     api.addRoutes({ path: '/health', methods: [HttpMethod.GET], integration, authorizer: new HttpNoneAuthorizer() });
     api.addRoutes({ path: '/{proxy+}', methods: [HttpMethod.ANY], integration });
@@ -163,6 +180,45 @@ export class SchedulingStack extends Stack {
     new Alarm(this, 'BackupFailed', {
       alarmDescription: 'The daily database backup failed.',
       metric: backupFunction.metricErrors({ period: Duration.hours(1), statistic: 'Sum' }),
+      threshold: 1,
+      evaluationPeriods: 1,
+      comparisonOperator: ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+      treatMissingData: TreatMissingData.NOT_BREACHING,
+    }).addAlarmAction(new SnsAction(alerts));
+
+    // ---- Alert emails (the sidecar to notifications) ---------------------------------------------
+    // The API queues one message per new notification; the sender Lambda delivers each through SES.
+    // Failed sends retry 3 times, then park in the dead-letter queue and raise an alarm.
+    const deadLetters = new Queue(this, 'AlertEmailsFailed', { retentionPeriod: Duration.days(14), encryption: QueueEncryption.SQS_MANAGED });
+    const alertQueue = new Queue(this, 'AlertEmails', {
+      visibilityTimeout: Duration.seconds(60), // 6x the sender's timeout, as AWS recommends
+      encryption: QueueEncryption.SQS_MANAGED,
+      deadLetterQueue: { queue: deadLetters, maxReceiveCount: 3 },
+    });
+    alertQueue.grantSendMessages(apiFunction);
+    apiFunction.addEnvironment('ALERT_QUEUE_URL', alertQueue.queueUrl);
+
+    const emailFrom = props.emailFrom ?? props.alertEmail;
+    if (emailFrom) {
+      new EmailIdentity(this, 'AlertSender', { identity: Identity.email(emailFrom) });
+      const senderFunction = new NodejsFunction(this, 'AlertSenderFunction', {
+        ...lambdaDefaults('AlertSender'),
+        description: 'Sends alert emails from the queue through SES',
+        entry: path.join(root, 'src/notifications/sender.lambda.ts'),
+        memorySize: 256,
+        timeout: Duration.seconds(10),
+        environment: { EMAIL_FROM: emailFrom, NODE_OPTIONS: '--enable-source-maps' },
+      });
+      senderFunction.addToRolePolicy(new PolicyStatement({
+        actions: ['ses:SendEmail'],
+        resources: [this.formatArn({ service: 'ses', resource: 'identity', resourceName: '*' })],
+      }));
+      // At most 2 senders at once: a burst of emails waits in the queue instead of using up Lambda concurrency.
+      senderFunction.addEventSource(new SqsEventSource(alertQueue, { batchSize: 10, reportBatchItemFailures: true, maxConcurrency: 2 }));
+    }
+    new Alarm(this, 'AlertEmailsFailedAlarm', {
+      alarmDescription: 'Alert emails failed to send and are in the dead-letter queue.',
+      metric: deadLetters.metricApproximateNumberOfMessagesVisible({ period: Duration.minutes(5), statistic: 'Maximum' }),
       threshold: 1,
       evaluationPeriods: 1,
       comparisonOperator: ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,

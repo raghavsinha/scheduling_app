@@ -27,6 +27,8 @@ describe('Store User handlers', () => {
     name: 'Sample Tea Shop',
     ownerUserId: 'owner-1',
     createdAt: joinedAt,
+    timeZone: 'UTC',
+    coverApprovalRequired: false,
   };
 
   const userRecord = {

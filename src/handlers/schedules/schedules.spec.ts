@@ -20,7 +20,7 @@ describe('Schedule handlers', () => {
   const draft = {
     id: 'schedule-1', storeId: 'store-1', status: ScheduleStatus.DRAFT,
     createdBy: 'admin-1', publishedBy: null, publishedAt: null,
-    createdAt: now, updatedAt: now,
+    createdAt: now, updatedAt: now, draftNote: null,
   };
   beforeEach(() => {
     db = createMockDatabase();
@@ -109,13 +109,13 @@ describe('Schedule handlers', () => {
     db.scheduleWeek.findFirst.mockResolvedValue({ id: 'week-1' } as any);
     db.scheduleWeek.count.mockResolvedValue(1);
     await expect(removeScheduleWeek(db, {
-      storeId: 'store-1', scheduleId: 'schedule-1', scheduleWeekId: 'week-1',
+      storeId: 'store-1', scheduleId: 'schedule-1', scheduleWeekId: 'week-1', actorUserId: 'admin-1',
     })).rejects.toBeInstanceOf(ValidationError);
   });
-  it('does not publish non-draft schedules', async () => {
+  it('does not publish archived schedules', async () => {
     db.storeUser.findUnique.mockResolvedValue(activeAdmin);
     db.schedule.findFirst.mockResolvedValue({
-      ...draft, status: ScheduleStatus.PUBLISHED,
+      ...draft, status: ScheduleStatus.ARCHIVED,
     });
     await expect(publishSchedule(db, {
       storeId: 'store-1', scheduleId: 'schedule-1', publishedBy: 'admin-1',
@@ -128,5 +128,27 @@ describe('Schedule handlers', () => {
     await expect(deleteSchedule(db, {
       storeId: 'store-1', scheduleId: 'schedule-1',
     })).rejects.toBeInstanceOf(ValidationError);
+  });
+  it('publishes a schedule with problems: validation never blocks publishing', async () => {
+    const work = { id: 'work-1', storeId: 'store-1', name: 'Staff', description: null, displayOrder: 0, archived: false };
+    // One unfilled slot and one person who is not qualified: both validation errors.
+    const assignment = (id: string, userId: string | null) => ({ id, userId, workType: work, shiftType: null, startTime: new Date('1970-01-01T10:00:00Z'),
+      endTime: new Date('1970-01-01T14:00:00Z'), assignedBy: null, createdAt: now, updatedAt: now });
+    const record = { ...draft, revisions: [], weeks: [{ id: 'week-1', weekStartDate: monday, weeklyTemplateId: null,
+      days: [{ id: 'day-1', date: monday, dayOfWeek: 'MONDAY', adminNotes: null, employeeNotes: null,
+        assignments: [assignment('a-1', null), assignment('a-2', 'not-qualified')] }] }] };
+    db.storeUser.findUnique.mockResolvedValue(activeAdmin);
+    db.schedule.findFirst.mockResolvedValue(draft);
+    db.schedule.findUniqueOrThrow.mockResolvedValue(record as any);
+    db.scheduleRevision.create.mockImplementation((async (args: any) => ({ ...args.data, id: 'rev-1' })) as any);
+    db.scheduleRevision.findMany.mockResolvedValue([]);
+    db.storeUser.findMany.mockResolvedValue([]);
+    await publishSchedule(db, { storeId: 'store-1', scheduleId: 'schedule-1', publishedBy: 'admin-1', note: 'First cut' });
+    expect(db.scheduleRevision.create).toHaveBeenCalledWith({ data: expect.objectContaining({ number: 1, note: 'First cut' }) });
+    expect(db.schedule.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: ScheduleStatus.PUBLISHED, draftNote: null }) }));
+    // Validation reads qualifications and availability; publishing must not.
+    expect(db.storeUserWorkType.findMany).not.toHaveBeenCalled();
+    expect(db.storeUserWorkType.findFirst).not.toHaveBeenCalled();
+    expect(db.userAvailability.findFirst).not.toHaveBeenCalled();
   });
 });

@@ -16,11 +16,18 @@ import { availabilityRoutes } from './routes/availability.routes';
 import { scheduleRoutes } from './routes/schedules.routes';
 import { assignmentRoutes } from './routes/assignments.routes';
 import { coverRequestRoutes } from './routes/cover-requests.routes';
+import { notificationRoutes } from './routes/notifications.routes';
+import { AlertQueue } from '../notifications/queue';
+import { flushEmails } from '../notifications/outbox';
 
 export interface AppOptions {
   db: DatabaseClient;
   resolveActor: ResolveActor;
   logger?: FastifyServerOptions['logger'];
+  /** Registered before any route, e.g. @fastify/swagger for client/generate.ts (kept out of the Lambda bundle). */
+  registerFirst?: (app: FastifyInstance) => void;
+  /** Where alert emails are queued. Without one (local dev, tests), notifications are created but no email is queued. */
+  alertQueue?: AlertQueue;
 }
 
 /** Options every route plugin receives. */
@@ -38,6 +45,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
   registerErrorHandling(app);
+  options.registerFirst?.(app);
 
   app.decorateRequest('actor', null as never);
   app.decorateRequest('membership', null as never);
@@ -55,10 +63,28 @@ export function buildApp(options: AppOptions): FastifyInstance {
     if (!route.schema?.response) throw new Error(`Route ${route.method} ${route.url} has no response schema.`);
   });
 
-  app.get('/health', { config: { public: true }, schema: { response: { 200: healthResponse } } },
-    async () => ({ status: 'ok' as const }));
+  // Inside a plugin so it loads after registerFirst, like every other route (plugins load in order).
+  app.register(async (health) => {
+    health.get('/health', { config: { public: true }, schema: { response: { 200: healthResponse } } },
+      async () => ({ status: 'ok' as const }));
+  });
 
   const db = options.db;
+  // The email sidecar: after each successful change, queue the emails for any new notifications.
+  // A failure never fails the request; the rows stay PENDING and the next change retries them.
+  const alertQueue = options.alertQueue;
+  if (alertQueue) {
+    app.addHook('onSend', async (request, reply, payload) => {
+      if (request.method !== 'GET' && reply.statusCode < 400) {
+        try {
+          await flushEmails(db, alertQueue);
+        } catch (error) {
+          request.log.error({ err: error }, 'Queueing alert emails failed; they will be retried on the next change.');
+        }
+      }
+      return payload;
+    });
+  }
   // /me and /stores (create, list) — any authenticated user.
   app.register(meRoutes, { db });
   app.register(storeRoutes, { db });
@@ -76,7 +102,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
       }
     });
     for (const routes of [storeScopedRoutes, storeUserRoutes, workTypeRoutes, shiftTypeRoutes, weeklyTemplateRoutes,
-      availabilityRoutes, scheduleRoutes, assignmentRoutes, coverRequestRoutes]) {
+      availabilityRoutes, scheduleRoutes, assignmentRoutes, coverRequestRoutes, notificationRoutes]) {
       store.register(routes, { db });
     }
   }, { prefix: '/stores/:storeId' });

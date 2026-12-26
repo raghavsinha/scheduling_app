@@ -11,6 +11,7 @@ export interface EligibilityCandidate {
   preferred: boolean;
   overlapping: boolean;
   eligible: boolean;
+  score: number;
   reasons: EligibilityReason[];
 }
 export interface ScheduleBuilderView {

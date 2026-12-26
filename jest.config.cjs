@@ -1,7 +1,7 @@
 module.exports = {
   preset: 'ts-jest',
   testEnvironment: 'node',
-  roots: ['<rootDir>/src', '<rootDir>/infra'],
+  roots: ['<rootDir>/src', '<rootDir>/infra', '<rootDir>/client'],
   testMatch: ['**/*.spec.ts'],
   clearMocks: true,
   transform: {

@@ -17,7 +17,7 @@ A staff-scheduling backend for restaurants and similar shops (the demo seed is a
 3. **Describe a typical week.** A *weekly template* says, for each weekday, shift type and work type, how many people are needed. One template per store may be the default.
 4. **Collect availability.** Admins open an *availability period* (a date range). Employees submit either exact time ranges per date (TIME mode) or the shift types they would like per weekday (SHIFT mode), plus how many shifts they would like.
 5. **Build the schedule.** An admin creates a draft schedule made of one or more Monday-start weeks, each optionally generated from a template. Generation creates seven days per week and one empty slot (an unassigned shift assignment) per required person. Admins fill slots, add extra ones, or edit hours. The schedule builder shows who is eligible for each slot and flags availability and preference mismatches. A validation pass lists blocking errors and advisory warnings.
-6. **Publish.** Once published, the schedule is frozen for admins: assignment edits are only allowed on drafts.
+6. **Publish.** Publishing releases the working copy to non-admins as the next numbered revision, with its own note. The schedule stays editable; employees keep seeing the latest released revision until the next publish. Validation warnings never block it.
 7. **Covers and swaps.** On a published schedule, an employee can ask someone to take a shift (COVER) or to trade shifts (SWAP). A request can be open to anyone qualified or directed at one person. The recipient accepts or declines. The requester can redirect, reopen or cancel it. Every step is logged as an event.
 
 ### Design principles
@@ -32,7 +32,7 @@ A staff-scheduling backend for restaurants and similar shops (the demo seed is a
 - **Database: Neon free tier (live).** Project in us-east-1, Postgres 17, all migrations applied. Serverless Postgres that scales to zero when idle. The Lambda connects through Neon's built-in pooled endpoint with the existing pg driver, keeps only 1–2 connections per instance, and runs outside a VPC (no NAT gateway or VPC endpoint costs). Migrations use Neon's direct, unpooled connection string. Lambda reserved concurrency (about 10) caps instances and therefore connections. RDS, RDS Proxy and Aurora were rejected for cost or slow wake-up; Supabase's free tier pauses after about a week of inactivity, which suits a weekly app badly.
 - **Backups: a daily backup of the database to S3 (live),** because the free tier's own restore history is short and the database is tiny. See the Backups section.
 
-### Product decisions (made 2026-12-26, not built yet)
+### Product decisions (made 2026-12-26; the backend for all of them is built, the frontend is not; wireframes linked under Suggested next steps)
 
 - **Admin approval of covers** is a per-store setting the store's admin can turn on or off. When on, accepted covers go to PENDING_ADMIN.
 - **Unresolved cover requests expire at the end of the day of the shift they're for** (not the start), becoming EXPIRED.
@@ -41,16 +41,41 @@ A staff-scheduling backend for restaurants and similar shops (the demo seed is a
   - Store settings get a "quick archive" that archives every schedule before a date the admin enters.
   - Nothing is archived automatically.
 - **Publishing is never blocked by validation errors.** Real schedules are rarely perfect; validation only warns the scheduler. Don't add a publish gate.
+- **New schedules** can start from a template, from a copy of an existing week, or empty. The copy picker lists schedules newest first and marks the last published one.
+- **Builder slot panel:** who can take a slot (with notes) and who can't (with reasons). The best fits get a star, from availability preference plus history in past schedules.
+- **Builder saving:** autosave, a manual Save, and "Save and publish".
+- **The builder has two tabs.**
+  - Build: drag and drop into the template grid.
+  - Review: the week as text ("Monday: / Morning: / Audrey - 11:00 AM to 3:00 PM"), where edits may go outside the template: add or remove people, change hours.
+- **Revision notes** are saved at each publish and stack per publish. The schedule keeps only its current state; the notes record what changed between publishes.
+- **The weekly template editor looks like the builder:** draggable role tiles go into slots per day, with "+ add slot".
+- **An admin rejecting a cover makes it DECLINED.** The requester has to make a new request to reopen it.
+- **Each store has one time zone**, set in store settings. Cover expiry ("end of the shift's day") depends on it.
+- **Publishing doesn't freeze a schedule; it releases it to non-admins.**
+  - Published schedules stay editable.
+  - Employees keep seeing the currently published revision until the next one is released.
+  - Each revision has its own note.
+  - Each revision stores a full snapshot of the schedule as released.
+- **An admin edit closes a cover request only if it changes the requester's own shift** (its hours, person, role or shift type, or deletes it). The requester (and the person asked, if any) is notified: "Your cover request for … was closed as a store admin has updated the affected schedule."
+- **Notifications and alerts.**
+  - Every alert is also an in-app notification, with states unread, read and dismissed (deleted).
+  - Email is a sidecar that sends an email for a notification.
+  - The design is modular: a creator service writes notifications and queues them on SQS, and a separate sender Lambda delivers them through SES. The sender can be swapped.
+  - Strict alert types:
+    - Admins: schedule published (revision number, the schedule's text summary, and every revision note as a list); cover request sent, denied or accepted (even when approval is off).
+    - Non-admins: cover request sent, denied or accepted; availability requested by an admin (including manual reminders to people who haven't answered); schedule published (revision number).
+  - Plus a **blank** type that admins write and send themselves.
 
 ### What is not built yet
 
+- The frontend (see Suggested next steps).
 - One environment only (production on AWS and Neon); local Docker is the dev environment.
-- No CORS configuration yet (added with the frontend).
-- The app stores no passwords or usernames: Cognito owns sign-in, name and email. Phone number is not synced from Cognito.
-- No OpenAPI document or typed client yet.
-- Some statuses exist in the schema but nothing uses them yet: cover request PENDING_ADMIN and EXPIRED, and schedule ARCHIVED (see the product decisions above).
-- No admin approval of covers, no request expiry, no archiving, no notifications, no automatic schedule filling.
-- Permissions inside the handlers are uneven. Many configuration handlers don't check who is acting; the API layer's route guards supply those checks (see the HTTP API section).
+- The app stores no passwords or usernames: Cognito owns sign-in, name, email and phone number.
+- No automatic schedule filling.
+- No endpoint edits a day's admin or employee notes (the columns exist and are shown).
+- Emails are plain text, one per notification, with no per-person opt-out.
+- Alert emails only reach SES-verified addresses until the AWS account leaves the SES sandbox, and the sending address must be verified (see Deployment).
+- Many configuration handlers don't check who is acting; the route guards do, and a unit test enforces that every store change is admin-only unless it is on an explicit list of member routes whose handlers check the caller (see the HTTP API section).
 
 ---
 
@@ -65,7 +90,7 @@ A staff-scheduling backend for restaurants and similar shops (the demo seed is a
 - `docker-compose.yml` runs Postgres 17 with user, password and database all named `scheduler`, plus a named volume. The local `.env` currently points at a database called `scheduler_validation`, not `scheduler`.
 - Jest 30 with ts-jest. The config is `jest.config.cjs`, and tests are the `*.spec.ts` files under `src/`. Unit tests use `jest-mock-extended` deep mocks of the Prisma client, never a real database.
 - npm scripts in `package.json`: dev (local API server), start (the compiled server), build, typecheck, test, test:watch, db:generate, db:migrate, db:seed, db:backup, db:restore, deploy, cdk. The typecheck script also checks `infra/`. The DB smoke scripts in `src/dev/` run directly with tsx.
-- State as of the last session: typecheck and build pass, all 156 unit tests pass (103 handler, 22 API, 13 Cognito identity, 8 backup, 5 database-URL and 5 deploy-secrets tests; Jest looks in `src/` and `infra/`). Every DB smoke script, the full-route HTTP test, the Lambda test and the backup round trip pass against local Postgres, and the deployed-stack smoke test passes against AWS and Neon.
+- State as of the last session: typecheck and build pass, all 177 unit tests pass (108 handler, 23 API, 14 Cognito identity, 10 notification, 8 backup, 5 database-URL, 5 deploy-secrets and 5 typed-client tests; Jest looks in `src/`, `infra/` and `client/`). Every DB smoke script (including test-revisions-alerts), the full-route HTTP test (81 routes), the Lambda test and the backup round trip pass against local Postgres, and the deployed-stack smoke test passes against AWS and Neon.
 
 ### Recovery history
 
@@ -78,12 +103,14 @@ The project was rebuilt from 13 recovered ZIP batches. `recovery/` holds each ba
 - `src/common/errors/` holds the three error classes.
 - `src/domain/` holds the plain view types that handlers return.
 - `src/handlers/<area>/` holds the business operations, one file per operation. Each area also has a mapper (database row to domain view), sometimes a utils or validation file, and a spec file.
-- `src/handlers/shared.ts` holds helpers used across areas.
+- `src/handlers/shared.ts` holds helpers used across areas (dates, the store's "today", time-zone checks, row locks).
+- `src/notifications/` holds the alert system: the creator (`notify.ts`, `alerts.ts`), the email outbox (`outbox.ts`), the queue interface and its SQS implementation (`queue.ts`), and the SES sender and its Lambda entry point (`sender.ts`, `sender.lambda.ts`).
 - `src/test/database.mock.ts` holds the mock-database factory for unit tests.
 - `src/api/` holds the HTTP layer: the app factory, identity (dev header and Cognito), error mapping, request and response schemas, the local server, the Lambda handler, and `routes/` with one file per area.
 - `infra/` holds the AWS CDK app, the two stacks and the deploy script (see Deployment).
 - `.github/workflows/ci.yml` is the CI/CD pipeline (see CI/CD).
 - `src/backup/` holds the backup and restore logic, the daily backup Lambda and the backup CLI.
+- `client/` holds the generated API contract (`openapi.json`, `schema.d.ts`), its generator and the typed client for the frontend (see API contract and typed client).
 - `src/dev/` holds the DB smoke-test scripts, the full-route HTTP test, the Lambda test and the backup round trip, all run against a real database.
 
 ### Database model (`prisma/schema.prisma`)
@@ -97,8 +124,10 @@ All IDs are UUIDs. Column and table names are snake_case through Prisma mappings
   - CoverRequestStatus: OPEN, PENDING_USER, PENDING_ADMIN, ACCEPTED, DECLINED, CANCELLED, EXPIRED.
   - CoverRequestType: COVER, SWAP.
   - AvailabilityEntryMode: TIME, SHIFT.
+  - NotificationType: SCHEDULE_PUBLISHED, COVER_REQUEST_SENT, COVER_REQUEST_ACCEPTED, COVER_REQUEST_APPROVED, COVER_REQUEST_DECLINED, COVER_REQUEST_CLOSED, AVAILABILITY_REQUESTED, AVAILABILITY_REMINDER, MESSAGE.
+  - NotificationState: UNREAD, READ, DISMISSED. EmailStatus: PENDING, QUEUED.
 - **User.** The global identity: a unique email (always stored lowercase) and a name, both kept in sync from Cognito, an optional phone number, and an optional unique Cognito user ID (`cognito_sub`). The Cognito ID is empty until the person first signs in; an admin can add someone by email before that. There are no usernames or passwords. Not tied to any store.
-- **Store.** A name and an owner user.
+- **Store.** A name, an owner user, an IANA time zone (default UTC) and whether covers need admin approval.
 - **StoreUser.** A membership. Its primary key is store plus user. It has a user type, a joined date and an archived date; a set archived date means the member was removed.
 - **WorkType.** A store-scoped role. Its name is unique per store. It has a description, a display order and an archived flag.
 - **StoreUserWorkType.** A qualification: store, user and work type together form the key. A foreign key to the membership (added in the second migration) guarantees a qualification only exists for an existing membership.
@@ -106,7 +135,8 @@ All IDs are UUIDs. Column and table names are snake_case through Prisma mappings
 - **ShiftTypeDayTime.** A shift type's start and end time on one weekday, at most one per shift type per weekday.
 - **WeeklyTemplate.** A store-scoped name (unique per store) with a default flag and an archived flag.
 - **WeekShiftRequirement.** Belongs to a template. It says how many people a weekday, shift type and work type combination needs, and that combination is unique within the template.
-- **Schedule.** Has a status, a creator, an optional publisher and the publish time.
+- **Schedule.** Has a status, a creator, the latest publisher and publish time, and a draft note (the note for the next revision, autosaved). DRAFT means never published, PUBLISHED means at least one revision is released, ARCHIVED means read-only and hidden.
+- **ScheduleRevision.** One per publish: a number (unique per schedule), a note, the publisher, the time, and a JSON snapshot of the whole schedule as released. Non-admins are served the latest snapshot.
 - **ScheduleWeek.** Belongs to a schedule. It has a Monday start date (unique within the schedule) and an optional source template.
 - **ScheduleDay.** Belongs to a week. It has a date (unique within the week), its weekday, admin notes and employee notes.
 - **ShiftAssignment.** A slot on a day: an optional employee (empty means an unfilled slot), a work type, an optional shift type, exact start and end times, and who assigned it. The shift type is optional so exact hours survive if the template link is broken.
@@ -114,10 +144,12 @@ All IDs are UUIDs. Column and table names are snake_case through Prisma mappings
 - **UserAvailability.** One employee's submission for one period (unique per period and user), with an optional preferred number of shifts.
 - **DayAvailability.** A time range on a date, belonging to a submission.
 - **AvailabilityShiftPreference.** A weekday and shift type pair the employee prefers, belonging to a submission and unique within it.
-- **CoverRequest.** Has a source assignment, an optional swap-target assignment, a type, the requester, an optional covering user, a status, and created and resolved timestamps. A partial unique index (named `cover_requests_one_active_per_assignment`) allows at most one request per source assignment whose status is OPEN, PENDING_USER or DECLINED. It uses Prisma's `partialIndexes` preview feature, which is enabled in the generator block.
-- **CoverRequestEvent.** An audit row with the request, the acting user, a free-text event type (CREATED, DECLINED, REDIRECTED, MADE_OPEN, ACCEPTED, CANCELLED) and a timestamp.
+- **CoverRequest.** Has a source assignment (set to null if an admin deletes the shift, so the history stays), an optional swap-target assignment, a type, the requester, an optional covering user, a status, and created and resolved timestamps. A partial unique index (named `cover_requests_one_active_per_assignment`) allows at most one request per source assignment whose status is OPEN, PENDING_USER, PENDING_ADMIN or DECLINED. It uses Prisma's `partialIndexes` preview feature, which is enabled in the generator block.
+- **CoverRequestEvent.** An audit row with the request, the acting user, a free-text event type (CREATED, DECLINED, REDIRECTED, MADE_OPEN, ACCEPTED, ACCEPTED_PENDING_APPROVAL, APPROVED, REJECTED, CANCELLED, CLOSED_BY_ADMIN_EDIT) and a timestamp. Expiry writes no event (there is no acting user).
+- **Notification.** One per recipient per alert: store, recipient, type, title, body, optional JSON data (IDs the app can link to), optional message, state, email status, and created, read and dismissed times.
+- **Message.** An admin-written message (the blank alert type): sender, subject, body and audience (ALL, ADMINS, EMPLOYEES or USERS). Its recipients' notifications point at it.
 
-No relation cascades on delete. Handlers that delete things remove child rows themselves, in foreign-key order, inside a transaction.
+No relation cascades on delete, except that deleting a shift sets its cover requests' assignment references to null. Handlers that delete things remove child rows themselves, in foreign-key order, inside a transaction.
 
 ### Migrations (`prisma/migrations/`)
 
@@ -125,6 +157,7 @@ No relation cascades on delete. Handlers that delete things remove child rows th
 2. `20260923130357_add_store_user_work_types_relation`: adds the foreign key from qualifications to memberships.
 3. `20261220120000_one_active_cover_request_per_assignment`: adds the partial unique index on cover requests. It fails if a database already holds duplicate unresolved requests; cancel the extras first. It has been applied to the local `scheduler_validation` database.
 4. `20261225120000_cognito_identity`: drops the username and password-hash columns (and the username index), lowercases every email, and adds the nullable, unique `cognito_sub` column. Destructive for the dropped columns. Applied to the local `scheduler_validation` database. All four migrations are also applied to Neon. When diffing the database against the schema afterwards, Prisma still prints the cover-request partial index; that is only a difference in how the WHERE clause is written, not real drift.
+5. `20261226120000_revisions_notifications_store_settings`: adds the store's time zone and cover-approval setting, the schedule's draft note, the schedule_revisions, notifications and messages tables with their enums, makes cover requests' assignment nullable with ON DELETE SET NULL, and adds PENDING_ADMIN to the partial unique index. Non-destructive. Applied locally; Neon gets it on the next deploy.
 
 ### Seed (`prisma/seed.ts`)
 
@@ -258,29 +291,37 @@ Every handler takes the database client first and an input object second. "Store
   - for each day, creates one unassigned slot per required person, using the shift type's hours for that weekday.
 
   A week without a template gets empty days.
+  - **Copy a week** instead (`copyFromWeekId`, never together with a template): copies every shift weekday by weekday, keeping people, hours, roles and shift types. Anyone no longer active or qualified for the role becomes an empty slot; shifts in archived roles are skipped; archived shift types are dropped but the hours stay. Day notes are not copied.
 - **create-schedule.**
   - The creator must be an active admin.
   - At least one week is required, every week must start on a Monday, and no week may repeat.
-  - Any templates used must belong to the store and not be archived.
+  - Each week comes from a template, a copied week, or neither; templates must be live and copied weeks must be in the store.
   - Creates the DRAFT schedule and generates every week in one transaction.
-- **add-schedule-week.** Draft only. Requires a Monday, refuses a week already in the schedule, and checks the template if one is given. Generates the week in a transaction.
-- **remove-schedule-week.** Draft only, and the last remaining week cannot be removed. Refuses if any assignment in the week is used by a cover request. Otherwise it deletes the week's assignments, days and the week itself, in one transaction.
-- **delete-schedule.** Draft only, and refuses if any of its assignments is used by a cover request. Deletes assignments, days, weeks and the schedule in foreign-key order, in one transaction.
-- **publish-schedule.** The publisher must be an active admin. Moves a DRAFT schedule to PUBLISHED and records who published it and when. Anything other than a draft is refused.
-- **get-schedule** and **list-schedules.** A store-scoped lookup of the full nested schedule, and a list (newest first) with an optional status filter.
-- **schedule.mapper.** Builds the nested schedule view with stable ordering.
+- **add-schedule-week.** Drafts and published schedules, not archived ones. Requires a Monday, refuses a week already in the schedule, checks the template or copy source. Takes a share lock on the schedule so a publish can't snapshot half a week.
+- **remove-schedule-week.** Drafts and published, not archived; the last week can't be removed. Closes any unresolved cover request on the week's shifts (and tells the requester), then deletes the week's assignments, days and the week, in one transaction.
+- **delete-schedule.** Draft only (published ones are archived instead), and refuses if any of its assignments is used by a cover request.
+- **publish-schedule.** The publisher must be an active admin; archived schedules can't be published. Takes the schedule's update lock (waits for in-flight edits), stores the working copy as the next revision with its note (the body's note, else the draft note), marks the schedule PUBLISHED, clears the draft note, and creates the SCHEDULE_PUBLISHED notifications. Never runs validation.
+- **revision.utils.** Creating a revision; `ensureReleased`, which snapshots a schedule published before revisions existed as revision 1 before its first edit; `releaseHandover`, which applies a cover handover to the latest snapshot as well as the working copy; and `releasedAssignment`, which finds a shift in the latest snapshot.
+- **get-schedule.** view 'admin' returns the working copy; view 'released' (non-admins) returns the latest snapshot with admin notes removed, and 404 for anything not published. Also lists revisions and returns one past revision's snapshot.
+- **list-schedules.** Sorted by first week, newest first. Archived schedules are left out unless the status filter asks for them. The released view lists only published schedules.
+- **archive-schedule.** Archive or unarchive one schedule (unarchiving restores PUBLISHED if it was ever published, else DRAFT); bulk-archive every schedule whose last day is before a date; and save the draft note.
+- **my-shifts.** The caller's released shifts from a date (default: today in the store's time zone) across published schedules, each with its unresolved cover request if any.
+- **schedule.mapper.** The working-copy body (also what snapshots store), the admin view (adds the draft note, the latest revision and whether the working copy differs from it: who works when, in which role, plus day notes, ignoring timestamps), and the released view.
 
 #### Assignments (`assignments/`)
 - **assignment-validation.utils.**
   - A time-range check that also rejects overnight shifts.
-  - A check that the schedule day exists in the store and its schedule is a DRAFT.
+  - A check that the schedule day exists in the store and its schedule is not archived (it runs `ensureReleased` for published ones).
+  - A version check: callers may send the `updatedAt` they last saw; a mismatch is a 409.
   - An admin check for the acting user.
   - Checks that the work type and shift type exist in the store and are not archived. The shift type is optional.
   - A check that the employee is an active member qualified for the work type.
   - A check that the employee has no overlapping assignment on the same date in the same schedule.
-- **create-assignment.** Runs in a transaction. It locks the schedule (so a publish cannot interleave) and the employee's membership (so two admins cannot double-book them), then validates everything above and creates the slot, which may be left unassigned.
-- **update-assignment.** Runs in a transaction. It loads the current row and merges the changed fields over it. It locks the schedule and the employee the slot will end up with, re-validates, and saves. When two admins edit the same slot at once, the last save wins.
-- **delete-assignment.** Runs in a transaction with the schedule locked. Draft only and admin only. Refuses if a cover request references the slot.
+- Each handler has an `…InTx` body that runs inside a caller's transaction, used by the batch.
+- **create-assignment.** Locks the schedule (so a publish cannot interleave) and the employee's membership (so two admins cannot double-book them), then validates everything above and creates the slot, which may be left unassigned.
+- **update-assignment.** Locks the schedule, re-reads the row under the lock, applies the version check, and merges the changed fields. If anything actually changes, the shift's unresolved cover request is closed first (CLOSED_BY_ADMIN_EDIT, requester notified). Then it locks the resulting employee, re-validates, and saves with a conditional update on the `updatedAt` it read, so of two concurrent edits the second gets a 409.
+- **delete-assignment.** Same locking and version check; closes the shift's unresolved cover request, then deletes conditionally. Past cover requests keep their history (their reference becomes null).
+- **batch-assignments.** Deletes, then updates, then creates, in one transaction: all or nothing. Every change must belong to the schedule. Locks the schedule, the affected cover requests, then all employees involved in one sorted pass.
 - **get-assignment.** A store-scoped lookup with the work type and shift type.
 - **assignment.mapper.** Builds the assignment view with embedded work type and shift type and hour-minute times.
 
@@ -298,6 +339,7 @@ Every handler takes the database client first and an input object second. "Store
 - **schedule-builder.types.** Shapes for an eligibility candidate (flags plus reason codes), the builder view, and validation issues and results.
 - **get-schedule-builder.** Returns the full schedule plus all active members with their contact details and user type.
 - **get-assignment-eligibility.** For one slot, returns every active member with flags: qualified, available, preferred, overlapping and eligible. Eligible means qualified and not overlapping. A member outside their availability is still eligible but gets a reason code; availability never blocks.
+  - **Best-fit score (0–3 stars)**, only for eligible and available members: one for a stated preference for this shift on this weekday, one for working this weekday and shift type at least twice in published schedules in the previous 8 weeks, one for being under the number of shifts they asked for that week.
 - **validate-schedule.** Goes through every assignment.
   - Errors: unfilled slot, employee not an active member, not qualified, or an overlapping shift on the same day.
   - Warnings: outside submitted availability, or not a preferred shift. Warnings are only raised when the employee has a submission.
@@ -309,21 +351,24 @@ Every handler takes the database client first and an input object second. "Store
 - **cover-request.types.** Shapes for warnings, the same-day assignment summary, the validation result (allowed or not, whether a SWAP is required, reasons, warnings, same-day assignments) and the full request view.
 - **cover-request.utils.**
   - Active-member and admin checks.
-  - A lookup that only finds assignments on PUBLISHED schedules.
+  - A lookup that only finds assignments on PUBLISHED schedules that are released and unchanged since: the shift must be in the latest snapshot with the same person, date and hours.
   - A qualification check.
   - A query for a user's published assignments on a date, with optional exclusions, and a check that a new shift would not overlap them.
-  - A check that no unresolved request exists for an assignment. "Unresolved" means OPEN, PENDING_USER or DECLINED; this list must stay identical to the partial unique index.
+  - A check that no unresolved request exists for an assignment. "Unresolved" means OPEN, PENDING_USER, PENDING_ADMIN or DECLINED; this list must stay identical to the partial unique index (and to the SQL in the expiry sweep and the batch lock).
+  - **closeCoverRequestsForShifts:** used by admin edits; cancels unresolved requests whose own shift is changing, writes CLOSED_BY_ADMIN_EDIT, and sends the CLOSED alert.
+  - **expireCoverRequests:** one UPDATE that marks unresolved requests EXPIRED once the shift's date is before today in the store's time zone. It runs before every cover-request route and in my-shifts, instead of a scheduled job that would keep the database awake.
   - An event writer, and a check that the requester owns the assignment.
 - **validate-cover-request.** A preflight check that returns a result instead of throwing for rule failures.
-  - The source assignment must be on a published schedule and owned by the requester.
+  - The source assignment must be released (see above) and owned by the requester, and its day must not be over in the store's time zone.
   - An open request (no recipient) must be a COVER without a swap target.
   - A directed COVER is refused if the recipient works any other published shift that day, even one that only touches it. The result then says a SWAP is required.
   - A SWAP needs a target assignment owned by the recipient. Each person must be qualified for the other's work type, and neither may end up with overlapping shifts.
   - Adds advisory warnings when the shift falls outside the recipient's availability or is not one of their preferred shifts.
   - Accepts either a transaction or a plain client.
 - **create-cover-request.** Checks there is no unresolved request, runs the preflight, then in a transaction re-checks and creates the request. Status is PENDING_USER if directed and OPEN otherwise. Writes a CREATED event. If two creates race, the partial unique index rejects the loser, and the handler turns that duplicate-key error into a conflict.
-- **accept-cover-request.** Runs in a transaction.
-  1. Lock the request row.
+- **cover-handover.utils.** Locks the schedules of a request's shifts, then the request (`lockForHandover`); re-checks that a person can take the shift (`validateHandover`, the old accept checks); and moves the shift(s) in the working copy and the latest snapshot at once (`applyHandover`).
+- **accept-cover-request.** Runs in a transaction. If the store requires approval, the request becomes PENDING_ADMIN with the accepter as covering user, and nothing moves yet (ACCEPTED_PENDING_APPROVAL event, admins notified). Otherwise:
+  1. Lock the schedules, then the request row.
   2. Re-read the request. It must be OPEN or PENDING_USER, the actor must not be the requester, and a directed request can only be accepted by its recipient.
   3. Lock the memberships of both the actor and the requester, then read shifts.
   4. Re-check that the source is published and still owned by the requester, and that the actor is qualified.
@@ -332,6 +377,8 @@ Every handler takes the database client first and an input object second. "Store
   7. Write an ACCEPTED event.
 
   A failed claim raises a conflict.
+- **review-cover-request.** Admin approve: re-runs every handover check, then moves the shift (APPROVED). Admin reject: PENDING_ADMIN becomes DECLINED (REJECTED event), so the requester can redirect, reopen or cancel it.
+- Every transition sends its alert (see Notifications).
 - **decline-cover-request.** Only the recipient may decline, and only while PENDING_USER. Sets DECLINED, which still counts as unresolved, and writes an event.
 - **redirect-cover-request.** Runs in a transaction with the request locked. Only the requester may redirect, and only from PENDING_USER or DECLINED. Re-runs the preflight inside the transaction for the new recipient and type, then sets PENDING_USER with the new recipient. Writes a REDIRECTED event.
 - **make-cover-request-open.** Only the requester, from PENDING_USER or DECLINED. Turns the request into an open COVER, clears the recipient and swap target, and writes a MADE_OPEN event.
@@ -345,9 +392,19 @@ Every handler takes the database client first and an input object second. "Store
   Optional status and type filters. Newest first.
 - **cover-request.mapper.** Builds the full view with the requester, the covering user and the event list.
 
+#### Notifications (`notifications/` and `src/notifications/`)
+- **The creator** (`src/notifications/notify.ts`, `alerts.ts`): `notify` writes one notification per distinct active recipient, skipping the actor, inside the caller's transaction (a rolled-back change notifies nobody). `alerts.ts` has one function per strict type:
+  - cover requests: SENT to the person asked (or, for an open request, every active member qualified for the role) and the admins; ACCEPTED (or accepted-waiting-for-approval) and DECLINED to the requester and admins; APPROVED and admin-DECLINED to the requester, the person covering and the admins; CLOSED to the requester and the person asked;
+  - SCHEDULE_PUBLISHED: admins get the revision number, every revision note (newest first) and the schedule as text in the Review tab's layout; everyone else gets the revision number and their own shifts;
+  - AVAILABILITY_REQUESTED when a period is created open or opened, to every active member; AVAILABILITY_REMINDER to the people chosen.
+- **notification.handlers:** list (unread and read; dismissed ones are gone), unread count, mark one read, mark all read, dismiss. Each person only ever touches their own.
+- **message.handlers:** the blank type. An admin sends a subject and body to everyone, admins, employees or chosen people; each gets a MESSAGE notification and email, with replies going to the admin. The list shows recipients, read and dismissed counts.
+- **The email sidecar:** every notification starts with email status PENDING. After each successful non-GET request, `app.ts` runs `flushEmails`, which claims PENDING rows (SKIP LOCKED), turns them into ready-to-send emails, hands them to the queue and marks them QUEUED in one transaction. A queue failure leaves them PENDING for the next change and never fails the request. Nothing polls the database.
+- **The sender** (`sender.ts`, `sender.lambda.ts`): consumes the queue and sends each email through SES; it needs no database. Failed records are returned to SQS for retry, and after 3 tries they go to the dead-letter queue. Both sides are interfaces (`AlertQueue`, `EmailSender`), so either can be replaced.
+
 ### Unit tests (`src/handlers/*/*.spec.ts`)
 
-All of them use the mocked Prisma client, so they test handler logic and error types, not SQL or locking. 103 tests in 11 files.
+All of them use the mocked Prisma client, so they test handler logic and error types, not SQL or locking. 108 tests in 11 files, plus 10 in `src/notifications/notifications.spec.ts` (alert text, recipients, outbox, sender retries, time zones, unpublished-change detection).
 
 - **stores.spec:** atomic create with the owner as admin; empty name and unknown owner rejected; get, including the missing case; listing visible stores; owner rename allowed and non-owner rename rejected; deleting an empty store in one transaction; deletion refused when configuration exists.
 - **store-users.spec:** adding an existing user by email (case-insensitive), creating an invited user with a default or given name, rejecting a duplicate membership, and rejecting an unknown store before touching users; get with work types and the missing case; listing active members by default; changing the user type and stopping the owner from being demoted; archiving on removal and refusing to remove the owner; replacing qualifications and rejecting work types from another store.
@@ -356,13 +413,14 @@ All of them use the mocked Prisma client, so they test handler logic and error t
 - **weekly-templates.spec:** create clears the old default inside the transaction; repeated requirement and duplicate name rejected; scoped get and the missing case; listing non-archived templates; replacing requirements; refusing to archive the default; archiving a non-default.
 - **availability-periods.spec:** create with date-only fields; impossible dates and overlaps rejected; get; newest-first listing; dates locked after submissions; close keeps submissions; reopen; delete refused when submissions exist.
 - **user-availability.spec:** a submission replaces the old one and groups ranges by day; overlapping ranges rejected before any write; closed periods rejected; shift preferences checked against configured day-times; get and the missing case; listing; deleting with child rows.
-- **schedules.spec:** non-Monday weeks, repeated weeks and non-admin creators rejected; generating seven dates and empty slots from a template; adding a duplicate week rejected; the last week cannot be removed; non-drafts cannot be published; published schedules cannot be deleted.
-- **assignments.spec:** creating an unassigned slot; overlap rejected for an assigned employee; editing blocked on a published schedule; deletion refused when a cover request references the slot.
+- **schedules.spec:** non-Monday weeks, repeated weeks and non-admin creators rejected; generating seven dates and empty slots from a template; adding a duplicate week rejected; the last week cannot be removed; archived schedules cannot be published; published schedules cannot be deleted; a schedule with an unfilled slot and an unqualified person still publishes (revision 1 with its note) without reading qualifications or availability: validation never gates publishing.
+- **assignments.spec:** creating an unassigned slot; overlap rejected for an assigned employee; editing blocked on an archived schedule; a stale version is a conflict; deleting a slot first closes its cover request and notifies the requester.
 - **schedule-builder.spec:** eligibility for an unknown assignment rejected; an unqualified member is ineligible, and missing availability does not block anyone; an unfilled slot is an error; an availability mismatch is only a warning.
 - **cover-requests.spec:**
   - preflight: a directed COVER is refused when the recipient works an adjacent shift that day; a directed COVER is allowed with no other shifts and no submission; a same-day SWAP is allowed when both are qualified;
   - create: a directed request and its CREATED event are created atomically; a lost race on the unique index becomes a conflict;
-  - accept: takes the request lock, then both member locks, before reading shifts; claims conditionally before moving the shift; a SWAP switches both owners; a stale claim and an already-resolved request are both conflicts;
+  - accept: takes the schedule lock, the request lock, then both member locks, before reading shifts; with approval required it waits as PENDING_ADMIN without moving the shift;
+  - alerts: a directed request notifies the person asked and the admins; claims conditionally before moving the shift; a SWAP switches both owners; a stale claim and an already-resolved request are both conflicts;
   - other transitions: decline still allows a later redirect; reopening clears the old recipient; redirecting a declined request; requester cancel;
   - viewing: admins can view any request; the admin list is restricted to admins and works for them.
 
@@ -382,6 +440,8 @@ These run against the real database in `.env` with tsx, after the seed. Each one
 - **test-schedule-builder:** builder view loads weeks, days and employees; an unfilled slot is detected; a qualified employee is eligible; a fully assigned schedule validates.
 - **test-cover-requests:** directed cover, then decline, then reopen, then accept; a same-day one-way cover requires a swap; a same-day swap with its persisted event trail.
 - **test-cover-concurrency:** three rounds of two employees accepting the same OPEN request at once. Exactly one wins, the shift and the ACCEPTED event match the winner.
+- **test-revisions-alerts:** a cover request for a past day expires and one for today doesn't (using a UTC+14 store time zone); a schedule published before revisions keeps showing what was published once edited (revision 1 is created first); new notifications are queued for email exactly once, and a queue failure leaves them PENDING.
+- **test-api** (needs the running server) also covers store settings, revisions and the released view, the version check, batches, copying a week, archiving, my-shifts, reminders, cover approval and rejection, an admin edit closing a request, notifications and messages.
 - **test-concurrency-gaps:** five rounds each of:
   - three simultaneous creates for one assignment, giving exactly one request and conflicts for the rest;
   - one employee accepting two OPEN covers for overlapping shifts at once, where exactly one succeeds;
@@ -399,6 +459,8 @@ Fastify 5 with Zod 4, through `fastify-type-provider-zod`. Zod checks only the r
   - Every route except the health check requires a caller. If none is found, the response is 401.
   - Every route under a store's path requires the caller to be an active member of that store, and stores the membership on the request. Otherwise the response is 403, with the same message whether or not the store exists.
   - `/me` and the store routes for create and list are outside that check; get, rename and delete are inside it.
+  - With an alert queue configured (the Lambda sets one from `ALERT_QUEUE_URL`), an `onSend` hook queues the emails for new notifications after every successful non-GET request.
+  - **Permission rule (enforced by a unit test in `api.spec.ts`):** every state-changing route under a store is guarded with `adminOnly`, except an explicit list of member routes whose handlers check the caller themselves (store rename/delete and settings, availability submissions, cover-request actions, and the caller's own notifications). A new unguarded route fails the test until it is added to that list on purpose.
 - **`auth.ts`:** defines the caller (always a row in the users table) and the pluggable function that identifies them.
   - The development implementation trusts a header naming a user ID and checks that the user exists. It must never be deployed.
   - It also provides the admin-only route guard, a self-or-admin check, and the request type additions.
@@ -409,7 +471,7 @@ Fastify 5 with Zod 4, through `fastify-type-provider-zod`. Zod checks only the r
   - It never links on an unverified email; otherwise someone could sign up with a staff member's address and take over the invited row.
   - Anyone may sign in and create a store. Store data stays behind membership, which only a store admin grants.
   - An email already linked to a different Cognito account gives 409. Parallel first requests from one person resolve to a single row.
-  - **Profile sync:** Cognito owns name and email. On every request, the token's name (the name claim, or given plus family name) and its *verified* email are copied onto the row when they differ; nothing is written when they match. When the user is first linked to an invited row, Cognito's name replaces the name the admin typed. An unverified email is never synced, and a request without a name claim leaves the name unchanged. If the new email already belongs to another row (for example an unclaimed invite), the old email is kept, the name still syncs, and a warning is logged; merging the two rows is not built. The table reflects Cognito as of each user's latest ID token, which refreshes about hourly.
+  - **Profile sync:** Cognito owns name, email and phone number. On every request, the phone number claim (unverified is fine: it is contact info, not identity) is copied when present and different, and the token's name (the name claim, or given plus family name) and its *verified* email are copied onto the row when they differ; nothing is written when they match. When the user is first linked to an invited row, Cognito's name replaces the name the admin typed. An unverified email is never synced, and a request without a name claim leaves the name unchanged. If the new email already belongs to another row (for example an unclaimed invite), the old email is kept, the name still syncs, and a warning is logged; merging the two rows is not built. The table reflects Cognito as of each user's latest ID token, which refreshes about hourly.
 - **`lambda.ts`:** the Lambda handler. On the first invocation in each instance it reads the database URL (from SSM when deployed), creates a Prisma client, wraps the app with `@fastify/aws-lambda` (this must happen before the app starts, because the adapter adds a request decorator), and reuses all of it afterwards. It uses Cognito identity and JSON logging, expects API Gateway HTTP API payload format 2.0, and exports a close function for local tests.
 - **`errors.ts`:** maps errors to status codes. Every error response has an error code and a message, plus details for schema failures.
   - Zod failures give 400 with details. Handler validation errors give 400.
@@ -453,6 +515,30 @@ Fastify 5 with Zod 4, through `fastify-type-provider-zod`. Zod checks only the r
   - `src/api/cognito.spec.ts` (13 tests) covers every branch of the Cognito identity function: no claims, access tokens, known sub, profile sync (changed name and email, unverified email, missing name, email clash), unverified or missing email, linking an invite, creating a user, a parallel first sign-in, a taken email, unexpected errors, and that claims come only from the Lambda event.
   - `src/dev/test-lambda.ts` (also verified with a pool cap of 2) calls the real Lambda handler with fake API Gateway HTTP API events against Postgres, with no AWS account needed. It covers no claims, the dev header, forged event headers and access tokens (all 401), unverified email, profile sync (name, unverified and verified email changes, an email clash, and the synced profile showing in other views), first sign-in linking a seed row, an email takeover attempt (409), path, query and body passing through the adapter, a brand-new sign-up that creates a store, an admin invite followed by the invitee's first sign-in, and six parallel first requests that resolve to one row. It restores the seed rows' Cognito IDs, names and emails, and deletes what it creates.
 
+### API contract and typed client (`client/`)
+
+- **`client/generate.ts`** (`npm run openapi`) builds the app in-process with `@fastify/swagger` and the Zod type provider's `jsonSchemaTransform`.
+  - It writes **`client/openapi.json`**, an OpenAPI 3.1 document covering all 62 operations on 37 paths with their request and response schemas.
+  - It also writes **`client/schema.d.ts`**, the TypeScript types generated from that document by `openapi-typescript`.
+  - Both files are generated: don't edit them; rerun the script.
+  - `npm run openapi -- --check` exits 1 if either file is out of date, and CI runs it right after the typecheck.
+- **Security in the document:** a global bearer-JWT scheme (`cognito`) applies to every route. `/health`, the only route marked `config.public`, gets `security: []`. The description says the token must be a Cognito ID token.
+- **Swagger never reaches the Lambda.**
+  - `buildApp` accepts a `registerFirst` hook, and only the generator uses it to register `@fastify/swagger`.
+  - `/health` sits inside a plugin so it loads after that hook, like every other route.
+  - `@fastify/swagger`, `openapi-typescript` and `openapi-fetch` are dev dependencies.
+  - `openapi-typescript` 7.13 declares a peer dependency on TypeScript 5. A `package.json` `overrides` entry points it at this project's TypeScript 6, and its output compiles cleanly. `npm ci` stays strict for every other package.
+- **`client/index.ts`** exports `createApiClient({ baseUrl, getIdToken, fetch? })`.
+  - It's an `openapi-fetch` client typed against `schema.d.ts`, with middleware that adds `Authorization: Bearer <ID token>` whenever `getIdToken` returns one.
+  - Paths, path and query parameters, bodies and responses are all checked at compile time.
+  - The frontend will import it.
+- **`client/client.spec.ts`** (5 tests) routes the client's requests into the real app with `inject`, using a fake identity where the bearer token is the user ID. It covers:
+  - a public route with no token;
+  - a 401 when signed out;
+  - a token, path parameter and body reaching a real route (201);
+  - `@ts-expect-error` assertions that an unknown path and a wrong body type fail to compile;
+  - the generated document matching the committed `openapi.json`.
+
 ### Backups (`src/backup/`)
 
 A logical backup in plain Node, because the Lambda Node runtime has no `pg_dump` binary and a container image would cost upkeep and need its version kept in step with Neon's.
@@ -474,13 +560,14 @@ Deployed with the AWS profile `personal-iam-admin` (an IAM user with admin right
 
 - **`infra/scheduling-stack.ts`** defines everything:
   - **Cognito user pool** (Lite plan, free): self sign-up, sign-in with email, required verified email and name. An email change stays pending until verified, so the API never sees an unverified email for an existing user. Recovery is by email only, with Cognito's built-in email sender (roughly 50 emails a day). Passwords need at least 10 characters with a lowercase letter and a digit. Deletion protection is on and the pool is kept if the stack is deleted.
-  - **App client:** no secret, because it's for a browser. It allows SRP sign-in for the frontend and admin password sign-in, which only works with IAM credentials and is used by the smoke test. Unknown users get the same error as a wrong password. It can read email, verified-email and name, and write email and name.
-  - **HTTP API** with a Cognito **JWT authorizer**, whose audience is the app client. `/health` is open; `/{proxy+}` requires a token, so requests without one get a 401 from the gateway and never run Lambda. The default stage is throttled to 10 requests a second with bursts of 20, as a cost guard.
+  - **App client:** no secret, because it's for a browser. It allows SRP sign-in for the frontend and admin password sign-in, which only works with IAM credentials and is used by the smoke test. Unknown users get the same error as a wrong password. It can read email, verified-email, name and phone number, and write email, name and phone number.
+  - **HTTP API** with a Cognito **JWT authorizer**, whose audience is the app client. `/health` is open; `/{proxy+}` requires a token, so requests without one get a 401 from the gateway and never run Lambda. **CORS** is answered by the gateway (preflights skip the authorizer) for the origins in `ALLOWED_ORIGINS` at deploy time (comma-separated; default `http://localhost:5173`), allowing the authorization and content-type headers. The default stage is throttled to 10 requests a second with bursts of 20, as a cost guard.
   - **API Lambda:** Node 24 on ARM, 512 MB, 10-second timeout, pool of 2, source maps on, logs kept 2 weeks. Its role may only write logs and read the one database-URL parameter (decrypting only through SSM).
   - **No reserved concurrency.** The account-wide limit is 10 concurrent Lambdas (the new-account default). That already caps database connections at about 20, and AWS refuses reservations while the limit is that low. A limit increase is free to request if ever needed.
   - **Backup bucket:** private, S3-managed encryption, HTTPS only, backups deleted after 35 days, kept if the stack is deleted.
   - **Backup Lambda:** 512 MB, 2-minute timeout, pool of 1. Its role may write only under `daily/` in that bucket, plus read the database-URL parameter.
   - **Daily schedule:** an EventBridge rule at 08:00 UTC, with 2 retries.
+  - **Alert emails:** an SQS queue (60-second visibility, SQS-managed encryption) that the API Lambda may only send to, with a dead-letter queue after 3 failed tries (kept 14 days) and an alarm on it to the same SNS topic. A sender Lambda (256 MB, 10 seconds, at most 2 at once, batches of 10, partial-batch retries) sends through SES from `ALERT_EMAIL` (or `emailFrom`); the stack creates that SES email identity, so the first deploy emails a verification link that must be clicked. The sender may only call `ses:SendEmail`. The SES account starts in the sandbox (mail only to verified addresses, 200 a day): request production access, and ideally verify a domain, before staff rely on it. Lambda's queue polling uses SQS requests continuously but stays inside SQS's always-free million requests a month.
   - **Alarm:** fires when the backup Lambda reports any error within an hour, and notifies an SNS topic. An email address is subscribed only when `ALERT_EMAIL` is set at deploy time; the subscription must then be confirmed from the email.
   - Both Lambdas bundle all their code, including the AWS SDK, so what's deployed is exactly what was tested. Prisma's query compiler is WebAssembly embedded as base64 JavaScript, so it needs no native binary. Bundles are about 6–7 MB.
 - **`infra/ci-stack.ts`** (`SchedulingAppCi`; deploy with `AWS_PROFILE=personal-iam-admin npx cdk deploy SchedulingAppCi`):
@@ -549,10 +636,12 @@ GitHub Actions, on pull requests, pushes to `main` and manual runs. The repo is 
 - The default Postgres isolation level (READ COMMITTED) is used everywhere. Correctness comes from explicit row locks plus conditional updates, not from SERIALIZABLE transactions.
 - Every cover state change uses a conditional update that only succeeds if the status (and, for accepts, the recipient) is still what was read; zero rows updated means a conflict.
 - Accept and redirect lock the request row first. Accept and admin assignment edits lock the affected employees' membership rows in sorted order, so concurrent changes to one person's shifts happen one at a time. Assignment edits also take a share lock on the schedule, so publishing waits for them.
-- Known remaining gaps:
-  - concurrent edits of the same assignment: the last write wins;
-  - add-week and remove-week are not locked against a concurrent publish (they check the draft status, then write);
-  - most configuration handlers do read-then-write without locks, so duplicate-name races are caught only by the database's unique constraints. The handlers then throw raw Prisma errors, which the API turns into 409 conflicts.
+- Publishing and archiving take the schedule's update lock; every content change (assignment edits, batches, add-week, remove-week, cover handovers) takes a share lock first, so a revision snapshot never contains half a change. Lock order everywhere: schedules (by id), cover requests (by id), then members (by user id).
+- Assignment updates and deletes are conditional on the `updatedAt` read under the lock, so of two concurrent edits to one slot the second gets a 409; clients can also send the version they last saw.
+- Email queueing claims notification rows with SKIP LOCKED, so concurrent requests never queue the same email twice.
+- Accepted limits:
+  - configuration handlers do read-then-write without locks; duplicate-name races are caught by the database's unique constraints and returned as 409s. That is the intended guard, not a gap;
+  - the first edit of a schedule published before revisions existed upgrades its share lock to create revision 1, so two such first edits at the same moment can deadlock once (Postgres aborts one with an error; retrying works).
 
 ### Local setup notes
 
@@ -560,9 +649,37 @@ GitHub Actions, on pull requests, pushes to `main` and manual runs. The repo is 
 - Then install dependencies, generate the Prisma client, apply migrations (use migrate deploy on an existing database; migrate dev may want to reset), seed, typecheck and run the tests. All of these are npm scripts or Prisma CLI commands listed in `package.json`.
 - The baseline migration is only safe on an empty database.
 
+### Backend work completed on 2026-12-26
+
+Everything on the open-backend-work list from the wireframe review is built (details in the sections above):
+
+1. Store time zone (IANA, validated) and the per-store cover-approval setting, editable by admins.
+2. Cover approval: accept waits as PENDING_ADMIN; admin approve re-checks and hands over; admin reject counts as declined.
+3. Cover expiry at the end of the shift's day in the store's time zone, applied lazily before cover reads and actions; a request can't be made for a shift whose day is over.
+4. Archiving: one schedule, unarchive, and bulk archive before a date; archived schedules are read-only and hidden by default and from employees.
+5. Published schedules stay editable (assignments, batches, add and remove week); an admin edit closes a cover request only when it changes the requester's own shift, with a notification.
+6. Revisions with full snapshots: each publish stores revision N with its note; employees (and my-shifts) see the latest snapshot; cover handovers update the snapshot too; admins see "unpublished changes", the revision list and any past revision; the draft note autosaves; schedules published before revisions get revision 1 on their first edit.
+7. Copy a week, for new schedules and added weeks.
+8. Schedule list sorted by date, archived ones hidden by default; each schedule carries its latest revision, so the client can mark the last published one.
+9. Best-fit stars (0–3) on eligibility.
+10. Batch assignment changes in one transaction.
+11. Version checks on assignment edits and deletes.
+12. In-app notifications with unread, read and dismissed.
+13. Alerts as an email sidecar: creator and outbox in the API, SQS queue with dead-letter queue and alarm, SES sender Lambda, every strict type, admin-written messages (the blank type) with read counts, and availability requests and reminders.
+14. My upcoming shifts.
+15. CORS on the API Gateway.
+16. Concurrency: add-week and remove-week now lock against publish; concurrent edits of one slot conflict instead of overwriting.
+17. Smaller items: phone number synced from Cognito; the admin-route permission rule is enforced by a test; a test proves publishing never runs validation.
+
+Not deployed yet: the new migration reaches Neon, and the queue, sender and SES identity reach AWS, on the next deploy.
+
 ### Suggested next steps
 
 1. Optionally require the CI checks to pass before merging into `main` (branch protection).
-2. Generate an OpenAPI document from the existing request and response schemas (`@fastify/swagger` with the type provider's transform), then generate a typed client for the frontend.
-3. Build the product decisions above: per-store cover approval, end-of-day expiry, and admin-initiated archiving (single and before-a-date).
-4. Close the remaining concurrency gaps listed above.
+2. The frontend screen plan exists: a wireframe canvas at https://claude.ai/artifact/Fnf4ude7hcPc5M8dQntZ3p (private to the owner).
+   - It has 15 screens and an alert email. Employees use a phone: sign in, stores, my shifts, shift detail and cover request, covers, availability, notifications. Admins use a laptop: team, setup, availability periods, schedules, schedule builder (Build and Review tabs), store settings, messages.
+   - It includes a screen map and a build order: shell, then admin setup, availability, schedules and the builder, then shifts, covers and settings.
+   - Screens that depend on the product decisions are tagged "Needs API".
+   Build it (React + Vite + TypeScript, Amplify Auth against the existing user pool, S3 + CloudFront hosting in the stack, CORS on the API) using `client/`.
+3. Deploy (CI on the next push to `main`): it applies the new migration to Neon and creates the alert queue, the sender and the SES identity. Click SES's verification email for `ALERT_EMAIL`, then request SES production access before real staff use alerts.
+4. Set `ALLOWED_ORIGINS` to the frontend's URL once it is hosted.

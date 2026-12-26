@@ -22,6 +22,8 @@ describe('Assignment handlers',()=>{
     db.workType.findFirst.mockResolvedValue({id:'work'} as any);
     db.storeUserWorkType.findFirst.mockResolvedValue({userId:'employee'} as any);
     db.shiftAssignment.findFirst.mockResolvedValue(null);
+    db.schedule.findUniqueOrThrow.mockResolvedValue({status:ScheduleStatus.DRAFT,publishedBy:null,createdBy:'admin',_count:{revisions:0}} as any);
+    db.coverRequest.findMany.mockResolvedValue([]);
   });
   it('creates an unassigned shift slot',async()=>{
     db.shiftAssignment.create.mockResolvedValue({ ...assignment, userId:null,
@@ -36,15 +38,29 @@ describe('Assignment handlers',()=>{
     db.shiftAssignment.findFirst.mockResolvedValue({id:'other'} as any);
     await expect(createAssignment(db,{storeId:'store',scheduleDayId:'day',actorUserId:'admin',userId:'employee',workTypeId:'work',startTime:'10:00',endTime:'14:00'})).rejects.toBeInstanceOf(ValidationError);
   });
-  it('blocks draft-handler editing of a published schedule',async()=>{
+  it('blocks editing an archived schedule',async()=>{
     db.shiftAssignment.findFirst.mockResolvedValue(assignment as any);
-    db.scheduleDay.findFirst.mockResolvedValue({...day,scheduleWeek:{...day.scheduleWeek,schedule:{status:ScheduleStatus.PUBLISHED}}} as any);
+    db.scheduleDay.findFirst.mockResolvedValue({...day,scheduleWeek:{...day.scheduleWeek,schedule:{status:ScheduleStatus.ARCHIVED}}} as any);
     await expect(updateAssignment(db,{storeId:'store',assignmentId:'assignment',actorUserId:'admin',userId:null})).rejects.toBeInstanceOf(ValidationError);
   });
-  it('refuses deletion if a cover request references assignment',async()=>{
-    db.shiftAssignment.findFirst.mockResolvedValue(assignment as any);
-    db.coverRequest.findFirst.mockResolvedValue({id:'cover'} as any);
-    await expect(deleteAssignment(db,{storeId:'store',assignmentId:'assignment',actorUserId:'admin'})).rejects.toBeInstanceOf(ConflictError);
-    expect(db.shiftAssignment.delete).not.toHaveBeenCalled();
+  it('rejects a stale edit (version check)',async()=>{
+    const updatedAt=new Date('2035-01-01T10:00:00.000Z');
+    db.shiftAssignment.findFirst.mockResolvedValue({...assignment,updatedAt} as any);
+    db.shiftAssignment.findUniqueOrThrow.mockResolvedValue({...assignment,updatedAt} as any);
+    await expect(updateAssignment(db,{storeId:'store',assignmentId:'assignment',actorUserId:'admin',userId:null,expectedUpdatedAt:'2035-01-01T09:00:00.000Z'})).rejects.toBeInstanceOf(ConflictError);
+    expect(db.shiftAssignment.updateMany).not.toHaveBeenCalled();
+  });
+  it('closes the shift\'s unresolved cover request, then deletes it',async()=>{
+    const updatedAt=new Date();
+    db.shiftAssignment.findFirst.mockResolvedValue({...assignment,updatedAt} as any);
+    db.shiftAssignment.findUniqueOrThrow.mockResolvedValue({...assignment,updatedAt} as any);
+    db.coverRequest.findMany.mockResolvedValue([{id:'cover',storeId:'store',shiftAssignmentId:'assignment',requestingUserId:'employee',coveringUserId:null,requestType:'COVER'}] as any);
+    db.coverRequest.updateMany.mockResolvedValue({count:1});
+    db.user.findMany.mockResolvedValue([]);db.storeUser.findMany.mockResolvedValue([{userId:'employee'}] as any);
+    db.shiftAssignment.deleteMany.mockResolvedValue({count:1});
+    await deleteAssignment(db,{storeId:'store',assignmentId:'assignment',actorUserId:'admin'});
+    expect(db.coverRequest.updateMany).toHaveBeenCalledWith(expect.objectContaining({data:expect.objectContaining({status:'CANCELLED'})}));
+    expect((db.notification.createMany.mock.calls[0][0] as any).data[0]).toEqual(expect.objectContaining({recipientUserId:'employee',type:'COVER_REQUEST_CLOSED'}));
+    expect(db.coverRequest.updateMany.mock.invocationCallOrder[0]).toBeLessThan(db.shiftAssignment.deleteMany.mock.invocationCallOrder[0]);
   });
 });

@@ -7,7 +7,7 @@ import { apiGatewayClaims, CognitoClaims, cognitoActor } from './cognito';
 const SUB = 'cognito-sub-1';
 const warn = jest.fn();
 const request = { log: { warn } } as unknown as FastifyRequest;
-const row = (id: string, email = 'bob@example.com', name = 'Bob') => ({ id, email, name }) as any;
+const row = (id: string, email = 'bob@example.com', name = 'Bob', phoneNumber: string | null = null) => ({ id, email, name, phoneNumber }) as any;
 const p2002 = () => new Prisma.PrismaClientKnownRequestError('Unique constraint failed', { code: 'P2002', clientVersion: 'test' });
 
 describe('cognitoActor', () => {
@@ -33,7 +33,7 @@ describe('cognitoActor', () => {
   it('maps a known sub to its user without writing when the profile matches', async () => {
     db.user.findUnique.mockResolvedValue(row('user-1'));
     expect(await resolve({ sub: SUB, email: 'Bob@example.com', email_verified: 'true', name: 'Bob' })).toEqual({ userId: 'user-1' });
-    expect(db.user.findUnique).toHaveBeenCalledWith({ where: { cognitoSub: SUB }, select: { id: true, email: true, name: true } });
+    expect(db.user.findUnique).toHaveBeenCalledWith({ where: { cognitoSub: SUB }, select: { id: true, email: true, name: true, phoneNumber: true } });
     expect(db.user.updateMany).not.toHaveBeenCalled();
     expect(db.user.create).not.toHaveBeenCalled();
     expect(db.user.update).not.toHaveBeenCalled();
@@ -43,6 +43,15 @@ describe('cognitoActor', () => {
     db.user.findUnique.mockResolvedValue(row('user-1'));
     await resolve({ sub: SUB, email: 'Robert@Example.com', email_verified: 'true', name: 'Robert M' });
     expect(db.user.update).toHaveBeenCalledWith({ where: { id: 'user-1' }, data: { email: 'robert@example.com', name: 'Robert M' } });
+  });
+
+  it('syncs a changed phone number, and leaves it alone when the token has none', async () => {
+    db.user.findUnique.mockResolvedValue(row('user-1', 'bob@example.com', 'Bob', '+15550100'));
+    await resolve({ sub: SUB, email: 'bob@example.com', email_verified: 'true', name: 'Bob', phone_number: '+15550199' });
+    expect(db.user.update).toHaveBeenCalledWith({ where: { id: 'user-1' }, data: { phoneNumber: '+15550199' } });
+    db.user.update.mockClear();
+    await resolve({ sub: SUB, email: 'bob@example.com', email_verified: 'true', name: 'Bob' });
+    expect(db.user.update).not.toHaveBeenCalled();
   });
 
   it('syncs the name but not an unverified email, and keeps the name when the token has none', async () => {

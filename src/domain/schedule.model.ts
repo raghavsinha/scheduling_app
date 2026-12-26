@@ -28,6 +28,15 @@ export interface ScheduleWeek {
   weeklyTemplateId: UUID | null;
   days: ScheduleDay[];
 }
+/** A released revision, without its snapshot. */
+export interface ScheduleRevisionInfo {
+  number: number;
+  note: string | null;
+  publishedBy: UUID;
+  publishedAt: ISOTimestamp;
+}
+/** The schedule's content: what a revision snapshot stores. */
+export type ScheduleBody = Omit<Schedule, 'draftNote' | 'revision' | 'hasUnpublishedChanges'>;
 export interface Schedule {
   id: UUID;
   storeId: UUID;
@@ -38,4 +47,10 @@ export interface Schedule {
   createdAt: ISOTimestamp;
   updatedAt: ISOTimestamp;
   weeks: ScheduleWeek[];
+  /** Note for the next revision (admins only; null for everyone else). */
+  draftNote: string | null;
+  /** The latest released revision; null until first published. */
+  revision: ScheduleRevisionInfo | null;
+  /** True when the working copy differs from what employees see (admins only). */
+  hasUnpublishedChanges: boolean;
 }

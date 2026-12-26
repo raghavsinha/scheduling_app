@@ -65,6 +65,8 @@ const created = {
   templateId: undefined as string | undefined,
   periodId: undefined as string | undefined,
   scheduleIds: [] as string[],
+  storeId: undefined as string | undefined,
+  since: new Date(),
 };
 
 async function main() {
@@ -89,12 +91,16 @@ async function main() {
   await req('get a store', 200, 'GET', `/stores/${temp.id}`, carol);
   await req('non-member is refused', 403, 'GET', `/stores/${temp.id}`, bob);
   await req('owner renames', 200, 'PATCH', `/stores/${temp.id}`, carol, { name: `API test ${RUN} renamed` });
+  const settings = await req('admin sets time zone and cover approval', 200, 'PATCH', `/stores/${temp.id}`, carol, { timeZone: 'America/Chicago', coverApprovalRequired: true });
+  assert(settings.timeZone === 'America/Chicago' && settings.coverApprovalRequired === true, 'Store settings should be saved.');
+  await req('unknown time zone is rejected', 400, 'PATCH', `/stores/${temp.id}`, carol, { timeZone: 'Mars/Olympus' });
   await req('owner deletes the empty store', 204, 'DELETE', `/stores/${temp.id}`, carol);
   created.tempStoreId = undefined;
 
   const store = (await req('bob lists stores', 200, 'GET', '/stores', bob)).find((x: any) => x.name === 'Sample Tea Shop');
   assert(store, 'Sample Tea Shop missing.');
   const S = `/stores/${store.id}`;
+  created.storeId = store.id;
 
   console.log('Members');
   const roster = await req('member lists the roster', 200, 'GET', `${S}/members`, bob);
@@ -170,6 +176,8 @@ async function main() {
   await req('get own submission', 200, 'GET', `${P}/submissions/${bob}`, bob);
   await req("cannot read someone else's submission", 403, 'GET', `${P}/submissions/${bob}`, carol);
   await req('david deletes his submission', 204, 'DELETE', `${P}/submissions/${david}`, david);
+  const reminded = await req('admin reminds people who have not answered', 200, 'POST', `${P}/reminders`, alice);
+  assert(reminded.userIds.includes(david) && !reminded.userIds.includes(bob), 'Only people without a submission are reminded.');
 
   console.log('Schedules and assignments');
   const draft = await req('admin creates a schedule from the template', 201, 'POST', `${S}/schedules`, alice,
@@ -190,6 +198,7 @@ async function main() {
   assert(unfilled.valid === false, 'Empty slots should make the schedule invalid.');
   const eligibility = await req('eligibility for the Monday slot', 200, 'GET', `${S}/assignments/${monSlot.id}/eligibility`, alice);
   assert(eligibility.find((e: any) => e.userId === bob)?.eligible, 'Bob should be eligible.');
+  assert(eligibility.find((e: any) => e.userId === bob)?.score >= 1, 'Bob is under the 3 shifts he asked for: at least one star.');
   await req('assign bob to Monday', 200, 'PATCH', `${S}/assignments/${monSlot.id}`, alice, { userId: bob });
   await req('assign david to Tuesday', 200, 'PATCH', `${S}/assignments/${tueSlot.id}`, alice, { userId: david });
   const wedShift = await req('add a Wednesday shift for bob', 201, 'POST', `${S}/schedule-days/${wed.id}/assignments`, alice,
@@ -205,9 +214,39 @@ async function main() {
   await req('employee cannot publish', 403, 'POST', `${SC}/publish`, bob);
   await req('admin publishes', 200, 'POST', `${SC}/publish`, alice);
   await req('employee now sees it', 200, 'GET', SC, bob);
-  await req('published schedules cannot be edited', 400, 'PATCH', `${S}/assignments/${wedShift.id}`, alice, { startTime: '10:00' });
-  const throwaway = await req('create a second schedule', 201, 'POST', `${S}/schedules`, alice, { weeks: [{ weekStartDate: monday(16, 14) }] });
+  const moved = await req('published schedules stay editable', 200, 'PATCH', `${S}/assignments/${wedShift.id}`, alice, { startTime: '10:00' });
+  const wedTime = (x: any) => x.weeks[0].days[2].assignments.find((a: any) => a.id === wedShift.id)?.startTime;
+  assert(wedTime(await req('employee still sees revision 1', 200, 'GET', SC, bob)) === '09:00', 'Employees keep seeing the released revision.');
+  const working = await req('admin sees the working copy', 200, 'GET', SC, alice);
+  assert(wedTime(working) === '10:00' && working.hasUnpublishedChanges && working.revision.number === 1, 'Admin should see unpublished changes on revision 1.');
+  await req('stale edit is rejected', 409, 'PATCH', `${S}/assignments/${wedShift.id}`, alice, { startTime: '09:00', expectedUpdatedAt: wedShift.updatedAt });
+  await req('autosave the revision note', 200, 'PATCH', SC, alice, { draftNote: 'Wednesday starts at 10' });
+  const rev2 = await req('publish revision 2 with the draft note', 200, 'POST', `${SC}/publish`, alice, {});
+  assert(rev2.revision.number === 2 && rev2.revision.note === 'Wednesday starts at 10' && !rev2.hasUnpublishedChanges, 'Revision 2 should carry the note.');
+  assert(wedTime(await req('employee sees revision 2', 200, 'GET', SC, bob)) === '10:00', 'Employees see the new revision.');
+  const revisions = await req('list revisions', 200, 'GET', `${SC}/revisions`, alice);
+  assert(revisions.map((x: any) => x.number).join() === '2,1', 'Two revisions, newest first.');
+  assert(wedTime(await req('read revision 1', 200, 'GET', `${SC}/revisions/1`, alice)) === '09:00', 'Revision 1 is kept as released.');
+  const myShifts = await req('bob lists his upcoming shifts', 200, 'GET', `${S}/my-shifts?from=${W}`, bob);
+  assert(myShifts.some((x: any) => x.assignmentId === wedShift.id && x.startTime === '10:00'), 'My shifts come from the released revision.');
+  await req('batch with a bad change saves nothing', 400, 'POST', `${SC}/assignments/batch`, alice, {
+    creates: [{ scheduleDayId: wed.id, workTypeId: teamaker.id, startTime: '19:00', endTime: '20:00' }],
+    updates: [{ assignmentId: monSlot.id, startTime: '12:00', endTime: '11:00' }] });
+  const batched = await req('batch creates a slot', 200, 'POST', `${SC}/assignments/batch`, alice, {
+    creates: [{ scheduleDayId: wed.id, workTypeId: teamaker.id, startTime: '19:00', endTime: '20:00' }] });
+  const late = batched.weeks[0].days[2].assignments.find((a: any) => a.startTime === '19:00');
+  assert(late && batched.weeks[0].days[2].assignments.filter((a: any) => a.startTime === '19:00').length === 1, 'Only the good batch should have saved.');
+  await req('batch deletes it again', 200, 'POST', `${SC}/assignments/batch`, alice, { deletes: [{ assignmentId: late.id, expectedUpdatedAt: late.updatedAt }] });
+  await req('publish revision 3 (no changes pending)', 200, 'POST', `${SC}/publish`, alice);
+  const throwaway = await req('create a second schedule by copying the first week', 201, 'POST', `${S}/schedules`, alice,
+    { weeks: [{ weekStartDate: monday(16, 14), copyFromWeekId: draft.weeks[0].id }] });
   created.scheduleIds.push(throwaway.id);
+  assert(throwaway.weeks[0].days[2].assignments.some((a: any) => a.userId === bob && a.startTime === '10:00'), 'The copy keeps people, hours and roles.');
+  await req('archive it', 200, 'POST', `${S}/schedules/${throwaway.id}/archive`, alice);
+  assert(!(await req('default list hides archived', 200, 'GET', `${S}/schedules`, alice)).some((x: any) => x.id === throwaway.id), 'Archived schedules are hidden by default.');
+  await req('archived schedules are read-only', 400, 'POST', `${S}/schedules/${throwaway.id}/publish`, alice);
+  await req('unarchive it', 200, 'POST', `${S}/schedules/${throwaway.id}/unarchive`, alice);
+  assert((await req('bulk archive before a date long past', 200, 'POST', `${S}/schedules/archive`, alice, { before: '2000-01-01' })).archived === 0, 'Nothing ends before 2000.');
   await req('delete the draft', 204, 'DELETE', `${S}/schedules/${throwaway.id}`, alice);
   created.scheduleIds.pop();
 
@@ -242,6 +281,40 @@ async function main() {
   await req('admin list is admin-only', 400, 'GET', `${C}?mode=ADMIN`, bob);
   await req('admin lists all requests', 200, 'GET', `${C}?mode=ADMIN`, alice);
 
+  console.log('Cover approval');
+  await req('admin requires approval for covers', 200, 'PATCH', S, alice, { coverApprovalRequired: true });
+  const ask = await req('david asks anyone to cover Monday', 201, 'POST', C, david, { shiftAssignmentId: monSlot.id, requestType: 'COVER' });
+  assert((await req('bob accepts: waits for an admin', 200, 'POST', `${C}/${ask.id}/accept`, bob)).status === 'PENDING_ADMIN', 'Accept should wait for approval.');
+  await req('employees cannot approve', 403, 'POST', `${C}/${ask.id}/approve`, bob);
+  assert((await req('admin rejects: counts as declined', 200, 'POST', `${C}/${ask.id}/reject`, alice)).status === 'DECLINED', 'Reject should decline.');
+  await req('david reopens it', 200, 'POST', `${C}/${ask.id}/open`, david);
+  await req('bob accepts again', 200, 'POST', `${C}/${ask.id}/accept`, bob);
+  assert((await req('admin approves', 200, 'POST', `${C}/${ask.id}/approve`, alice)).status === 'ACCEPTED', 'Approve should accept.');
+  assert(myShiftsHas(await req('the shift is bob\'s in his released shifts', 200, 'GET', `${S}/my-shifts?from=${W}`, bob), monSlot.id), 'Handover is released at once.');
+  await req('admin turns approval off', 200, 'PATCH', S, alice, { coverApprovalRequired: false });
+
+  console.log('Admin edit closes a cover request');
+  const toClose = await req('bob asks anyone to cover Monday', 201, 'POST', C, bob, { shiftAssignmentId: monSlot.id, requestType: 'COVER' });
+  await req('admin changes bob\'s Monday hours', 200, 'PATCH', `${S}/assignments/${monSlot.id}`, alice, { endTime: '12:00' });
+  assert((await req('the request was closed', 200, 'GET', `${C}/${toClose.id}`, bob)).status === 'CANCELLED', 'Changing the shift should close its request.');
+
+  console.log('Notifications and messages');
+  const N = `${S}/notifications`;
+  const inbox = await req('bob lists notifications', 200, 'GET', N, bob);
+  assert(inbox.some((n: any) => n.type === 'COVER_REQUEST_CLOSED' && n.body.includes('closed as a store admin has updated the affected schedule')), 'Bob should be told his request was closed.');
+  assert(inbox.some((n: any) => n.type === 'SCHEDULE_PUBLISHED'), 'Bob should be told about the publish.');
+  const unread = await req('unread count', 200, 'GET', `${N}/unread-count`, bob);
+  assert(unread.count > 0, 'Bob should have unread notifications.');
+  assert((await req('mark one read', 200, 'POST', `${N}/${inbox[0].id}/read`, bob)).state === 'READ', 'Should be READ.');
+  await req('cannot read someone else\'s notification', 404, 'POST', `${N}/${inbox[0].id}/read`, david);
+  await req('mark all read', 200, 'POST', `${N}/read-all`, bob);
+  await req('dismiss one', 204, 'DELETE', `${N}/${inbox[0].id}`, bob);
+  assert(!(await req('dismissed ones are gone', 200, 'GET', N, bob)).some((n: any) => n.id === inbox[0].id), 'Dismissed notification should be hidden.');
+  await req('employees cannot send messages', 403, 'POST', `${S}/messages`, bob, { subject: 'Hi', body: 'x', audience: 'ALL' });
+  const message = await req('admin messages bob', 201, 'POST', `${S}/messages`, alice, { subject: `Hello ${RUN}`, body: 'Please check the fridge.', audience: 'USERS', userIds: [bob] });
+  assert(message.recipients === 1, 'One recipient.');
+  assert((await req('admin lists sent messages', 200, 'GET', `${S}/messages`, alice)).some((m: any) => m.id === message.id), 'Message should be listed.');
+
   console.log('Archiving and deleting configuration');
   await req('archive the template', 204, 'DELETE', `${S}/weekly-templates/${tpl.id}`, alice);
   await req('archive the shift type', 204, 'DELETE', `${S}/shift-types/${st.id}`, alice);
@@ -258,7 +331,14 @@ async function main() {
   console.log(`\nAll ${routes.length} routes exercised over HTTP, ${called.length} requests, every response matched its schema.`);
 }
 
+const myShiftsHas = (shifts: any[], assignmentId: string) => shifts.some((x) => x.assignmentId === assignmentId);
+
 async function cleanup() {
+  if (created.storeId) {
+    await prisma.store.update({ where: { id: created.storeId }, data: { coverApprovalRequired: false } });
+    await prisma.notification.deleteMany({ where: { storeId: created.storeId, createdAt: { gte: created.since } } });
+    await prisma.message.deleteMany({ where: { storeId: created.storeId, createdAt: { gte: created.since } } });
+  }
   for (const scheduleId of created.scheduleIds) {
     const dayIds = (await prisma.scheduleDay.findMany({ where: { scheduleWeek: { scheduleId } }, select: { id: true } })).map(d => d.id);
     const requestIds = (await prisma.coverRequest.findMany({ where: { assignment: { scheduleDayId: { in: dayIds } } }, select: { id: true } })).map(r => r.id);
@@ -267,6 +347,7 @@ async function cleanup() {
     await prisma.shiftAssignment.deleteMany({ where: { scheduleDayId: { in: dayIds } } });
     await prisma.scheduleDay.deleteMany({ where: { id: { in: dayIds } } });
     await prisma.scheduleWeek.deleteMany({ where: { scheduleId } });
+    await prisma.scheduleRevision.deleteMany({ where: { scheduleId } });
     await prisma.schedule.delete({ where: { id: scheduleId } });
   }
   if (created.periodId) {
@@ -285,6 +366,7 @@ async function cleanup() {
     await prisma.shiftType.delete({ where: { id: created.shiftTypeId } });
   }
   if (created.tempUserId) {
+    await prisma.notification.deleteMany({ where: { recipientUserId: created.tempUserId } });
     await prisma.storeUserWorkType.deleteMany({ where: { userId: created.tempUserId } });
     await prisma.storeUser.deleteMany({ where: { userId: created.tempUserId } });
     await prisma.user.delete({ where: { id: created.tempUserId } });

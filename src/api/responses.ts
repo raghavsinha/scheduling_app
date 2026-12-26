@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CoverRequestStatus, CoverRequestType, ScheduleStatus, UserType, AvailabilityEntryMode } from '@prisma/client';
+import { CoverRequestStatus, CoverRequestType, ScheduleStatus, UserType, AvailabilityEntryMode, NotificationState, NotificationType } from '@prisma/client';
 import { DayType } from '../domain/common.types';
 
 /**
@@ -23,7 +23,7 @@ export const userResponse = s({
   id: uuid, name: z.string(), email: z.string(), phoneNumber: z.string().nullable(), createdAt: timestamp,
 });
 
-export const storeResponse = s({ id: uuid, name: z.string(), ownerUserId: uuid, createdAt: timestamp });
+export const storeResponse = s({ id: uuid, name: z.string(), ownerUserId: uuid, createdAt: timestamp, timeZone: z.string(), coverApprovalRequired: z.boolean() });
 
 export const meResponse = s({
   user: userResponse,
@@ -66,9 +66,12 @@ export const assignmentResponse = s({
   startTime: time, endTime: time, assignedBy: uuid.nullable(), createdAt: timestamp, updatedAt: timestamp,
 });
 
+export const revisionResponse = s({ number: z.number().int(), note: z.string().nullable(), publishedBy: uuid, publishedAt: timestamp });
+
 export const scheduleResponse = s({
   id: uuid, storeId: uuid, status: z.enum(ScheduleStatus), createdBy: uuid, publishedBy: uuid.nullable(),
   publishedAt: timestamp.nullable(), createdAt: timestamp, updatedAt: timestamp,
+  draftNote: z.string().nullable(), revision: revisionResponse.nullable(), hasUnpublishedChanges: z.boolean(),
   weeks: z.array(s({
     id: uuid, weekStartDate: date, weeklyTemplateId: uuid.nullable(),
     days: z.array(s({
@@ -87,6 +90,8 @@ export const scheduleBuilderResponse = s({
 
 export const eligibilityResponse = z.array(s({
   ...contact, qualified: z.boolean(), available: z.boolean(), preferred: z.boolean(), overlapping: z.boolean(), eligible: z.boolean(),
+  /** Best-fit stars, 0-3 (see get-assignment-eligibility.handler.ts). */
+  score: z.number().int().min(0).max(3),
   reasons: z.array(z.enum(['NOT_ACTIVE_MEMBER', 'NOT_QUALIFIED', 'OUTSIDE_AVAILABILITY', 'OVERLAPPING_ASSIGNMENT'])),
 }));
 
@@ -99,7 +104,7 @@ export const scheduleValidationResponse = s({ valid: z.boolean(), errors: z.arra
 const person = s({ id: uuid, name: z.string(), email: z.string(), phoneNumber: z.string().nullable() });
 
 export const coverRequestResponse = s({
-  id: uuid, storeId: uuid, requestType: z.enum(CoverRequestType), shiftAssignmentId: uuid, swapAssignmentId: uuid.nullable(),
+  id: uuid, storeId: uuid, requestType: z.enum(CoverRequestType), shiftAssignmentId: uuid.nullable(), swapAssignmentId: uuid.nullable(),
   requestingUserId: uuid, coveringUserId: uuid.nullable(), status: z.enum(CoverRequestStatus),
   createdAt: timestamp, resolvedAt: timestamp.nullable(),
   requester: person, coveringUser: person.nullable(),
@@ -111,4 +116,23 @@ export const coverValidationResponse = s({
   warnings: z.array(s({ code: z.enum(['OUTSIDE_AVAILABILITY', 'NOT_PREFERRED']), message: z.string() })),
   // Times here are full ISO timestamps on 1970-01-01, unlike the HH:mm used elsewhere.
   sameDayAssignments: z.array(s({ id: uuid, date, startTime: timestamp, endTime: timestamp, workTypeId: uuid, shiftTypeId: uuid.nullable() })),
+});
+
+export const countResponse = s({ count: z.number().int() });
+
+export const notificationResponse = s({
+  id: uuid, type: z.enum(NotificationType), title: z.string(), body: z.string(), data: z.unknown(),
+  state: z.enum(NotificationState), createdAt: timestamp, readAt: timestamp.nullable(),
+});
+
+export const messageAudience = z.enum(['ALL', 'ADMINS', 'EMPLOYEES', 'USERS']);
+export const messageResponse = s({
+  id: uuid, senderUserId: uuid, subject: z.string(), body: z.string(), audience: messageAudience, createdAt: timestamp,
+  recipients: z.number().int(), read: z.number().int(), dismissed: z.number().int(),
+});
+
+export const myShiftResponse = s({
+  assignmentId: uuid, scheduleId: uuid, revision: z.number().int().nullable(), date, dayOfWeek: day, startTime: time, endTime: time,
+  workType: s({ id: uuid, name: z.string() }), shiftType: s({ id: uuid, name: z.string() }).nullable(),
+  employeeNotes: z.string().nullable(), coverRequest: s({ id: uuid, status: z.enum(CoverRequestStatus) }).nullable(),
 });

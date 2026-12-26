@@ -10,7 +10,7 @@ import { updateStore } from './update-store.handler';
 import { deleteStore } from './delete-store.handler';
 
 const now = new Date('2026-09-07T00:00:00Z');
-const store = { id: 'store-1', name: 'Sample Tea Shop', ownerUserId: 'owner-1', createdAt: now };
+const store = { id: 'store-1', name: 'Sample Tea Shop', ownerUserId: 'owner-1', createdAt: now, timeZone: 'UTC', coverApprovalRequired: false };
 const user = { id: 'owner-1', cognitoSub: null, name: 'Owner', email: 'owner@example.com', phoneNumber: null, createdAt: now };
 
 describe('Store handlers', () => {

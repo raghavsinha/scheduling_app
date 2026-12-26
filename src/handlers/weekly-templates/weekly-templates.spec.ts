@@ -12,7 +12,7 @@ import {ValidationError} from '../../common/errors/validation.error';
 describe('Weekly templates',()=>{
  let db:MockDatabaseClient;
  const now=new Date('2026-09-07T00:00:00Z');
- const store={id:'store-1',name:'Sample Tea Shop',ownerUserId:'owner-1',createdAt:now};
+ const store={id:'store-1',name:'Sample Tea Shop',ownerUserId:'owner-1',createdAt:now,timeZone:'UTC',coverApprovalRequired:false};
  const template={id:'template-1',storeId:'store-1',name:'Standard',isDefault:false,archived:false,createdAt:now,updatedAt:now,requirements:[]};
  const requirement={dayOfWeek:DayType.MONDAY,shiftTypeId:'shift-1',workTypeId:'work-1',requiredCount:2};
  beforeEach(()=>{

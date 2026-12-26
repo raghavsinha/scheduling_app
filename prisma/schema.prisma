@@ -52,6 +52,30 @@ enum AvailabilityEntryMode {
   SHIFT
 }
 
+enum NotificationType {
+  SCHEDULE_PUBLISHED
+  COVER_REQUEST_SENT
+  COVER_REQUEST_ACCEPTED
+  COVER_REQUEST_APPROVED
+  COVER_REQUEST_DECLINED
+  COVER_REQUEST_CLOSED
+  AVAILABILITY_REQUESTED
+  AVAILABILITY_REMINDER
+  MESSAGE
+}
+
+enum NotificationState {
+  UNREAD
+  READ
+  DISMISSED
+}
+
+// PENDING: waiting to be queued. QUEUED: handed to the email queue.
+enum EmailStatus {
+  PENDING
+  QUEUED
+}
+
 // ============================================================
 // GLOBAL IDENTITY
 // ============================================================
@@ -80,6 +104,10 @@ model User {
 
   schedulesCreated   Schedule[] @relation("ScheduleCreator")
   schedulesPublished Schedule[] @relation("SchedulePublisher")
+  revisionsPublished ScheduleRevision[]
+
+  notifications Notification[]
+  messagesSent  Message[]
 
   @@map("users")
 }
@@ -93,6 +121,10 @@ model Store {
   name        String
   ownerUserId String   @map("owner_user_id") @db.Uuid
   createdAt   DateTime @default(now()) @map("created_at")
+
+  // IANA zone, e.g. America/Chicago. Decides "today" and when cover requests expire.
+  timeZone              String  @default("UTC") @map("time_zone")
+  coverApprovalRequired Boolean @default(false) @map("cover_approval_required")
 
   owner User @relation("StoreOwner", fields: [ownerUserId], references: [id])
 
@@ -117,6 +149,10 @@ model Store {
 
   coverRequests      CoverRequest[]
   coverRequestEvents CoverRequestEvent[]
+
+  scheduleRevisions ScheduleRevision[]
+  notifications     Notification[]
+  messages          Message[]
 
   @@map("stores")
 }
@@ -284,13 +320,38 @@ model Schedule {
   updatedAt   DateTime  @updatedAt @map("updated_at")
   publishedAt DateTime? @map("published_at")
 
-  store     Store          @relation(fields: [storeId], references: [id])
-  creator   User           @relation("ScheduleCreator", fields: [createdBy], references: [id])
-  publisher User?          @relation("SchedulePublisher", fields: [publishedBy], references: [id])
+  // The note for the next revision, autosaved while editing; moved onto the revision at publish.
+  draftNote String? @map("draft_note")
+
+  store     Store              @relation(fields: [storeId], references: [id])
+  creator   User               @relation("ScheduleCreator", fields: [createdBy], references: [id])
+  publisher User?              @relation("SchedulePublisher", fields: [publishedBy], references: [id])
   weeks     ScheduleWeek[]
+  revisions ScheduleRevision[]
 
   @@index([storeId])
   @@map("schedules")
+}
+
+// One per publish. The snapshot is the schedule as released: what non-admins see
+// until the next revision, while admins keep editing the working copy.
+model ScheduleRevision {
+  id          String   @id @default(uuid()) @db.Uuid
+  storeId     String   @map("store_id") @db.Uuid
+  scheduleId  String   @map("schedule_id") @db.Uuid
+  number      Int
+  note        String?
+  publishedBy String   @map("published_by") @db.Uuid
+  publishedAt DateTime @default(now()) @map("published_at")
+  snapshot    Json
+
+  store     Store    @relation(fields: [storeId], references: [id])
+  schedule  Schedule @relation(fields: [scheduleId], references: [id])
+  publisher User     @relation(fields: [publishedBy], references: [id])
+
+  @@unique([scheduleId, number])
+  @@index([storeId])
+  @@map("schedule_revisions")
 }
 
 model ScheduleWeek {
@@ -468,7 +529,8 @@ model UserAvailability {
 model CoverRequest {
   id                String           @id @default(uuid()) @db.Uuid
   storeId           String           @map("store_id") @db.Uuid
-  shiftAssignmentId String           @map("shift_assignment_id") @db.Uuid
+  // Null once an admin deletes the shift; the request's history is kept.
+  shiftAssignmentId String?          @map("shift_assignment_id") @db.Uuid
   swapAssignmentId  String?          @map("swap_assignment_id") @db.Uuid
   requestType       CoverRequestType @default(COVER) @map("request_type")
 
@@ -481,8 +543,8 @@ model CoverRequest {
   resolvedAt DateTime? @map("resolved_at")
 
   store          Store            @relation(fields: [storeId], references: [id])
-  assignment     ShiftAssignment  @relation("CoveredAssignment", fields: [shiftAssignmentId], references: [id])
-  swapAssignment ShiftAssignment? @relation("SwapAssignment", fields: [swapAssignmentId], references: [id])
+  assignment     ShiftAssignment? @relation("CoveredAssignment", fields: [shiftAssignmentId], references: [id], onDelete: SetNull)
+  swapAssignment ShiftAssignment? @relation("SwapAssignment", fields: [swapAssignmentId], references: [id], onDelete: SetNull)
 
   requester    User  @relation("CoverRequester", fields: [requestingUserId], references: [id])
   coveringUser User? @relation("CoveringUser", fields: [coveringUserId], references: [id])
@@ -491,7 +553,7 @@ model CoverRequest {
 
   // At most one unresolved request per assignment. Keep the status list in
   // sync with ACTIVE_REQUEST_STATUSES in cover-request.utils.ts.
-  @@unique([shiftAssignmentId], map: "cover_requests_one_active_per_assignment", where: raw("status IN ('OPEN', 'PENDING_USER', 'DECLINED')"))
+  @@unique([shiftAssignmentId], map: "cover_requests_one_active_per_assignment", where: raw("status IN ('OPEN', 'PENDING_USER', 'PENDING_ADMIN', 'DECLINED')"))
   @@index([storeId, status])
   @@index([shiftAssignmentId])
   @@index([swapAssignmentId])
@@ -514,4 +576,54 @@ model CoverRequestEvent {
   @@index([storeId])
   @@index([coverRequestId])
   @@map("cover_request_events")
+}
+
+// ============================================================
+// NOTIFICATIONS AND ALERTS
+// ============================================================
+
+// Every alert is a notification. Emails are a sidecar: each new notification is queued
+// for email once (email_status), and the sender Lambda delivers it.
+model Notification {
+  id              String            @id @default(uuid()) @db.Uuid
+  storeId         String            @map("store_id") @db.Uuid
+  recipientUserId String            @map("recipient_user_id") @db.Uuid
+  type            NotificationType
+  title           String
+  body            String
+  data            Json?
+  messageId       String?           @map("message_id") @db.Uuid
+  state           NotificationState @default(UNREAD)
+  emailStatus     EmailStatus       @default(PENDING) @map("email_status")
+  createdAt       DateTime          @default(now()) @map("created_at")
+  readAt          DateTime?         @map("read_at")
+  dismissedAt     DateTime?         @map("dismissed_at")
+
+  store     Store    @relation(fields: [storeId], references: [id])
+  recipient User     @relation(fields: [recipientUserId], references: [id])
+  message   Message? @relation(fields: [messageId], references: [id])
+
+  @@index([recipientUserId, storeId, state])
+  @@index([emailStatus, createdAt])
+  @@index([messageId])
+  @@map("notifications")
+}
+
+// A message an admin wrote (the BLANK alert type). Each recipient gets a MESSAGE notification.
+model Message {
+  id           String   @id @default(uuid()) @db.Uuid
+  storeId      String   @map("store_id") @db.Uuid
+  senderUserId String   @map("sender_user_id") @db.Uuid
+  subject      String
+  body         String
+  // ALL, ADMINS, EMPLOYEES or USERS (chosen people).
+  audience     String
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  store         Store          @relation(fields: [storeId], references: [id])
+  sender        User           @relation(fields: [senderUserId], references: [id])
+  notifications Notification[]
+
+  @@index([storeId, createdAt])
+  @@map("messages")
 }

@@ -2,14 +2,14 @@ import { UserType } from '@prisma/client';
 import { DatabaseClient } from '../../database/database-client.type';
 import { ValidationError } from '../../common/errors/validation.error';
 import { date, requireMembership, requireStore } from '../shared';
-import { createScheduleWeekInternal } from './schedule-generation.utils';
+import { createScheduleWeekInternal, validateWeekSource } from './schedule-generation.utils';
 import { mapSchedule, scheduleInclude } from './schedule.mapper';
 import { Schedule } from '../../domain/schedule.model';
 
 export interface CreateScheduleInput {
   storeId: string;
   createdBy: string;
-  weeks: Array<{ weekStartDate: string; weeklyTemplateId?: string | null }>;
+  weeks: Array<{ weekStartDate: string; weeklyTemplateId?: string | null; copyFromWeekId?: string | null }>;
 }
 
 export async function createSchedule(
@@ -30,20 +30,7 @@ export async function createSchedule(
   if (new Set(dates.map((d) => d.getTime())).size !== dates.length) {
     throw new ValidationError('Schedule weeks cannot repeat.');
   }
-  const templateIds = [...new Set(
-    input.weeks
-      .map((week) => week.weeklyTemplateId)
-      .filter((id): id is string => Boolean(id)),
-  )];
-  if (templateIds.length) {
-    const templates = await db.weeklyTemplate.findMany({
-      where: { storeId: input.storeId, id: { in: templateIds }, archived: false },
-      select: { id: true },
-    });
-    if (templates.length !== templateIds.length) {
-      throw new ValidationError('Invalid or archived weekly template.');
-    }
-  }
+  for (const week of input.weeks) await validateWeekSource(db, input.storeId, week);
 
   return db.$transaction(async (tx) => {
     const created = await tx.schedule.create({
@@ -55,6 +42,7 @@ export async function createSchedule(
         scheduleId: created.id,
         weekStartDate: dates[index],
         weeklyTemplateId: week.weeklyTemplateId ?? null,
+        copyFromWeekId: week.copyFromWeekId ?? null,
       });
     }
     const result = await tx.schedule.findUniqueOrThrow({

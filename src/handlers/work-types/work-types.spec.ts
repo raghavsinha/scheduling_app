@@ -10,7 +10,7 @@ import { deleteWorkType } from './delete-work-type.handler';
 
 describe('Work Type handlers', () => {
   let db: MockDatabaseClient;
-  const store = { id: 'store-1', name: 'Test', ownerUserId: 'owner-1', createdAt: new Date() };
+  const store = { id: 'store-1', name: 'Test', ownerUserId: 'owner-1', createdAt: new Date(), timeZone: 'UTC', coverApprovalRequired: false };
   const record = {
     id: 'work-1', storeId: 'store-1', name: 'Teamaker',
     description: 'Makes drinks', displayOrder: 1, archived: false,

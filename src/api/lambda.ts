@@ -11,10 +11,12 @@ import { createPrismaClient } from '../database/prisma.client';
 import { once, resolveDatabaseUrl } from '../database/database-url';
 import { buildApp } from './app';
 import { cognitoActor } from './cognito';
+import { SqsAlertQueue } from '../notifications/queue';
 
 const ready = once(async () => {
   const db = createPrismaClient(await resolveDatabaseUrl());
-  const app = buildApp({ db, resolveActor: cognitoActor(db), logger: true });
+  const alertQueue = process.env.ALERT_QUEUE_URL ? new SqsAlertQueue(process.env.ALERT_QUEUE_URL) : undefined;
+  const app = buildApp({ db, resolveActor: cognitoActor(db), logger: true, alertQueue });
   const proxy = awsLambdaFastify(app); // must wrap before ready(): it adds a request decorator
   await app.ready();
   return { app, db, proxy };

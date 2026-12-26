@@ -43,7 +43,7 @@ async function main() {
     if (extended.weeks.length !== 3) throw new Error('Adding week failed.');
     const reduced = await removeScheduleWeek(db, {
       storeId: store.id, scheduleId: schedule.id,
-      scheduleWeekId: extended.weeks.find((w) => w.weekStartDate === '2035-09-17')!.id,
+      scheduleWeekId: extended.weeks.find((w) => w.weekStartDate === '2035-09-17')!.id, actorUserId: admin.userId,
     });
     if (reduced.weeks.length !== 2) throw new Error('Removing week failed.');
     const fetched = await getSchedule(db, { storeId: store.id, scheduleId: schedule.id });
@@ -72,6 +72,8 @@ async function main() {
         where: { scheduleWeekId: { in: weeks.map((w) => w.id) } },
       });
       await tx.scheduleWeek.deleteMany({ where: { scheduleId: schedule.id } });
+      await tx.scheduleRevision.deleteMany({ where: { scheduleId: schedule.id } });
+      await tx.notification.deleteMany({ where: { data: { path: ['scheduleId'], equals: schedule.id } } });
       await tx.schedule.delete({ where: { id: schedule.id } });
     });
   }

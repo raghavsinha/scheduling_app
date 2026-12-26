@@ -1,6 +1,7 @@
 import { CoverRequestType } from '@prisma/client';
 import { DatabaseExecutor } from '../../database/database-client.type';
 import { ValidationError } from '../../common/errors/validation.error';
+import { todayIn } from '../shared';
 import { availabilitySignals,loadAvailability } from '../schedule-builder/schedule-builder.utils';
 import { CoverRequestValidationResult,CoverRequestWarning } from './cover-request.types';
 import {assertRequesterOwnsAssignment,getPublishedAssignment,getSameDayAssignments,sameDaySummary,validateActiveStoreUser,validateNoResultingOverlap,validateQualification} from './cover-request.utils';
@@ -10,6 +11,8 @@ export async function validateCoverRequest(db:DatabaseExecutor,input:ValidateCov
   const source=await getPublishedAssignment(db,input.storeId,input.shiftAssignmentId);
   assertRequesterOwnsAssignment(source.userId,input.requestingUserId);
   await validateActiveStoreUser(db,input.storeId,input.requestingUserId);
+  const store=await db.store.findUniqueOrThrow({where:{id:input.storeId}});
+  if(source.scheduleDay.date<todayIn(store.timeZone)) reasons.push('This shift is already over.');
   if(!input.coveringUserId){
     if(input.requestType===CoverRequestType.SWAP) reasons.push('A swap requires a specified covering employee.');
     if(input.swapAssignmentId) reasons.push('An open cover cannot specify a swap assignment.');

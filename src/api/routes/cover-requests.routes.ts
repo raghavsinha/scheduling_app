@@ -13,6 +13,9 @@ import { declineCoverRequest } from '../../handlers/cover-requests/decline-cover
 import { redirectCoverRequest } from '../../handlers/cover-requests/redirect-cover-request.handler';
 import { makeCoverRequestOpen } from '../../handlers/cover-requests/make-cover-request-open.handler';
 import { cancelCoverRequest } from '../../handlers/cover-requests/cancel-cover-request.handler';
+import { approveCoverRequest, rejectCoverRequest } from '../../handlers/cover-requests/review-cover-request.handler';
+import { expireCoverRequests } from '../../handlers/cover-requests/cover-request.utils';
+import { adminOnly } from '../auth';
 
 const params = storeParams.extend({ coverRequestId: id });
 const requestType = z.enum(CoverRequestType);
@@ -24,6 +27,9 @@ const draft = z.object({ shiftAssignmentId: id, requestType, coveringUserId: id.
  * request (requester, recipient, any qualified employee, or an admin for viewing).
  */
 export const coverRequestRoutes: FastifyPluginAsyncZod<RouteOptions> = async (app, { db }) => {
+  // Unresolved requests expire at the end of the shift's day (store time zone); apply that before anything reads or acts.
+  app.addHook('preHandler', async (request) => { await expireCoverRequests(db, (request.params as { storeId: string }).storeId); });
+
   app.get('/cover-requests', { schema: { response: { 200: z.array(coverRequestResponse) }, params: storeParams, querystring: z.object({
     mode: z.enum(['MY_REQUESTS', 'AVAILABLE', 'ADMIN']).default('MY_REQUESTS'),
     status: z.enum(CoverRequestStatus).optional(), requestType: requestType.optional() }) } },
@@ -43,6 +49,13 @@ export const coverRequestRoutes: FastifyPluginAsyncZod<RouteOptions> = async (ap
   const actions = { accept: acceptCoverRequest, decline: declineCoverRequest, open: makeCoverRequestOpen, cancel: cancelCoverRequest };
   for (const [action, handler] of Object.entries(actions)) {
     app.post(`/cover-requests/:coverRequestId/${action}`, { schema: { response: { 200: coverRequestResponse }, params } },
+      async (request) => handler(db, { ...request.params, actorUserId: request.actor.userId }));
+  }
+
+  // Stores that require approval: an accepted request waits for an admin.
+  const reviews = { approve: approveCoverRequest, reject: rejectCoverRequest };
+  for (const [action, handler] of Object.entries(reviews)) {
+    app.post(`/cover-requests/:coverRequestId/${action}`, { preHandler: adminOnly, schema: { response: { 200: coverRequestResponse }, params } },
       async (request) => handler(db, { ...request.params, actorUserId: request.actor.userId }));
   }
 

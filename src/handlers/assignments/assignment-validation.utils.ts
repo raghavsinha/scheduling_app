@@ -1,5 +1,7 @@
 import { Prisma, ScheduleStatus, UserType } from '@prisma/client';
-import { DatabaseExecutor } from '../../database/database-client.type';
+import { DatabaseExecutor, TransactionClient } from '../../database/database-client.type';
+import { ConflictError } from '../../common/errors/conflict.error';
+import { ensureReleased } from '../schedules/revision.utils';
 import { NotFoundError } from '../../common/errors/not-found.error';
 import { ValidationError } from '../../common/errors/validation.error';
 import { requireMembership, time } from '../shared';
@@ -11,14 +13,23 @@ export function validateTimeRange(start: Date, end: Date): void {
   if (start >= end) throw new ValidationError('Assignment end must be after start (overnight assignments are not supported).');
 }
 
-export async function getEditableScheduleDay(db: AssignmentDb, storeId: string, scheduleDayId: string) {
+export async function getEditableScheduleDay(db: TransactionClient, storeId: string, scheduleDayId: string) {
   const day = await db.scheduleDay.findFirst({
     where: { id: scheduleDayId, storeId },
     include: { scheduleWeek: { include: { schedule: true } } },
   });
   if (!day) throw new NotFoundError('Schedule day not found.');
-  if (day.scheduleWeek.schedule.status !== ScheduleStatus.DRAFT) throw new ValidationError('Assignments may be edited only on draft schedules.');
+  if (day.scheduleWeek.schedule.status === ScheduleStatus.ARCHIVED) throw new ValidationError('Archived schedules are read-only.');
+  // Published schedules stay editable; employees keep seeing the released revision until the next publish.
+  await ensureReleased(db, day.scheduleWeek.scheduleId);
   return day;
+}
+
+/** Optimistic check for autosave and drag-and-drop: the client sends the updatedAt it last saw. */
+export function assertUnchangedSince(current: Date, expectedUpdatedAt: string | undefined): void {
+  if (expectedUpdatedAt !== undefined && new Date(expectedUpdatedAt).getTime() !== current.getTime()) {
+    throw new ConflictError('This shift was changed by someone else. Reload to see the latest version.');
+  }
 }
 
 export async function validateAdminActor(db: AssignmentDb, storeId: string, actorUserId: string) {

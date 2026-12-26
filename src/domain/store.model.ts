@@ -5,4 +5,7 @@ export interface Store {
   name: string;
   ownerUserId: UUID;
   createdAt: ISOTimestamp;
+  /** IANA time zone, e.g. America/Chicago. */
+  timeZone: string;
+  coverApprovalRequired: boolean;
 }

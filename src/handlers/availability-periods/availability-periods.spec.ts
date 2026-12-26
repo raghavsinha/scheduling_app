@@ -21,7 +21,7 @@ describe('Availability period handlers', () => {
     createdAt: new Date('2026-09-23T00:00:00.000Z'),
     updatedAt: new Date('2026-09-23T00:00:00.000Z'),
   };
-  beforeEach(() => {db = createMockDatabase();});
+  beforeEach(() => {db = createMockDatabase(); db.$transaction.mockImplementation((async (cb: any) => cb(db)) as any);});
   it('creates a nonoverlapping period with date-only fields', async () => {
     db.store.findUnique.mockResolvedValue({id: 'store-1'} as any);
     db.availabilityPeriod.findFirst.mockResolvedValue(null);
@@ -61,7 +61,8 @@ describe('Availability period handlers', () => {
   });
   it('reopens a period', async () => {
     db.availabilityPeriod.findFirst.mockResolvedValue({...record,isOpen:false});
-    db.availabilityPeriod.update.mockResolvedValue(record);
+    db.availabilityPeriod.updateMany.mockResolvedValue({count:1});
+    db.availabilityPeriod.findUniqueOrThrow.mockResolvedValue(record);
     expect((await openAvailabilityPeriod(db,{storeId:'store-1',availabilityPeriodId:record.id})).isOpen).toBe(true);
   });
   it('does not delete a period with submissions', async () => {

@@ -13,6 +13,7 @@ export interface CognitoClaims {
   name?: unknown;
   given_name?: unknown;
   family_name?: unknown;
+  phone_number?: unknown;
   /** 'id' or 'access'. */
   token_use?: unknown;
 }
@@ -38,6 +39,8 @@ function profileFrom(claims: CognitoClaims) {
   return {
     email: rawEmail && verified ? normalizeEmail(rawEmail) : undefined,
     name: str(claims.name) ?? str([claims.given_name, claims.family_name].map(str).filter(Boolean).join(' ')),
+    // Contact detail only, never used for identity, so an unverified number is fine (verifying needs paid SMS).
+    phoneNumber: str(claims.phone_number),
   };
 }
 
@@ -53,18 +56,18 @@ function profileFrom(claims: CognitoClaims) {
  * An unverified email never links: otherwise anyone could sign up with a staff member's address
  * and take over the invited row.
  *
- * Cognito owns name and email. Every request copies the token's name and verified email onto
+ * Cognito owns name, email and phone number. Every request copies the token's name, verified email and phone number onto
  * the row when they differ, so the users table matches Cognito as of the caller's latest token.
  */
 export function cognitoActor(db: DatabaseClient, readClaims = apiGatewayClaims): ResolveActor {
   const bySub = (sub: string) =>
-    db.user.findUnique({ where: { cognitoSub: sub }, select: { id: true, email: true, name: true } });
+    db.user.findUnique({ where: { cognitoSub: sub }, select: { id: true, email: true, name: true, phoneNumber: true } });
 
   return async (request) => {
     const claims = readClaims(request);
     const sub = str(claims?.sub);
     if (!claims || !sub || claims.token_use !== 'id') return null;
-    const { email, name } = profileFrom(claims);
+    const { email, name, phoneNumber } = profileFrom(claims);
 
     let user = await bySub(sub);
     if (!user) {
@@ -84,8 +87,9 @@ export function cognitoActor(db: DatabaseClient, readClaims = apiGatewayClaims):
     const changes = {
       ...(email && email !== user.email ? { email } : {}),
       ...(name && name !== user.name ? { name } : {}),
+      ...(phoneNumber && phoneNumber !== user.phoneNumber ? { phoneNumber } : {}),
     };
-    if (changes.email || changes.name) {
+    if (changes.email || changes.name || changes.phoneNumber) {
       try {
         await db.user.update({ where: { id: user.id }, data: changes });
       } catch (error) {
@@ -93,7 +97,8 @@ export function cognitoActor(db: DatabaseClient, readClaims = apiGatewayClaims):
         // shortcut: the new email belongs to another row (e.g. an unclaimed invite), so the old email is kept;
         // upgrade to merging the two rows if this happens in practice.
         request.log?.warn({ userId: user.id }, 'Cognito email is used by another user; email not synced.');
-        if (changes.name) await db.user.update({ where: { id: user.id }, data: { name: changes.name } });
+        const { email: _skipped, ...rest } = changes;
+        if (rest.name || rest.phoneNumber) await db.user.update({ where: { id: user.id }, data: rest });
       }
     }
     return { userId: user.id };

@@ -21,7 +21,7 @@ const scratchName = `scheduler_backup_test_${RUN}`;
 const scratchUrl = (() => { const u = new URL(process.env.DATABASE_URL!); u.pathname = `/${scratchName}`; return u.toString(); })();
 const dir = mkdtempSync(join(tmpdir(), 'backup-test-'));
 const file = join(dir, 'backup.json.gz');
-const fixture: { scheduleId?: string; periodId?: string; templateId?: string } = {};
+const fixture: { scheduleId?: string; periodId?: string; templateId?: string; messageId?: string } = {};
 let scratch: PrismaClient | undefined;
 let scratchCreated = false;
 
@@ -69,6 +69,12 @@ async function addFixture() {
   const request = await prisma.coverRequest.create({ data: { storeId, shiftAssignmentId: mine.id, swapAssignmentId: theirs.id,
     requestType: 'SWAP', requestingUserId: bob.id, coveringUserId: david.id, status: 'PENDING_USER' } });
   await prisma.coverRequestEvent.create({ data: { storeId, coverRequestId: request.id, actorUserId: bob.id, eventType: 'CREATED' } });
+  await prisma.scheduleRevision.create({ data: { storeId, scheduleId: schedule.id, number: 1, note: 'First — "quoted" 🍵', publishedBy: alice.id,
+    snapshot: { weeks: [{ days: [{ adminNotes: "O'Brien", assignments: [] }] }] } } });
+  const message = await prisma.message.create({ data: { storeId, senderUserId: alice.id, subject: 'Backup fixture', body: 'Line one\nline two', audience: 'USERS' } });
+  fixture.messageId = message.id;
+  await prisma.notification.create({ data: { storeId, recipientUserId: bob.id, type: 'MESSAGE', title: 'Backup fixture', body: 'Line one',
+    data: { messageId: message.id }, messageId: message.id, state: 'READ', emailStatus: 'QUEUED', readAt: new Date() } });
 
   const period = await prisma.availabilityPeriod.create({ data: { storeId, startDate: monday, endDate: new Date(monday.getTime() + 6 * 864e5), entryMode: 'TIME' } });
   fixture.periodId = period.id;
@@ -125,7 +131,12 @@ async function main() {
 async function cleanup() {
   await scratch?.$disconnect();
   if (scratchCreated) await prisma.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${scratchName}" WITH (FORCE)`);
+  if (fixture.messageId) {
+    await prisma.notification.deleteMany({ where: { messageId: fixture.messageId } });
+    await prisma.message.delete({ where: { id: fixture.messageId } });
+  }
   if (fixture.scheduleId) {
+    await prisma.scheduleRevision.deleteMany({ where: { scheduleId: fixture.scheduleId } });
     const days = await prisma.scheduleDay.findMany({ where: { scheduleWeek: { scheduleId: fixture.scheduleId } }, select: { id: true } });
     const dayIds = days.map(d => d.id);
     const requests = await prisma.coverRequest.findMany({ where: { assignment: { scheduleDayId: { in: dayIds } } }, select: { id: true } });

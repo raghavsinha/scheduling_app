@@ -13,7 +13,7 @@ import { getAssignmentEligibility } from '../../handlers/schedule-builder/get-as
 const params = storeParams.extend({ assignmentId: id });
 
 /**
- * Assignments (shift slots). Admins edit them on draft schedules; members can read one,
+ * Assignments (shift slots). Admins edit them on draft and published schedules (not archived); members can read one,
  * e.g. to look at a shift before asking for cover. userId null = unfilled slot.
  */
 export const assignmentRoutes: FastifyPluginAsyncZod<RouteOptions> = async (app, { db }) => {
@@ -28,11 +28,14 @@ export const assignmentRoutes: FastifyPluginAsyncZod<RouteOptions> = async (app,
 
   app.patch('/assignments/:assignmentId', { preHandler: adminOnly, schema: { response: { 200: assignmentResponse }, params,
     body: z.object({ userId: id.nullable().optional(), workTypeId: id.optional(), shiftTypeId: id.nullable().optional(),
-      startTime: localTime.optional(), endTime: localTime.optional() }) } },
+      startTime: localTime.optional(), endTime: localTime.optional(),
+      // The updatedAt the client last saw: a concurrent change makes this a 409 instead of an overwrite.
+      expectedUpdatedAt: z.iso.datetime().optional() }) } },
   async (request) => updateAssignment(db, { ...request.params, ...request.body, actorUserId: request.actor.userId }));
 
-  app.delete('/assignments/:assignmentId', { preHandler: adminOnly, schema: { response: { 204: noContent }, params } }, async (request, reply) => {
-    await deleteAssignment(db, { ...request.params, actorUserId: request.actor.userId });
+  app.delete('/assignments/:assignmentId', { preHandler: adminOnly, schema: { response: { 204: noContent }, params,
+    querystring: z.object({ expectedUpdatedAt: z.iso.datetime().optional() }) } }, async (request, reply) => {
+    await deleteAssignment(db, { ...request.params, ...request.query, actorUserId: request.actor.userId });
     return reply.code(204).send();
   });
 

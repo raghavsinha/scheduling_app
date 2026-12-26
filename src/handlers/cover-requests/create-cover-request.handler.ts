@@ -4,6 +4,7 @@ import { DatabaseClient } from '../../database/database-client.type';
 import { ValidationError } from '../../common/errors/validation.error';
 import { CoverRequestView } from './cover-request.types';
 import { coverRequestInclude,mapCoverRequest } from './cover-request.mapper';
+import { coverAlert } from '../../notifications/alerts';
 import { createCoverEvent,validateNoExistingActiveRequest } from './cover-request.utils';
 import { validateCoverRequest,ValidateCoverRequestInput } from './validate-cover-request.handler';
 export async function createCoverRequest(db:DatabaseClient,input:ValidateCoverRequestInput):Promise<CoverRequestView>{
@@ -18,6 +19,7 @@ export async function createCoverRequest(db:DatabaseClient,input:ValidateCoverRe
       swapAssignmentId:input.requestType===CoverRequestType.SWAP?input.swapAssignmentId:null,
       requestingUserId:input.requestingUserId,coveringUserId:input.coveringUserId??null,requestType:input.requestType,status}});
     await createCoverEvent(tx,{storeId:input.storeId,coverRequestId:request.id,actorUserId:input.requestingUserId,eventType:'CREATED'});
+    await coverAlert(tx,{kind:'SENT',request,actorUserId:input.requestingUserId});
     return mapCoverRequest(await tx.coverRequest.findUniqueOrThrow({where:{id:request.id},include:coverRequestInclude}));
   });}catch(e){
     if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2002')

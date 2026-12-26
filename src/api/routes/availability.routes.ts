@@ -12,6 +12,7 @@ import { updateAvailabilityPeriod } from '../../handlers/availability-periods/up
 import { openAvailabilityPeriod } from '../../handlers/availability-periods/open-availability-period.handler';
 import { closeAvailabilityPeriod } from '../../handlers/availability-periods/close-availability-period.handler';
 import { deleteAvailabilityPeriod } from '../../handlers/availability-periods/delete-availability-period.handler';
+import { sendAvailabilityReminders } from '../../handlers/availability-periods/send-availability-reminders.handler';
 import { listUserAvailability } from '../../handlers/user-availability/list-user-availability.handler';
 import { getUserAvailability } from '../../handlers/user-availability/get-user-availability.handler';
 import { submitUserAvailability } from '../../handlers/user-availability/submit-user-availability.handler';
@@ -34,15 +35,20 @@ export const availabilityRoutes: FastifyPluginAsyncZod<RouteOptions> = async (ap
 
   app.post('/availability-periods', { preHandler: adminOnly, schema: { response: { 201: availabilityPeriodResponse }, params: storeParams,
     body: z.object({ startDate: isoDate, endDate: isoDate, entryMode, isOpen: z.boolean().optional() }) } },
-  async (request, reply) => reply.code(201).send(await createAvailabilityPeriod(db, { storeId: request.params.storeId, ...request.body })));
+  async (request, reply) => reply.code(201).send(await createAvailabilityPeriod(db, { storeId: request.params.storeId, ...request.body, actorUserId: request.actor.userId })));
 
   app.patch('/availability-periods/:availabilityPeriodId', { preHandler: adminOnly, schema: { response: { 200: availabilityPeriodResponse }, params: periodParams,
     body: z.object({ startDate: isoDate.optional(), endDate: isoDate.optional(),
       entryMode: entryMode.optional(), isOpen: z.boolean().optional() }) } },
-  async (request) => updateAvailabilityPeriod(db, { ...request.params, ...request.body }));
+  async (request) => updateAvailabilityPeriod(db, { ...request.params, ...request.body, actorUserId: request.actor.userId }));
 
   app.post('/availability-periods/:availabilityPeriodId/open', { preHandler: adminOnly, schema: { response: { 200: availabilityPeriodResponse }, params: periodParams } },
-    async (request) => openAvailabilityPeriod(db, request.params));
+    async (request) => openAvailabilityPeriod(db, { ...request.params, actorUserId: request.actor.userId }));
+
+  // Manual reminder to people who haven't answered (optionally only some of them).
+  app.post('/availability-periods/:availabilityPeriodId/reminders', { preHandler: adminOnly, schema: { response: { 200: z.strictObject({ userIds: z.array(id) }) }, params: periodParams,
+    body: z.object({ userIds: z.array(id).optional() }).nullish() } },
+  async (request) => sendAvailabilityReminders(db, { ...request.params, actorUserId: request.actor.userId, userIds: request.body?.userIds }));
 
   app.post('/availability-periods/:availabilityPeriodId/close', { preHandler: adminOnly, schema: { response: { 200: availabilityPeriodResponse }, params: periodParams } },
     async (request) => closeAvailabilityPeriod(db, request.params));

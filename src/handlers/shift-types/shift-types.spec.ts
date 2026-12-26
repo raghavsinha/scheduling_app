@@ -14,7 +14,7 @@ describe('Shift Type handlers', () => {
   let db: MockDatabaseClient;
   const now = new Date('2026-09-07T00:00:00.000Z');
   const time = (hhmm: string) => new Date(`1970-01-01T${hhmm}:00.000Z`);
-  const store = { id:'store-1', name:'Sample Tea Shop', ownerUserId:'owner-1', createdAt:now };
+  const store = { id:'store-1', name:'Sample Tea Shop', ownerUserId:'owner-1', createdAt:now, timeZone:'UTC', coverApprovalRequired:false };
   const row = {
     id: 'shift-1', storeId:'store-1', name:'Morning', description:null, archived:false,
     dayTimes: [{

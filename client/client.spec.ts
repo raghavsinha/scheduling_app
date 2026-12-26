@@ -66,6 +66,14 @@ describe('typed API client', () => {
     expect(data).toMatchObject({ id: WORK_TYPE, name: 'Cashier' });
   });
 
+  it('adds the extra headers from getHeaders to every request', async () => {
+    const seen: string[] = [];
+    const recording = async (request: Request) => { seen.push(request.headers.get('x-dev-user-id') ?? ''); return viaInject(app)(request); };
+    await createApiClient({ baseUrl: 'https://api.test', getIdToken: async () => undefined,
+      getHeaders: async () => ({ 'x-dev-user-id': 'alice@example.com' }), fetch: recording }).GET('/health');
+    expect(seen).toEqual(['alice@example.com']);
+  });
+
   it('rejects wrong paths and bodies at compile time', () => {
     const api = client();
     // @ts-expect-error not a route

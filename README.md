@@ -68,7 +68,7 @@ A staff-scheduling backend for restaurants and similar shops (the demo seed is a
 
 ### What is not built yet
 
-- The frontend (see Suggested next steps).
+- Most of the frontend: the shell, sign-in, the store picker and notifications are built (see Web app); the other screens are not yet.
 - One environment only (production on AWS and Neon); local Docker is the dev environment.
 - The app stores no passwords or usernames: Cognito owns sign-in, name, email and phone number.
 - No automatic schedule filling.
@@ -631,6 +631,23 @@ GitHub Actions, on pull requests, pushes to `main` and manual runs. The repo is 
 - **Build logs:** every run keeps its full step-by-step log in GitHub (downloadable; kept for 90 days by default, adjustable in repo settings). The run summary page shows the highlights. The `production` environment page lists every deploy with its commit and logs. CloudFormation keeps each stack update's events, and CloudWatch keeps Lambda logs for 2 weeks.
 - `actionlint` (run locally in Docker) reports no problems with the workflow. Its single-quoted JavaScript snippets carry shellcheck SC2016 suppressions.
 
+### Web app (`web/`)
+
+React 19 + Vite + TypeScript, its own package (`npm ci --prefix web`), with TanStack Query for server data and React Router for pages. It calls the API only through the typed client in `client/` (imported as `@client`).
+
+- **Built to swap parts:**
+  - **Modules** (`web/src/modules/<feature>/`): each feature exports an `AppModule` with its routes (global or inside `/stores/:storeId`), nav items (label, audience `everyone` or `admin`, order) and top-bar widgets. `web/src/app/modules.ts` is the only list; the shell builds the routes, the sidebar (wide screens), the bottom tabs (phones) and the top bar from it. Adding or removing a feature is one line there. A person's home in a store is the first nav item they can see, so admins land on their first admin page and employees on their first employee page.
+  - **Services** (`web/src/services/`): `AuthService` is the sign-in interface (session check, the headers that identify the caller, sign out, and its own sign-in screen). Two implementations: Cognito through Amplify (`cognito.tsx`, loaded only when used; Amplify's ready-made screens do sign in, sign up with name, the email code and forgotten passwords; sends the ID token) and local dev (`dev.tsx`, signs in by email through the local server's dev header). The API client is built from whichever is active, and both are provided through `ServicesProvider`, so tests pass fakes.
+  - **Store context** (`app/store.tsx`): every store route gets the store and the caller's role from `/me`; `<AdminOnly>` wraps admin pages. A store the caller isn't in goes back to the picker.
+  - **UI kit** (`ui/index.tsx`, `ui/styles.css`): buttons, cards, fields, badges, banners, a query loader. The look (the wireframes' palette) is CSS variables in one file.
+- **Config:** deployed builds read `/config.json` (API URL and Cognito IDs), which the stack writes at deploy time, so one build runs anywhere. `npm run dev --prefix web` uses `web/.env.local` (see `web/.env.example`): by default dev sign-in against the local API server, proxied at `/api`, so no CORS.
+- **Built so far:** the shell (top bar with the store's name, or a switcher with several, and sign out, sidebar, phone tabs), screen 1 (sign in), screen 2 (store picker; skipped with one store; create a store with the browser's time zone) and screen 14 (notifications, plus the top-bar bell with the unread count, refreshed on focus, after actions and every 5 minutes; opening one marks it read in place).
+- **Tests** (`npm test --prefix web`, Vitest + Testing Library, 21 tests):
+  - **User-flow tests** (`web/src/flows/`), organised by the stories in `USER_STORIES.md` (section 10 maps stories to tests). They drive the real app (real module list, real dev sign-in screen, real API wiring) and replace only the network, with an in-memory backend (`web/src/test/backend/`) that starts from the seed's data, enforces the API's sign-in, membership and admin rules, and keeps state. Its routes are declared with `route()`, typed against `client/schema.d.ts`, so a fake that returns the wrong shape or a route that no longer exists fails the typecheck. `scenarios.ts` adds situations on top of the seed. Each file goes from single steps to a full journey: `access` (sign in, picker, switching, foreign-store links, creating a store, signing out) and `notifications` (bell, reading, mark all read, dismissing, per person and per store).
+  - **Shell tests** (`web/src/app/app.test.tsx`): the module registry and role filtering, with made-up modules.
+  - New screens add handlers to the fake backend and a flow file named after their stories.
+- **Hosting:** a private S3 bucket behind CloudFront (HTTPS only, North America and Europe edges, unknown paths serve `index.html`). Hashed assets cache for a year; `index.html` and `config.json` are never cached and are invalidated on deploy. The CloudFront address is added to the API's CORS origins automatically (`WebUrl` output). CI typechecks, tests and builds the web app before synth; `npm run deploy` builds it too. If `web/dist` is missing at synth, the files are skipped with a warning.
+
 ### Logging (CloudWatch)
 
 All three Lambdas log one JSON object per line, with IDs only (never emails, names or request bodies), so CloudWatch Logs Insights can filter on any field.
@@ -687,6 +704,5 @@ Deployed on 2026-12-26 (CI run 51943904159). The SES sender address is verified;
    - It has 15 screens and an alert email. Employees use a phone: sign in, stores, my shifts, shift detail and cover request, covers, availability, notifications. Admins use a laptop: team, setup, availability periods, schedules, schedule builder (Build and Review tabs), store settings, messages.
    - It includes a screen map and a build order: shell, then admin setup, availability, schedules and the builder, then shifts, covers and settings.
    - Screens that depend on the product decisions are tagged "Needs API".
-   Build it (React + Vite + TypeScript, Amplify Auth against the existing user pool, S3 + CloudFront hosting in the stack, CORS on the API) using `client/`.
-3. Deploy (CI on the next push to `main`): it applies the new migration to Neon and creates the alert queue, the sender and the SES identity. Click SES's verification email for `ALERT_EMAIL`, then request SES production access before real staff use alerts.
-4. Set `ALLOWED_ORIGINS` to the frontend's URL once it is hosted.
+   The shell is built (see Web app). Next, in the wireframe's order: admin setup (team, setup, availability periods), employee availability, schedules with the builder and review, my shifts with shift detail and covers, store settings, messages. Each is a new module in `web/src/modules/` plus one line in `web/src/app/modules.ts`.
+3. SES production access (in practice it needs a domain) before real staff rely on alert emails; until then only verified addresses receive them. `EMAIL_ALERTS=off` turns emails off without touching in-app notifications.

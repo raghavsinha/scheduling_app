@@ -9,6 +9,7 @@ import { openAvailabilityPeriod } from '../handlers/availability-periods/open-av
 import { deleteAvailabilityPeriod } from '../handlers/availability-periods/delete-availability-period.handler';
 
 async function main() {
+  const since = new Date(); // notifications this run creates are deleted in cleanup
   const store = await prisma.store.findFirst({where: {name:'Sample Tea Shop'}});
   if (!store) throw new Error('Seed Sample Tea Shop first.');
   // Select a far-future nonoverlapping week without modifying existing data.
@@ -27,6 +28,7 @@ async function main() {
     if (!(await openAvailabilityPeriod(prisma,{storeId:store.id,availabilityPeriodId:id})).isOpen) throw new Error('Open failed');
     console.log('Availability period DB smoke test passed.');
   } finally {
+    await prisma.notification.deleteMany({ where: { createdAt: { gte: since } } });
     if (id) await deleteAvailabilityPeriod(prisma,{storeId:store.id,availabilityPeriodId:id});
   }
 }

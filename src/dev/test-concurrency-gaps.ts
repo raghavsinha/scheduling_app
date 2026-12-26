@@ -37,6 +37,7 @@ function tally(results: PromiseSettledResult<unknown>[]) {
 }
 
 async function main(): Promise<void> {
+  const since = new Date(); // notifications this run creates are deleted in cleanup
   const store = await prisma.store.findFirst({ where: { name: 'Sample Tea Shop' } });
   assert(store, 'Sample Tea Shop is missing. Run npm run db:seed first.');
   const members = await prisma.storeUser.findMany({ where: { storeId: store.id, archivedAt: null }, orderBy: { userId: 'asc' } });
@@ -112,6 +113,7 @@ async function main(): Promise<void> {
     }
     console.log(`PASS 3: ${ROUNDS} rounds of overlapping admin assignments -> exactly one created.`);
   } finally {
+    await prisma.notification.deleteMany({ where: { createdAt: { gte: since } } });
     for (const scheduleId of scheduleIds) {
       const days = await prisma.scheduleDay.findMany({ where: { scheduleWeek: { scheduleId } }, select: { id: true } });
       const dayIds = days.map(d => d.id);

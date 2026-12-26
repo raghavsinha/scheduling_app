@@ -14,15 +14,18 @@ export interface ApiClientOptions {
   baseUrl: string;
   /** The Cognito ID token (the API refuses access tokens). Undefined when signed out. */
   getIdToken: () => Promise<string | undefined>;
+  /** Extra headers for every request (the local dev server's identity header, for example). */
+  getHeaders?: () => Promise<Record<string, string>>;
   fetch?: (request: Request) => Promise<Response>;
 }
 
-export function createApiClient({ baseUrl, getIdToken, fetch }: ApiClientOptions) {
+export function createApiClient({ baseUrl, getIdToken, getHeaders, fetch }: ApiClientOptions) {
   const client = createClient<paths>({ baseUrl, ...(fetch ? { fetch } : {}) });
   client.use({
     async onRequest({ request }) {
       const token = await getIdToken();
       if (token) request.headers.set('Authorization', `Bearer ${token}`);
+      for (const [name, value] of Object.entries((await getHeaders?.()) ?? {})) request.headers.set(name, value);
       return request;
     },
   });

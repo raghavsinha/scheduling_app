@@ -4,9 +4,10 @@
  *
  *  1. reads the deploy secrets from SSM (pushed by `npm run secrets:push`; never from .env or GitHub)
  *     and, in GitHub Actions, masks them in the logs;
- *  2. typechecks and runs the unit tests (skip with SKIP_TESTS=1);
- *  3. applies migrations to Neon over the direct URL (migrations always go before code);
- *  4. runs `cdk deploy SchedulingApp`, writing the stack outputs to cdk-outputs.json.
+ *  2. typechecks and runs the unit tests, the web app's included (skip with SKIP_TESTS=1);
+ *  3. builds the web app (web/dist), which the stack uploads behind CloudFront;
+ *  4. applies migrations to Neon over the direct URL (migrations always go before code);
+ *  5. runs `cdk deploy SchedulingApp`, writing the stack outputs to cdk-outputs.json.
  *
  * Never seeds: the seed is development data. Never writes secrets.
  */
@@ -15,9 +16,10 @@ import { execFileSync } from 'node:child_process';
 import { readDeploySecrets } from './secrets';
 
 const npx = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-function run(label: string, args: string[], env: NodeJS.ProcessEnv = process.env) {
+const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+function run(label: string, args: string[], env: NodeJS.ProcessEnv = process.env, command = npx) {
   console.log(`\n== ${label}`);
-  execFileSync(npx, args, { stdio: 'inherit', env, shell: process.platform === 'win32' });
+  execFileSync(command, args, { stdio: 'inherit', env, shell: process.platform === 'win32' });
 }
 
 async function main() {
@@ -30,7 +32,9 @@ async function main() {
     run('Typecheck', ['tsc', '--noEmit']);
     run('Typecheck infra', ['tsc', '--noEmit', '-p', 'infra']);
     run('Unit tests', ['jest', '--runInBand', '--silent']);
+    run('Web app tests', ['test', '--prefix', 'web'], process.env, npm);
   }
+  run('Build the web app', ['run', 'build', '--prefix', 'web'], process.env, npm);
   run('Migrate Neon (direct endpoint)', ['prisma', 'migrate', 'deploy'],
     { ...process.env, DATABASE_URL: secrets.pooledUrl, DIRECT_DATABASE_URL: secrets.directUrl });
   run('CDK deploy', ['cdk', 'deploy', 'SchedulingApp', '--outputs-file', 'cdk-outputs.json', ...process.argv.slice(2)],

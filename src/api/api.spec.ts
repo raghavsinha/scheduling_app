@@ -2,7 +2,7 @@ import { FastifyInstance } from 'fastify';
 import { Prisma, ScheduleStatus, UserType } from '@prisma/client';
 import { createMockDatabase, MockDatabaseClient } from '../test/database.mock';
 import { buildApp } from './app';
-import { adminOnly } from './auth';
+import { adminOnly, devHeaderActor } from './auth';
 
 const STORE = '11111111-1111-4111-8111-111111111111';
 const ADMIN = '22222222-2222-4222-8222-222222222222';
@@ -271,5 +271,21 @@ describe('HTTP API', () => {
       await fresh.close();
       expect(unguarded.sort()).toEqual([...MEMBER_CHANGES].sort());
     });
+  });
+});
+
+describe('dev header identity (local only)', () => {
+  it('accepts a user ID or an email, and nothing else', async () => {
+    const db = createMockDatabase();
+    db.user.findUnique.mockResolvedValue({ id: 'u1' } as any);
+    const resolve = devHeaderActor(db);
+    const as = (value?: string) => resolve({ headers: value === undefined ? {} : { 'x-dev-user-id': value } } as any);
+    await expect(as('22222222-2222-4222-8222-222222222222')).resolves.toEqual({ userId: 'u1' });
+    await expect(as(' Alice@Example.com')).resolves.toEqual({ userId: 'u1' });
+    expect(db.user.findUnique).toHaveBeenLastCalledWith({ where: { email: 'alice@example.com' }, select: { id: true } });
+    db.user.findUnique.mockClear();
+    await expect(as('alice')).resolves.toBeNull();
+    await expect(as()).resolves.toBeNull();
+    expect(db.user.findUnique).not.toHaveBeenCalled();
   });
 });

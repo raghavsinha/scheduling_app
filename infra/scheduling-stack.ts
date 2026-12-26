@@ -1,5 +1,6 @@
 import * as path from 'node:path';
-import { CfnOutput, Duration, RemovalPolicy, Stack, StackProps } from 'aws-cdk-lib';
+import { existsSync } from 'node:fs';
+import { Annotations, CfnOutput, Duration, RemovalPolicy, Stack, StackProps } from 'aws-cdk-lib';
 import { Construct } from 'constructs';
 import { CfnStage, CorsHttpMethod, HttpApi, HttpMethod, HttpNoneAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2';
 import { HttpJwtAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2-authorizers';
@@ -19,6 +20,9 @@ import { EmailSubscription } from 'aws-cdk-lib/aws-sns-subscriptions';
 import { Queue, QueueEncryption } from 'aws-cdk-lib/aws-sqs';
 import { SqsEventSource } from 'aws-cdk-lib/aws-lambda-event-sources';
 import { EmailIdentity, Identity } from 'aws-cdk-lib/aws-ses';
+import { AllowedMethods, CachePolicy, Distribution, PriceClass, ViewerProtocolPolicy } from 'aws-cdk-lib/aws-cloudfront';
+import { S3BucketOrigin } from 'aws-cdk-lib/aws-cloudfront-origins';
+import { BucketDeployment, CacheControl, Source } from 'aws-cdk-lib/aws-s3-deployment';
 
 import { PARAMETERS } from './secrets';
 
@@ -135,8 +139,30 @@ export class SchedulingStack extends Stack {
     const authorizer = new HttpJwtAuthorizer('CognitoAuthorizer',
       `https://cognito-idp.${this.region}.amazonaws.com/${userPool.userPoolId}`, { jwtAudience: [webClient.userPoolClientId] });
     // The gateway answers CORS preflights itself (before the authorizer) and adds the headers to responses.
+    // ---- Web app hosting: a private bucket behind CloudFront (HTTPS) -------------------------------
+    // Built from web/ (npm run build --prefix web) before synth; the API and Cognito IDs are written
+    // to config.json at deploy time, so the same build works anywhere.
+    const webBucket = new Bucket(this, 'Web', {
+      blockPublicAccess: BlockPublicAccess.BLOCK_ALL, encryption: BucketEncryption.S3_MANAGED, enforceSSL: true,
+      removalPolicy: RemovalPolicy.DESTROY, autoDeleteObjects: true, // only build output; redeploying restores it
+    });
+    const web = new Distribution(this, 'WebDistribution', {
+      comment: 'Scheduling app web frontend',
+      defaultRootObject: 'index.html',
+      priceClass: PriceClass.PRICE_CLASS_100, // North America and Europe edges: cheapest
+      defaultBehavior: {
+        origin: S3BucketOrigin.withOriginAccessControl(webBucket),
+        viewerProtocolPolicy: ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+        allowedMethods: AllowedMethods.ALLOW_GET_HEAD,
+        cachePolicy: CachePolicy.CACHING_OPTIMIZED, // honours each file's Cache-Control (set below)
+      },
+      // The app routes in the browser: any path that isn't a file serves index.html.
+      errorResponses: [403, 404].map((httpStatus) => ({ httpStatus, responseHttpStatus: 200, responsePagePath: '/index.html', ttl: Duration.seconds(0) })),
+    });
+    const webUrl = `https://${web.distributionDomainName}`;
+
     const api = new HttpApi(this, 'Api', { apiName: 'scheduling-app', defaultAuthorizer: authorizer, corsPreflight: {
-      allowOrigins: props.allowedOrigins ?? ['http://localhost:5173'],
+      allowOrigins: [...(props.allowedOrigins ?? ['http://localhost:5173']), webUrl],
       allowHeaders: ['authorization', 'content-type'],
       allowMethods: [CorsHttpMethod.ANY],
       maxAge: Duration.days(1),
@@ -230,7 +256,29 @@ export class SchedulingStack extends Stack {
       }).addAlarmAction(new SnsAction(alerts));
     }
 
+    // ---- Web app files ------------------------------------------------------------------------
+    const dist = path.join(root, 'web/dist');
+    if (existsSync(path.join(dist, 'index.html'))) {
+      // Hashed assets never change, so they cache for a year; prune off so old tabs keep loading theirs.
+      new BucketDeployment(this, 'WebAssets', {
+        destinationBucket: webBucket, sources: [Source.asset(dist, { exclude: ['index.html'] })], prune: false,
+        cacheControl: [CacheControl.fromString('public, max-age=31536000, immutable')],
+      });
+      // index.html and config.json are never cached, so a deploy shows up on the next page load.
+      new BucketDeployment(this, 'WebEntry', {
+        destinationBucket: webBucket, prune: false, distribution: web, distributionPaths: ['/index.html', '/config.json'],
+        sources: [
+          Source.asset(dist, { exclude: ['**', '!index.html'] }),
+          Source.jsonData('config.json', { apiUrl: api.apiEndpoint, auth: { kind: 'cognito', userPoolId: userPool.userPoolId, userPoolClientId: webClient.userPoolClientId } }),
+        ],
+        cacheControl: [CacheControl.noCache()],
+      });
+    } else {
+      Annotations.of(this).addWarning('web/dist is missing: run "npm run build --prefix web" first. The web app files were not deployed.');
+    }
+
     // ---- Outputs (the frontend needs the first three) -------------------------------------------
+    new CfnOutput(this, 'WebUrl', { value: webUrl });
     new CfnOutput(this, 'ApiUrl', { value: api.apiEndpoint });
     new CfnOutput(this, 'UserPoolId', { value: userPool.userPoolId });
     new CfnOutput(this, 'UserPoolClientId', { value: webClient.userPoolClientId });

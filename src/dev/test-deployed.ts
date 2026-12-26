@@ -56,6 +56,17 @@ async function main() {
   // The direct URL comes from SSM, like the deploy's (an admin profile or CI's deploy role can read it).
   neon = createPrismaClient((await readDeploySecrets()).directUrl, 1);
   console.log(`API: ${outputs.ApiUrl}`);
+  console.log('Web app');
+  const home = await fetch(outputs.WebUrl);
+  assert(home.ok && (await home.text()).includes('<div id="root">'), `Web app should serve index.html at ${outputs.WebUrl} (got ${home.status}).`);
+  const deepLink = await fetch(`${outputs.WebUrl}/stores/some-store/shifts`);
+  assert(deepLink.ok && (await deepLink.text()).includes('<div id="root">'), 'Deep links should serve index.html (the app routes in the browser).');
+  const webConfig = await (await fetch(`${outputs.WebUrl}/config.json`)).json() as { apiUrl?: string; auth?: { userPoolClientId?: string } };
+  assert(webConfig.apiUrl === outputs.ApiUrl && webConfig.auth?.userPoolClientId === outputs.UserPoolClientId, 'config.json should point at this stack.');
+  const preflight = await fetch(`${outputs.ApiUrl}/me`, { method: 'OPTIONS', headers: { origin: outputs.WebUrl, 'access-control-request-method': 'GET', 'access-control-request-headers': 'authorization' } });
+  assert(preflight.headers.get('access-control-allow-origin') === outputs.WebUrl, 'The API should allow the web app origin (CORS).');
+  console.log(`  ok  ${outputs.WebUrl} serves the app, deep links, config.json and passes CORS`);
+
   console.log('Gateway');
   await call('health is public', 200, 'GET', '/health');
   const noToken = await call('no token: rejected by the JWT authorizer', 401, 'GET', '/me');

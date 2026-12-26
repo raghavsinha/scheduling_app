@@ -31,8 +31,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm, cache-dependency-path: '**/package-lock.json' }
       - run: npm ci
+      - run: npm ci --prefix web
       - run: npx prisma generate
       - name: Typecheck (app and infra)
         run: npm run typecheck
@@ -42,6 +43,8 @@ jobs:
         run: npx jest --ci --runInBand --json --outputFile=jest-results.json
       - name: Build
         run: npm run build
+      - name: Web app typecheck, tests and build (synth uploads web/dist)
+        run: npm test --prefix web && npm run build --prefix web
       - name: Synthesize infrastructure (compiles the stacks and bundles the Lambdas)
         run: npx cdk synth --quiet
       - name: Summary
@@ -76,7 +79,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm, cache-dependency-path: '**/package-lock.json' }
       - run: npm ci
       - run: npx prisma generate
       - name: Migrate and seed
@@ -113,7 +116,7 @@ jobs:
     timeout-minutes: 30
     environment:
       name: production
-      url: ${{ steps.outputs.outputs.api_url }}
+      url: ${{ steps.outputs.outputs.web_url }}
     permissions:
       id-token: write # exchange GitHub's OIDC token for the AWS deploy role
       contents: read
@@ -123,8 +126,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm, cache-dependency-path: '**/package-lock.json' }
       - run: npm ci
+      - run: npm ci --prefix web
       - run: npx prisma generate
       - uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -154,6 +158,6 @@ jobs:
           # shellcheck disable=SC2016 # single quotes wrap JavaScript
           node -e '
             const o = require("./cdk-outputs.json").SchedulingApp;
-            require("fs").appendFileSync(process.env.GITHUB_OUTPUT, `api_url=${o.ApiUrl}\n`);
-            console.log(`### Deployed\n| Output | Value |\n|---|---|\n| API URL | ${o.ApiUrl} |\n| User pool ID | ${o.UserPoolId} |\n| App client ID | ${o.UserPoolClientId} |`);
+            require("fs").appendFileSync(process.env.GITHUB_OUTPUT, `api_url=${o.ApiUrl}\nweb_url=${o.WebUrl}\n`);
+            console.log(`### Deployed\n| Output | Value |\n|---|---|\n| Web app | ${o.WebUrl} |\n| API URL | ${o.ApiUrl} |\n| User pool ID | ${o.UserPoolId} |\n| App client ID | ${o.UserPoolClientId} |`);
           ' >> "$GITHUB_STEP_SUMMARY"

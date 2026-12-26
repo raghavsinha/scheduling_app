@@ -19,14 +19,16 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const DEV_USER_HEADER = 'x-dev-user-id';
 
 /**
- * DEVELOPMENT ONLY: trusts a header naming the user ID. Anyone can claim to be anyone,
- * so this must never be wired into a deployed environment.
+ * DEVELOPMENT ONLY: trusts a header naming the user, by ID or by email (the local web app signs
+ * in by email). Anyone can claim to be anyone, so this must never be wired into a deployed environment.
  */
 export function devHeaderActor(db: DatabaseClient): ResolveActor {
   return async (request) => {
     const value = request.headers[DEV_USER_HEADER];
-    if (typeof value !== 'string' || !UUID.test(value)) return null;
-    const user = await db.user.findUnique({ where: { id: value }, select: { id: true } });
+    if (typeof value !== 'string') return null;
+    const where = UUID.test(value) ? { id: value } : value.includes('@') ? { email: value.trim().toLowerCase() } : null;
+    if (!where) return null;
+    const user = await db.user.findUnique({ where, select: { id: true } });
     return user ? { userId: user.id } : null;
   };
 }

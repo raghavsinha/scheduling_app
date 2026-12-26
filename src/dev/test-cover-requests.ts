@@ -11,6 +11,7 @@ const date=(s:string)=>new Date(`${s}T00:00:00.000Z`);
 const time=(s:string)=>new Date(`1970-01-01T${s}:00.000Z`);
 function assert(value:unknown,msg:string):asserts value { if(!value)throw new Error(msg); }
 async function main(){
+  const since = new Date(); // notifications this run creates are deleted in cleanup
   const store=await prisma.store.findFirst({where:{name:'Sample Tea Shop'}});
   if(!store)throw new Error('Seed Sample Tea Shop first.');
   const admin=await prisma.storeUser.findFirst({where:{storeId:store.id,userType:UserType.ADMIN,archivedAt:null}});
@@ -66,6 +67,7 @@ async function main(){
     assert(events.length>=6,'Expected event trail for transitions');
     console.log('PASS: same-day swap and persisted event trail');
   }finally{
+    await prisma.notification.deleteMany({ where: { createdAt: { gte: since } } });
     // Cleanup in foreign-key order; only affects this smoke test's new schedule.
     try{
       const weeks=await prisma.scheduleWeek.findMany({where:{scheduleId:schedule.id},select:{id:true}});

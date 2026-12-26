@@ -35,6 +35,7 @@ function futureMonday(): Date {
 }
 
 async function main(): Promise<void> {
+  const since = new Date(); // notifications this run creates are deleted in cleanup
   const store = await prisma.store.findFirst({ where: { name: 'Sample Tea Shop' } });
   assert(store, 'Sample Tea Shop is missing. Run npm run db:seed first.');
 
@@ -162,6 +163,7 @@ async function main(): Promise<void> {
     testFailed = true;
     throw error;
   } finally {
+    await prisma.notification.deleteMany({ where: { createdAt: { gte: since } } });
     // Remove test-owned data in FK order, without deleting preexisting seed data.
     try {
       if (scheduleId) {

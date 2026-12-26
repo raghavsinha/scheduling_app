@@ -17,8 +17,10 @@ import { BlockPublicAccess, Bucket, BucketEncryption } from 'aws-cdk-lib/aws-s3'
 import { Topic } from 'aws-cdk-lib/aws-sns';
 import { EmailSubscription } from 'aws-cdk-lib/aws-sns-subscriptions';
 
-/** SecureString holding Neon's pooled URL. Created and updated by infra/deploy.ts (CloudFormation can't create SecureStrings). */
-export const DATABASE_URL_PARAMETER = '/scheduling-app/database-url';
+import { PARAMETERS } from './secrets';
+
+/** SecureString holding Neon's pooled URL, pushed by `npm run secrets:push` (CloudFormation can't create SecureStrings). */
+export const DATABASE_URL_PARAMETER = PARAMETERS.pooledUrl;
 
 export interface SchedulingStackProps extends StackProps {
   /** Where backup-failure alarms are emailed. Optional; the subscription must be confirmed from the email. */
@@ -35,11 +37,16 @@ const root = path.join(__dirname, '..');
  * Plus a daily backup Lambda writing to a private S3 bucket, with an alarm if it fails.
  */
 export class SchedulingStack extends Stack {
+  /** Exposed so the CI stack can grant its deploy role narrowly scoped access. */
+  readonly userPool: UserPool;
+  readonly backupBucket: Bucket;
+  readonly backupFunction: NodejsFunction;
+
   constructor(scope: Construct, id: string, props: SchedulingStackProps = {}) {
     super(scope, id, props);
 
     // ---- Sign-in -------------------------------------------------------------------------------
-    const userPool = new UserPool(this, 'Users', {
+    const userPool = this.userPool = new UserPool(this, 'Users', {
       userPoolName: 'scheduling-app-users',
       featurePlan: FeaturePlan.LITE,
       selfSignUpEnabled: true,
@@ -120,14 +127,14 @@ export class SchedulingStack extends Stack {
     stage.defaultRouteSettings = { throttlingRateLimit: 10, throttlingBurstLimit: 20 };
 
     // ---- Backups -------------------------------------------------------------------------------
-    const backupBucket = new Bucket(this, 'Backups', {
+    const backupBucket = this.backupBucket = new Bucket(this, 'Backups', {
       blockPublicAccess: BlockPublicAccess.BLOCK_ALL,
       encryption: BucketEncryption.S3_MANAGED,
       enforceSSL: true,
       lifecycleRules: [{ expiration: Duration.days(props.backupRetentionDays ?? 35) }],
       removalPolicy: RemovalPolicy.RETAIN, // never lose backups with the stack
     });
-    const backupFunction = new NodejsFunction(this, 'BackupFunction', {
+    const backupFunction = this.backupFunction = new NodejsFunction(this, 'BackupFunction', {
       ...lambdaDefaults('Backup'),
       description: 'Daily database backup to S3',
       entry: path.join(root, 'src/backup/lambda.ts'),

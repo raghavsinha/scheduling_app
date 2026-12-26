@@ -18,6 +18,7 @@ import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
 import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { createPrismaClient } from '../database/prisma.client';
 import { decodeBackup } from '../backup/backup';
+import { readDeploySecrets } from '../../infra/secrets';
 
 const outputs = JSON.parse(readFileSync('cdk-outputs.json', 'utf8')).SchedulingApp as Record<string, string>;
 const region = 'us-east-1';
@@ -25,7 +26,7 @@ const cognito = new CognitoIdentityProviderClient({ region });
 const RUN = Date.now().toString(36);
 const email = `smoke-${RUN}@example.com`;
 const password = `Smoke-${RUN}-${Math.random().toString(36).slice(2)}9a`;
-const neon = createPrismaClient(process.env.NEON_DIRECT_URL!, 1);
+let neon: ReturnType<typeof createPrismaClient> | undefined;
 let cognitoUserCreated = false;
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -52,6 +53,8 @@ async function signIn() {
 }
 
 async function main() {
+  // The direct URL comes from SSM, like the deploy's (an admin profile or CI's deploy role can read it).
+  neon = createPrismaClient((await readDeploySecrets()).directUrl, 1);
   console.log(`API: ${outputs.ApiUrl}`);
   console.log('Gateway');
   await call('health is public', 200, 'GET', '/health');
@@ -98,6 +101,7 @@ async function main() {
 
 async function cleanup() {
   if (cognitoUserCreated) await cognito.send(new AdminDeleteUserCommand({ UserPoolId: outputs.UserPoolId, Username: email }));
+  if (!neon) return;
   const user = await neon.user.findUnique({ where: { email } });
   if (user) {
     const stores = await neon.store.findMany({ where: { ownerUserId: user.id }, select: { id: true } });
@@ -112,5 +116,5 @@ main()
   .catch(error => { console.error('\nFAIL:', error.message ?? error); process.exitCode = 1; })
   .finally(async () => {
     try { await cleanup(); } catch (error) { console.error('Cleanup failed:', error); process.exitCode = 1; }
-    await neon.$disconnect();
+    await neon?.$disconnect();
   });

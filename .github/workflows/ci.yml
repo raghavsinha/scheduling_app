@@ -1,0 +1,156 @@
+# CI/CD. Every PR and push: unit tests + infra synth, and the Postgres-backed integration scripts.
+# Pushes to main (or a manual run on main): pre-deploy backup → migrate + deploy → smoke test.
+# The repo is public, so logs are public. No secrets are stored in GitHub: the deploy job reads them
+# from SSM Parameter Store through its OIDC role, and the scripts mask them (and the Neon hostnames)
+# with ::add-mask::. The AWS account ID is masked by configure-aws-credentials.
+name: CI/CD
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NODE_VERSION: '24'
+  # `prisma generate` reads prisma.config.ts, which needs a URL; generate never connects.
+  DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+
+jobs:
+  test:
+    name: Unit tests, typecheck, build, synth
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - run: npm ci
+      - run: npx prisma generate
+      - name: Typecheck (app and infra)
+        run: npm run typecheck
+      - name: Unit tests
+        run: npx jest --ci --runInBand --json --outputFile=jest-results.json
+      - name: Build
+        run: npm run build
+      - name: Synthesize infrastructure (compiles the stacks and bundles the Lambdas)
+        run: npx cdk synth --quiet
+      - name: Summary
+        if: always()
+        run: |
+          # shellcheck disable=SC2016 # single quotes wrap JavaScript
+          node -e '
+            const fs = require("fs");
+            if (!fs.existsSync("jest-results.json")) { console.log("### Unit tests\nDid not run."); process.exit(0); }
+            const r = require("./jest-results.json");
+            const failed = r.testResults.flatMap(s => s.assertionResults.filter(a => a.status === "failed").map(a => `- ${a.fullName}`));
+            console.log(`### Unit tests\n${r.numPassedTests}/${r.numTotalTests} passed in ${r.numTotalTestSuites} suites.`);
+            if (failed.length) console.log(`\n**Failed:**\n${failed.join("\n")}`);
+          ' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: unit-test-results, path: jest-results.json, retention-days: 30, if-no-files-found: ignore }
+
+  integration:
+    name: Integration scripts against Postgres
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_USER: scheduler, POSTGRES_PASSWORD: scheduler, POSTGRES_DB: scheduler }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U scheduler" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://scheduler:scheduler@localhost:5432/scheduler?schema=public
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - run: npm ci
+      - run: npx prisma generate
+      - name: Migrate and seed
+        run: npx prisma migrate deploy && npm run db:seed
+      - name: Start the local API server
+        run: |
+          nohup npx tsx src/api/server.ts > server.log 2>&1 &
+          for _ in $(seq 1 60); do curl -sf http://127.0.0.1:3000/health > /dev/null && exit 0; sleep 1; done
+          cat server.log; exit 1
+      - name: Run every integration script
+        run: |
+          echo "### Integration scripts" >> "$GITHUB_STEP_SUMMARY"
+          status=0
+          for f in src/dev/test-*.ts; do
+            [ "$f" = "src/dev/test-deployed.ts" ] && continue   # targets the live stack; runs in deploy
+            echo "::group::$f"
+            if npx tsx "$f"; then echo "- ✅ \`$f\`" >> "$GITHUB_STEP_SUMMARY"; else echo "- ❌ \`$f\`" >> "$GITHUB_STEP_SUMMARY"; status=1; fi
+            echo "::endgroup::"
+          done
+          exit $status
+      - name: The server logged no errors
+        if: always()
+        run: |
+          if grep -q '"level":50' server.log; then grep '"level":50' server.log; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: integration-server-log, path: server.log, retention-days: 30, if-no-files-found: ignore }
+
+  deploy:
+    name: Deploy to production
+    needs: [test, integration]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: ${{ steps.outputs.outputs.api_url }}
+    permissions:
+      id-token: write # exchange GitHub's OIDC token for the AWS deploy role
+      contents: read
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - run: npm ci
+      - run: npx prisma generate
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+          mask-aws-account-id: true
+      - name: Pre-deploy backup
+        run: |
+          fn=$(aws cloudformation describe-stacks --stack-name SchedulingApp \
+            --query "Stacks[0].Outputs[?OutputKey=='BackupFunctionName'].OutputValue" --output text)
+          aws lambda invoke --function-name "$fn" --cli-read-timeout 180 backup-result.json \
+            --query FunctionError --output text > backup-error.txt
+          if [ "$(cat backup-error.txt)" != "None" ]; then cat backup-result.json; exit 1; fi
+          # shellcheck disable=SC2016 # single quotes wrap JavaScript
+          node -e 'const r = require("./backup-result.json"); console.log(`### Pre-deploy backup\n\`${r.key}\` (${r.bytes} bytes, ${r.rows} rows)`)' >> "$GITHUB_STEP_SUMMARY"
+      - name: Migrate and deploy
+        env: { SKIP_TESTS: '1' } # the test and integration jobs already passed
+        run: npm run deploy -- --require-approval never --progress events
+      - name: Smoke test the live stack
+        run: npx tsx src/dev/test-deployed.ts
+      - name: Outputs
+        id: outputs
+        if: always()
+        run: |
+          [ -f cdk-outputs.json ] || exit 0
+          # shellcheck disable=SC2016 # single quotes wrap JavaScript
+          node -e '
+            const o = require("./cdk-outputs.json").SchedulingApp;
+            require("fs").appendFileSync(process.env.GITHUB_OUTPUT, `api_url=${o.ApiUrl}\n`);
+            console.log(`### Deployed\n| Output | Value |\n|---|---|\n| API URL | ${o.ApiUrl} |\n| User pool ID | ${o.UserPoolId} |\n| App client ID | ${o.UserPoolClientId} |`);
+          ' >> "$GITHUB_STEP_SUMMARY"

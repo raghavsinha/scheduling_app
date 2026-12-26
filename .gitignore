@@ -153,3 +153,4 @@ vite.config.ts.timestamp-*
 # AWS CDK
 cdk.out/
 cdk-outputs.json
+cdk-ci-outputs.json

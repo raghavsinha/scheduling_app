@@ -16,7 +16,8 @@
     "db:backup": "tsx src/backup/cli.ts backup",
     "db:restore": "tsx src/backup/cli.ts restore",
     "deploy": "tsx infra/deploy.ts",
-    "cdk": "cdk"
+    "cdk": "cdk",
+    "secrets:push": "tsx infra/secrets.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1197.0",

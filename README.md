@@ -32,14 +32,24 @@ A staff-scheduling backend for restaurants and similar shops (the demo seed is a
 - **Database: Neon free tier (live).** Project in us-east-1, Postgres 17, all migrations applied. Serverless Postgres that scales to zero when idle. The Lambda connects through Neon's built-in pooled endpoint with the existing pg driver, keeps only 1–2 connections per instance, and runs outside a VPC (no NAT gateway or VPC endpoint costs). Migrations use Neon's direct, unpooled connection string. Lambda reserved concurrency (about 10) caps instances and therefore connections. RDS, RDS Proxy and Aurora were rejected for cost or slow wake-up; Supabase's free tier pauses after about a week of inactivity, which suits a weekly app badly.
 - **Backups: a daily backup of the database to S3 (live),** because the free tier's own restore history is short and the database is tiny. See the Backups section.
 
+### Product decisions (made 2026-12-26, not built yet)
+
+- **Admin approval of covers** is a per-store setting the store's admin can turn on or off. When on, accepted covers go to PENDING_ADMIN.
+- **Unresolved cover requests expire at the end of the day of the shift they're for** (not the start), becoming EXPIRED.
+- **Schedules are archived only when an admin asks.**
+  - In the frontend, schedules older than some number of months get an Archive button.
+  - Store settings get a "quick archive" that archives every schedule before a date the admin enters.
+  - Nothing is archived automatically.
+- **Publishing is never blocked by validation errors.** Real schedules are rarely perfect; validation only warns the scheduler. Don't add a publish gate.
+
 ### What is not built yet
 
-- One environment only (production on AWS and Neon); local Docker is the dev environment. No CI/CD yet: deploys run from a developer machine.
-- No CORS configuration yet (added with the frontend). No email address is subscribed to the backup-failure alarm yet (set `ALERT_EMAIL` and redeploy).
+- One environment only (production on AWS and Neon); local Docker is the dev environment.
+- No CORS configuration yet (added with the frontend).
 - The app stores no passwords or usernames: Cognito owns sign-in, name and email. Phone number is not synced from Cognito.
 - No OpenAPI document or typed client yet.
-- Some statuses exist in the schema but nothing uses them yet: cover request PENDING_ADMIN and EXPIRED, and schedule ARCHIVED.
-- No admin approval step for covers, no notifications, no request expiry, no automatic schedule filling.
+- Some statuses exist in the schema but nothing uses them yet: cover request PENDING_ADMIN and EXPIRED, and schedule ARCHIVED (see the product decisions above).
+- No admin approval of covers, no request expiry, no archiving, no notifications, no automatic schedule filling.
 - Permissions inside the handlers are uneven. Many configuration handlers don't check who is acting; the API layer's route guards supply those checks (see the HTTP API section).
 
 ---
@@ -55,7 +65,7 @@ A staff-scheduling backend for restaurants and similar shops (the demo seed is a
 - `docker-compose.yml` runs Postgres 17 with user, password and database all named `scheduler`, plus a named volume. The local `.env` currently points at a database called `scheduler_validation`, not `scheduler`.
 - Jest 30 with ts-jest. The config is `jest.config.cjs`, and tests are the `*.spec.ts` files under `src/`. Unit tests use `jest-mock-extended` deep mocks of the Prisma client, never a real database.
 - npm scripts in `package.json`: dev (local API server), start (the compiled server), build, typecheck, test, test:watch, db:generate, db:migrate, db:seed, db:backup, db:restore, deploy, cdk. The typecheck script also checks `infra/`. The DB smoke scripts in `src/dev/` run directly with tsx.
-- State as of the last session: typecheck and build pass, all 151 unit tests pass (103 handler, 22 API, 13 Cognito identity, 8 backup and 5 database-URL tests). Every DB smoke script, the full-route HTTP test, the Lambda test and the backup round trip pass against local Postgres, and the deployed-stack smoke test passes against AWS and Neon.
+- State as of the last session: typecheck and build pass, all 156 unit tests pass (103 handler, 22 API, 13 Cognito identity, 8 backup, 5 database-URL and 5 deploy-secrets tests; Jest looks in `src/` and `infra/`). Every DB smoke script, the full-route HTTP test, the Lambda test and the backup round trip pass against local Postgres, and the deployed-stack smoke test passes against AWS and Neon.
 
 ### Recovery history
 
@@ -71,7 +81,8 @@ The project was rebuilt from 13 recovered ZIP batches. `recovery/` holds each ba
 - `src/handlers/shared.ts` holds helpers used across areas.
 - `src/test/database.mock.ts` holds the mock-database factory for unit tests.
 - `src/api/` holds the HTTP layer: the app factory, identity (dev header and Cognito), error mapping, request and response schemas, the local server, the Lambda handler, and `routes/` with one file per area.
-- `infra/` holds the AWS CDK app, the stack and the deploy script (see Deployment).
+- `infra/` holds the AWS CDK app, the two stacks and the deploy script (see Deployment).
+- `.github/workflows/ci.yml` is the CI/CD pipeline (see CI/CD).
 - `src/backup/` holds the backup and restore logic, the daily backup Lambda and the backup CLI.
 - `src/dev/` holds the DB smoke-test scripts, the full-route HTTP test, the Lambda test and the backup round trip, all run against a real database.
 
@@ -459,7 +470,7 @@ A logical backup in plain Node, because the Lambda Node runtime has no `pg_dump`
 
 ### Deployment (`infra/`, `cdk.json`)
 
-Deployed to AWS account `personal-iam-admin` (an IAM user with admin rights; the root user has MFA and no access keys) in **us-east-1**, as the CloudFormation stack **`SchedulingApp`**. The account is CDK-bootstrapped. `cdk-outputs.json` (gitignored) holds the outputs from the last deploy: API URL, user pool ID, app client ID, backup bucket and function names. The first three are what the frontend needs, and none of them are secrets.
+Deployed with the AWS profile `personal-iam-admin` (an IAM user with admin rights; the root user has MFA and no access keys; `AWS_PROFILE` and `ALERT_EMAIL` are set in the local `.env`) in **us-east-1**, as two CloudFormation stacks: **`SchedulingApp`** (the app, deployed by CI) and **`SchedulingAppCi`** (GitHub's deploy role, deployed only by hand). The backup-failure alarm emails a confirmed subscriber. The account is CDK-bootstrapped. `cdk-outputs.json` (gitignored) holds the outputs from the last deploy: API URL, user pool ID, app client ID, backup bucket and function names. The first three are what the frontend needs, and none of them are secrets.
 
 - **`infra/scheduling-stack.ts`** defines everything:
   - **Cognito user pool** (Lite plan, free): self sign-up, sign-in with email, required verified email and name. An email change stays pending until verified, so the API never sees an unverified email for an existing user. Recovery is by email only, with Cognito's built-in email sender (roughly 50 emails a day). Passwords need at least 10 characters with a lowercase letter and a digit. Deletion protection is on and the pool is kept if the stack is deleted.
@@ -472,13 +483,31 @@ Deployed to AWS account `personal-iam-admin` (an IAM user with admin rights; the
   - **Daily schedule:** an EventBridge rule at 08:00 UTC, with 2 retries.
   - **Alarm:** fires when the backup Lambda reports any error within an hour, and notifies an SNS topic. An email address is subscribed only when `ALERT_EMAIL` is set at deploy time; the subscription must then be confirmed from the email.
   - Both Lambdas bundle all their code, including the AWS SDK, so what's deployed is exactly what was tested. Prisma's query compiler is WebAssembly embedded as base64 JavaScript, so it needs no native binary. Bundles are about 6–7 MB.
-- **`infra/app.ts`:** the CDK entry point. It loads `.env` for `ALERT_EMAIL` and tags everything `project=scheduling-app`.
-- **`infra/deploy.ts`** (`AWS_PROFILE=personal-iam-admin npm run deploy`, with extra arguments passed to `cdk deploy`):
-  1. Checks that `NEON_DATABASE_URL` is the pooled endpoint and `NEON_DIRECT_URL` the direct one (both in `.env`).
+- **`infra/ci-stack.ts`** (`SchedulingAppCi`; deploy with `AWS_PROFILE=personal-iam-admin npx cdk deploy SchedulingAppCi`):
+  - Creates the account's GitHub **OIDC provider**, which lets GitHub get short-lived AWS credentials without stored keys.
+  - Creates the role **`scheduling-app-github-deploy`**, with one-hour sessions. Only jobs in the `production` environment of `raghavsinha/scheduling_app` can assume it; the trust policy checks the OIDC token's audience and `sub` claim.
+  - The role's permissions:
+    - assume CDK's bootstrap roles (`cdk-hnb659fds-*`);
+    - **read only** the three deploy-secret parameters, with KMS decryption limited to SSM. IAM's policy simulator confirms it can't write or delete them, or read any other parameter;
+    - describe the `SchedulingApp` stack;
+    - invoke the backup Lambda and read backups under `daily/`;
+    - Cognito admin create, set-password, sign-in, update and delete, on this user pool only.
+  - It has no direct admin rights. But CloudFormation deploys with admin rights through the bootstrap roles, so anyone who can run a production job can change the account. The real protection is the trust policy plus who can push to `main`.
+  - It refers to the app stack's pool, bucket, backup function and stack ID through CloudFormation exports. `cdk.json` sets cross-stack references to `strong`, so those resources can't be replaced while the CI stack uses them.
+- **`infra/secrets.ts`:** deploy secrets live in **SSM Parameter Store** as SecureStrings (free, KMS-encrypted, IAM-controlled), and **AWS is their source of truth**. Nothing is stored in GitHub, and deploys never read them from `.env`.
+  - The three parameters are `/scheduling-app/database-url` (Neon pooled URL, also read by the Lambdas), `/scheduling-app/direct-database-url` (for migrations and smoke-test cleanup) and `/scheduling-app/alert-email`.
+  - **`npm run secrets:push`** (admin profile) writes `NEON_DATABASE_URL`, `NEON_DIRECT_URL` and `ALERT_EMAIL` from the local `.env` to SSM, updating only values that changed. Run it whenever a Neon password or the alert email changes; nothing else writes these parameters.
+  - Reading checks that the pooled URL is the `-pooler` endpoint, the direct URL isn't, and the email looks like an email. Missing parameters give an error naming them and pointing at `secrets:push`.
+  - In GitHub Actions it prints `::add-mask::` for every value and both Neon hostnames, so the public logs never show them.
+  - `infra/secrets.spec.ts` has 5 tests. The file has no CDK imports, because the smoke test uses it too.
+- **`infra/app.ts`:** the CDK entry point. It defines both stacks, loads `.env` for `ALERT_EMAIL`, and tags everything `project=scheduling-app`.
+- **`infra/deploy.ts`** (`npm run deploy`, with extra arguments passed to `cdk deploy`). It deploys only `SchedulingApp`. Credentials come from `AWS_PROFILE` (the local `.env`) or, in CI, from the environment (OIDC). It runs these steps:
+  1. Reads the deploy secrets from SSM, masking them in CI.
   2. Typechecks the app and infra, and runs the unit tests (`SKIP_TESTS=1` skips them).
   3. Runs `prisma migrate deploy` on Neon over the direct URL. Migrations always run before the code deploy.
-  4. Creates or updates the SecureString `/scheduling-app/database-url` with the pooled URL, only when it changed (CloudFormation can't create SecureStrings).
-  5. Runs `cdk deploy`, writing `cdk-outputs.json`.
+  4. Runs `cdk deploy SchedulingApp` with the alert email from SSM, writing `cdk-outputs.json`.
+
+  It never writes secrets. A deploy with the `.env` Neon values blanked out succeeded, which confirms it reads only from SSM.
 
   It never seeds Neon.
 - **`src/dev/test-deployed.ts`** (`AWS_PROFILE=... npx tsx src/dev/test-deployed.ts`): a smoke test of the live stack. It checks:
@@ -489,7 +518,7 @@ Deployed to AWS account `personal-iam-admin` (an IAM user with admin rights; the
   - a Cognito name change syncs on the next token;
   - invoking the backup Lambda writes a backup to S3 that decodes correctly.
 
-  It deletes the Cognito user and its Neon rows afterwards.
+  It deletes the Cognito user and its Neon rows afterwards, using the direct URL read from SSM.
 - **Verified on the first deploy:**
   - the smoke test passed;
   - a backup downloaded from S3 restored cleanly into a fresh, migrated database with `db:restore`;
@@ -497,6 +526,22 @@ Deployed to AWS account `personal-iam-admin` (an IAM user with admin rights; the
   - after the smoke test, Neon held no data (4 migrations, 0 users).
 
   Measured times: a cold start takes about 0.8 s to load the code plus about 2.8 s for the first request (reading SSM, connecting to Neon over TLS, starting the app). Warm requests take 4–450 ms. Peak memory was about 360 MB of the 512 MB.
+
+### CI/CD (`.github/workflows/ci.yml`)
+
+GitHub Actions, on pull requests, pushes to `main` and manual runs. The repo is **public**, so run logs are public. **No secrets are stored in GitHub.** The deploy job reads them from SSM through its OIDC role, the scripts mask them (and the Neon hostnames), and `configure-aws-credentials` masks the AWS account ID. Actions minutes are unlimited for public repos.
+
+- **test** (every run): install, generate the Prisma client, typecheck the app and infra, run the unit tests (with JSON results), build, and `cdk synth`, which compiles both stacks and bundles both Lambdas. It writes pass counts and any failures to the run summary and keeps the results as an artifact for 30 days.
+- **integration** (every run): a Postgres 17 service container. It migrates, seeds, starts the local API server, and runs every `src/dev/test-*.ts` script except `test-deployed.ts`, each in its own collapsible log group. It lists each script's result in the summary, fails if the server logged an error, and keeps the server log as an artifact for 30 days.
+- **deploy** (pushes or manual runs on `main`, after both jobs pass; one deploy at a time, never cancelled midway):
+  - It runs in the GitHub environment `production`, which only allows the `main` branch and holds a single variable, `AWS_DEPLOY_ROLE_ARN`, and no secrets. Deploys are automatic, with no approval step.
+  - It signs in to AWS through OIDC.
+  - **Pre-deploy backup:** finds the backup function from the stack outputs, invokes it, and fails the deploy if the backup fails, so every deploy has a restore point.
+  - Runs `npm run deploy` without re-running tests (`SKIP_TESTS=1`), with CloudFormation events in the log.
+  - Runs the deployed-stack smoke test.
+  - Writes the backup key and the API URL, user pool ID and app client ID to the run summary, and links the environment to the API URL.
+- **Build logs:** every run keeps its full step-by-step log in GitHub (downloadable; kept for 90 days by default, adjustable in repo settings). The run summary page shows the highlights. The `production` environment page lists every deploy with its commit and logs. CloudFormation keeps each stack update's events, and CloudWatch keeps Lambda logs for 2 weeks.
+- `actionlint` (run locally in Docker) reports no problems with the workflow. Its single-quoted JavaScript snippets carry shellcheck SC2016 suppressions.
 
 ### Concurrency model
 
@@ -516,9 +561,7 @@ Deployed to AWS account `personal-iam-admin` (an IAM user with admin rights; the
 
 ### Suggested next steps
 
-1. Set `ALERT_EMAIL` in `.env`, redeploy, and confirm the subscription email so backup failures reach someone.
-2. CI/CD with GitHub Actions: typecheck and tests on pull requests; migrate and deploy on merges to `main`, signing in to AWS through OIDC (no stored keys); optionally run the deployed smoke test afterwards.
-3. Generate an OpenAPI document from the existing request and response schemas (`@fastify/swagger` with the type provider's transform), then generate a typed client for the frontend.
-4. Decide on admin approval of covers (PENDING_ADMIN), request expiry (EXPIRED) and schedule archiving.
-5. Optionally run validate-schedule as a gate inside publish-schedule.
-6. Close the remaining concurrency gaps listed above.
+1. Optionally require the CI checks to pass before merging into `main` (branch protection).
+2. Generate an OpenAPI document from the existing request and response schemas (`@fastify/swagger` with the type provider's transform), then generate a typed client for the frontend.
+3. Build the product decisions above: per-store cover approval, end-of-day expiry, and admin-initiated archiving (single and before-a-date).
+4. Close the remaining concurrency gaps listed above.

@@ -9,7 +9,7 @@
  * other users' data.
  */
 import 'dotenv/config';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import {
   AdminCreateUserCommand, AdminDeleteUserCommand, AdminInitiateAuthCommand, AdminSetUserPasswordCommand,
   AdminUpdateUserAttributesCommand, CognitoIdentityProviderClient,
@@ -93,7 +93,13 @@ async function main() {
   assert(!invoke.FunctionError, `Backup Lambda failed: ${JSON.stringify(payload)}`);
   const object = await new S3Client({ region }).send(new GetObjectCommand({ Bucket: payload.bucket, Key: payload.key }));
   const backup = decodeBackup(Buffer.from(await object.Body!.transformToByteArray()));
-  assert(backup.migrations.length === 4 && Object.keys(backup.tables).length === 19, 'Backup should have 4 migrations and 19 tables.');
+  // Expected sizes come from the repo, so a new migration doesn't break this test.
+  const migrationCount = readdirSync('prisma/migrations', { withFileTypes: true }).filter((e) => e.isDirectory()).length;
+  const tableCount = (readFileSync('prisma/schema.prisma', 'utf8').match(/^model /gm) ?? []).length;
+  assert(
+    backup.migrations.length === migrationCount && Object.keys(backup.tables).length === tableCount,
+    `Backup should have ${migrationCount} migrations and ${tableCount} tables (got ${backup.migrations.length} and ${Object.keys(backup.tables).length}).`,
+  );
   console.log(`  ok  backup written to s3://${payload.bucket}/${payload.key} (${payload.bytes} bytes, ${payload.rows} rows) and decodes`);
 
   console.log('\nDeployed stack OK.');

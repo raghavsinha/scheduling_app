@@ -1,7 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useApi } from '@/services/context';
 import { useStore } from '@/app/store';
-import { storeKeys, type ShiftType } from '@/app/data';
+import { storeKeys, useTemplates, type ShiftType, type Template } from '@/app/data';
+
+export { useTemplates, type Template };
 import { unwrap } from '@/lib/api';
 
 export type DayOfWeek = ShiftType['dayTimes'][number]['dayOfWeek'];
@@ -11,15 +13,6 @@ export const DAYS: Array<{ day: DayOfWeek; short: string; long: string }> = [
   { day: 'FRIDAY', short: 'Fri', long: 'Friday' }, { day: 'SATURDAY', short: 'Sat', long: 'Saturday' }, { day: 'SUNDAY', short: 'Sun', long: 'Sunday' },
 ];
 
-export function useTemplates(includeArchived = false) {
-  const api = useApi();
-  const { storeId } = useStore();
-  return useQuery({
-    queryKey: [...storeKeys.templates(storeId), { includeArchived }],
-    queryFn: () => unwrap(api.GET('/stores/{storeId}/weekly-templates', { params: { path: { storeId }, query: includeArchived ? { includeArchived: 'true' } : {} } })),
-  });
-}
-export type Template = NonNullable<ReturnType<typeof useTemplates>['data']>[number];
 export type Requirement = Omit<Template['requirements'][number], 'id'>;
 
 /** Every Setup change. A work or shift type change also refreshes members (qualifications show names) and templates. */

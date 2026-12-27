@@ -27,3 +27,16 @@ export function datesBetween(start: string, end: string): string[] {
 /** The API's weekday name for a date (MONDAY…SUNDAY). */
 export const weekdayOf = (date: string) =>
   (['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'] as const)[parse(date).getUTCDay()];
+
+/** The date n days later (or earlier, for negative n). */
+export function addDays(date: string, n: number): string {
+  const d = parse(date);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Today's date in the browser's own zone, as YYYY-MM-DD. */
+export function today(): string {
+  const d = new Date();
+  return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())).toISOString().slice(0, 10);
+}

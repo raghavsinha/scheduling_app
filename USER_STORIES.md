@@ -460,7 +460,7 @@ As an admin, I want to record, replace or remove a member's availability when th
 
 ### 4.7 Schedule creation and management
 
-#### AD-28 — Create a blank draft schedule · Backend ready
+#### AD-28 — Create a blank draft schedule · UI built
 As an admin, I want to create a draft containing one or more weeks, so that I can prepare schedules for a single week or publish several weeks together.
 
 **Acceptance criteria**
@@ -469,7 +469,7 @@ As an admin, I want to create a draft containing one or more weeks, so that I ca
 - A week without a selected template starts with no assignment slots.
 - A schedule begins as DRAFT and is not visible in employees' schedule lists or schedule detail views.
 
-#### AD-29 — Generate a draft from a template · Backend ready
+#### AD-29 — Generate a draft from a template · UI built
 As an admin, I want to generate individual weeks from weekly templates, so that the initial staffing slots are created automatically.
 
 **Acceptance criteria**
@@ -479,7 +479,7 @@ As an admin, I want to generate individual weeks from weekly templates, so that 
 - Creation is transactional; an invalid week/template does not leave a partial schedule behind.
 - The template is a creation-time recipe only. After generation, the slots can be independently changed or removed and additional slots added.
 
-#### AD-30 — Browse and open schedules · Backend ready
+#### AD-30 — Browse and open schedules · UI built
 As an admin, I want to view schedules and filter by status, so that I can find drafts I am working on and previous published schedules.
 
 **Acceptance criteria**
@@ -488,7 +488,7 @@ As an admin, I want to view schedules and filter by status, so that I can find d
 - Weeks are ordered by start date, days by date and slots by start time.
 - Schedules are listed by their first week, newest first; archived schedules are hidden unless asked for (see AD-30a).
 
-#### AD-30a — Archive old schedules · Backend ready
+#### AD-30a — Archive old schedules · UI built
 As an admin, I want to archive schedules I no longer need to see, one at a time or everything before a date, so that the schedule list stays short.
 
 **Acceptance criteria**
@@ -496,7 +496,7 @@ As an admin, I want to archive schedules I no longer need to see, one at a time 
 - I can archive or unarchive one schedule, or archive every schedule whose last day is before a date.
 - Archived schedules are read-only, hidden from the default list and from employees; unarchiving restores PUBLISHED if it was ever published, otherwise DRAFT.
 
-#### AD-30b — Start a week from a copy · Backend ready
+#### AD-30b — Start a week from a copy · UI built
 As an admin, I want to start a new week by copying an existing week, so that a schedule that barely changes takes seconds.
 
 **Acceptance criteria**
@@ -521,7 +521,7 @@ As an admin, I want to remove a week I no longer intend to publish, so that the 
 - Any unresolved cover request on the week's shifts is closed, and its requester is notified.
 - The week's slots, days and week are removed together.
 
-#### AD-33 — Delete a draft schedule · Backend ready
+#### AD-33 — Delete a draft schedule · UI built
 As an admin, I want to discard a draft I no longer need, so that unfinished work does not clutter my schedule list.
 
 **Acceptance criteria**
@@ -1180,7 +1180,8 @@ Each file starts with single-step checks and builds to a full journey. Test name
 | AD-10–AD-12 Work types | `setup`: add in order, duplicate name refused, reorder, rename, archive and restore |
 | AD-13–AD-15 Shift types | `setup`: hours by weekday; weekday-only shift with "copy Monday", past-midnight refused; change one day; archive |
 | AD-16–AD-20 Weekly templates | `setup`: tiles per day and shift saved as requirement counts; days a shift doesn't run; the first template is the default; switch default; archive; employees can't open Setup; a new store set up from empty |
-| AD-21–AD-25 Availability periods | `availability-periods`: the admin's home; create opens the period and asks everyone but the admin; overlapping dates refused; edit and delete while nobody has answered; dates locked after the first answer; close keeps answers, reopen asks again |
+| AD-28–AD-30b, AD-33 Schedules | `schedules`: the admin's home; a draft from the default template (lands on it); only Mondays, defaulting to the Monday after the newest schedule; copy a week with its people, anyone no longer qualified left empty; empty days; newest first with weeks, unfilled slots and live revision; availability answers and unfilled-in-drafts counts; delete a draft after confirming; archive a schedule that has ended and unarchive it; a schedule with no weeks; employees can't open it |
+| AD-21–AD-25 Availability periods | `availability-periods`: create opens the period and asks everyone but the admin; overlapping dates refused; edit and delete while nobody has answered; dates locked after the first answer; close keeps answers, reopen asks again |
 | AD-26, AD-27, AD-49a Answers, filling in, reminders | `availability-periods`: submitted and not-yet lists with each person's summary; reminder only to people who haven't answered, never the sender; fill in for someone and see them move to Submitted; employees can't open it |
 | EM-01–EM-07 My availability | `availability`: the employee's home; nothing open; closed period read-only with what was sent; shifts by weekday and a weekly count, replaced on change; shifts offered only on days they run; time ranges per date, overlaps refused, withdraw; `?for=` ignored for employees |
 | SH-13 Notifications | `notifications`: bell count; newest first; open marks read and counts down; mark all read; dismiss for good; only my own; per store, following the switcher; catching-up journey |
@@ -1192,6 +1193,7 @@ Each file starts with single-step checks and builds to a full journey. Test name
 
 | Journey | Screens | Stories |
 |---|---|---|
+| `first-schedule`: Alice asks for availability; Bob answers; Alice sees "1 of 4", lays out a normal week in Setup and starts a one-week draft from it | Schedules, Availability periods, My availability, Setup | AD-21, EM-03, AD-16, AD-17, AD-28, AD-29, AD-31 |
 | `availability-request`: Alice opens a period; Bob reads the request on the bell and answers; Alice sees "1 of 4" and reminds the two who haven't answered; Carol gets the reminder and answers; Alice closes the period; Bob's answer is read-only | Availability periods, Notifications, My availability | AD-21, AD-49, SH-13, EM-01, EM-03, EM-04, AD-26, AD-49a, AD-24, EM-05 |
 
-Next, as each screen is built (see `FRONTEND_PLAN.md`): SH-10–SH-12 (employees' read-only team and setup views, where a screen needs them), AD-28–AD-43b (schedules, builder, review), EM-08–EM-30a (my shifts, covers), AD-01a and AD-30a (settings), AD-49b (messages).
+Next, as each screen is built (see `FRONTEND_PLAN.md`): SH-10–SH-12 (employees' read-only team and setup views, where a screen needs them), AD-31, AD-32 and AD-34–AD-43b (builder, review), EM-08–EM-30a (my shifts, covers), AD-01a and AD-30a (settings), AD-49b (messages).

@@ -21,8 +21,8 @@ Status: **Built** (with flow tests) · **Next** (being built) · **Planned**.
 | 8 | Setup | `setup` | `setup` (tabs: work types, shift types, templates) | Manage · admin | `/work-types`, `/shift-types`, `/weekly-templates` | AD-10–AD-20 | Built |
 | 9 | Availability periods | `availability-admin` | `availability-periods` | Manage · admin | `/availability-periods…`, `/submissions`, `/reminders` | AD-21–AD-27, AD-49a | Built |
 | 6 | Availability (mine) | `availability` | `availability` | Me · everyone | `/availability-periods`, `/submissions/{userId}` | EM-01–EM-07 | Built |
-| 10 | Schedules | `schedules` | `schedules` | Manage · admin (admin home) | `/schedules`, `/archive`, `/unarchive`, `POST /schedules` (template, copy or empty) | AD-28–AD-33, AD-30a/b | Next |
-| 11 | Schedule builder | `schedules` | `schedules/:scheduleId` (Build tab) | — | `/builder`, `/assignments…`, `/eligibility`, `/validation`, `/publish`, `/revisions`, `/weeks` | AD-34–AD-43a | Planned |
+| 10 | Schedules | `schedules` | `schedules` | Manage · admin (admin home) | `/schedules`, `/archive`, `/unarchive`, `POST /schedules` (template, copy or empty) | AD-28–AD-33, AD-30a/b | Built |
+| 11 | Schedule builder | `schedules` | `schedules/:scheduleId` (Build tab) | — | `/builder`, `/assignments…`, `/eligibility`, `/validation`, `/publish`, `/revisions`, `/weeks` | AD-34–AD-43a | Next |
 | 12 | Schedule review | `schedules` | `schedules/:scheduleId/review` | — | `/assignments/batch`, `/publish` | AD-43b | Planned |
 | 3 | My shifts | `shifts` | `shifts` | Me · everyone (employee home) | `/my-shifts`, `/schedules/{id}` (whole store) | EM-08–EM-12 | Planned |
 | 4 | Shift detail and cover request | `shifts` | `shifts/:assignmentId` | — | `/assignments/{id}`, `/cover-requests/validate`, `POST /cover-requests` | EM-11, EM-13–EM-18 | Planned |
@@ -36,7 +36,7 @@ Status: **Built** (with flow tests) · **Next** (being built) · **Planned**.
 1. **Shell** (1, 2, 14): sign-in, stores, navigation, notifications, hosting. Built.
 2. **Admin setup** (7, 8, then 9): a store can be configured from the web app. Team, Setup and availability periods built.
 3. **Employee availability** (6): real data for the builder. Built, with the first cross-screen journey (`web/src/flows/journeys/`).
-4. **Schedules** (10, 11, 12): the biggest piece.
+4. **Schedules** (10, 11, 12): the biggest piece. The list (10) is built; `schedules/:scheduleId` shows a placeholder until the builder replaces it.
 5. **My shifts, shift detail, covers** (3, 4, 5).
 6. **Settings and messages** (13, 15).
 

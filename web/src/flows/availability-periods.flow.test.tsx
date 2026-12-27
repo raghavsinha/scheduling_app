@@ -21,8 +21,8 @@ async function createPeriod(user: User, from: string, to: string, mode: 'Shifts 
 }
 
 describe('creating periods (AD-21, AD-22, AD-49)', () => {
-  it("is an admin's home, and opens a new period for everyone straight away", async () => {
-    const { user, state } = startApp({ signedInAs: 'alice@example.com', path: `/stores/${IDS.teaShop}` });
+  it('opens a new period for everyone straight away', async () => {
+    const { user, state } = startApp({ signedInAs: 'alice@example.com', path: page });
     expect(await screen.findByRole('heading', { name: 'Availability periods' })).toBeInTheDocument();
     expect(await screen.findByText('No periods yet.')).toBeInTheDocument();
 

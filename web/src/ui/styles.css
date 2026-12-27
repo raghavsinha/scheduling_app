@@ -136,3 +136,9 @@ fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; }
   .topbar > .muted, .topbar > select { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pick-day > strong { width: 40px; flex: none; }
 }
+a.btn { display: inline-flex; align-items: center; text-decoration: none; }
+.stats { display: flex; flex-wrap: wrap; gap: 12px; }
+.stats:empty { display: none; }
+.stat { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); min-width: 160px; }
+.stat strong { font-size: 20px; }
+.indent { margin-left: 26px; }

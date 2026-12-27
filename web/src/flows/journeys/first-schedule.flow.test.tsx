@@ -1,0 +1,63 @@
+/**
+ * Getting ready for the first schedule: the admin asks for availability, an employee answers, the
+ * admin lays out a normal week in Setup, then starts a draft from it on Schedules.
+ * Screens: Schedules (10), Availability periods (9), My availability (6), Setup (8), the new draft (11).
+ * Stories: AD-21, EM-03, AD-16, AD-17, AD-28, AD-29, AD-31.
+ */
+import { screen, within } from '@testing-library/react';
+import { signIn, startApp, topBar } from '@/test/flow';
+
+type User = ReturnType<typeof startApp>['user'];
+const press = async (user: User, name: string) => user.click(await screen.findByRole('button', { name }));
+const go = async (user: User, link: string) => user.click(await within(await screen.findByRole('navigation', { name: 'Main' })).findByRole('link', { name: link }));
+const signOut = async (user: User) => user.click((await topBar()).getByRole('button', { name: 'Sign out' }));
+const cell = async (name: string) => screen.findByRole('cell', { name });
+
+it('goes from asking for availability to a first draft built from a template', async () => {
+  const { user, state } = startApp();
+
+  // Alice lands on Schedules, which is empty, and asks for availability first.
+  await signIn(user, 'alice@example.com');
+  expect(await screen.findByText('No schedules yet. Start one with New schedule.')).toBeInTheDocument();
+  await go(user, 'Availability');
+  await user.type(await screen.findByLabelText('From'), '2030-01-07');
+  await user.type(screen.getByLabelText('To'), '2030-01-13');
+  await press(user, 'Create period');
+  await cell('7 Jan – 13 Jan');
+  await signOut(user);
+
+  // Bob answers.
+  await signIn(user, 'bob@example.com');
+  await user.click(await screen.findByRole('button', { name: 'Morning on Monday, 10:00 to 14:00' }));
+  await press(user, 'Save availability');
+  await screen.findByText('Availability saved.');
+  await signOut(user);
+
+  // Alice sees one answer in, then lays out a normal week: two Teamakers on Monday mornings.
+  await signIn(user, 'alice@example.com');
+  expect((await screen.findByText('Availability answers in')).nextSibling).toHaveTextContent('1 of 4');
+  await go(user, 'Setup');
+  await user.click(await screen.findByRole('tab', { name: 'Weekly templates' }));
+  await press(user, 'New template');
+  await user.type(screen.getByLabelText('New template name'), 'Standard week');
+  await press(user, 'Create');
+  const monday = await cell('Monday Morning');
+  await user.selectOptions(within(monday).getByRole('combobox', { name: 'Add a role to Monday Morning' }), 'Teamaker');
+  await user.selectOptions(within(monday).getByRole('combobox', { name: 'Add a role to Monday Morning' }), 'Teamaker');
+  await press(user, 'Save');
+  await screen.findByText(/^Saved/);
+
+  // Back on Schedules, a one-week draft from that template has Monday's two empty slots.
+  await go(user, 'Schedules');
+  await press(user, 'New schedule');
+  const first = await screen.findByLabelText('First Monday');
+  await user.clear(first);
+  await user.type(first, '2030-01-07');
+  await user.selectOptions(screen.getByLabelText('Weeks'), '1');
+  expect(screen.getByLabelText('Template')).toHaveDisplayValue('Standard week (default)');
+  await press(user, 'Create draft');
+  expect(await screen.findByText('Draft · 1 week · 2 unfilled')).toBeInTheDocument();
+  expect(state.schedules[0].weeks[0].days[0].assignments).toHaveLength(2);
+  await user.click(screen.getByRole('link', { name: '← Schedules' }));
+  expect((await screen.findByText('Unfilled slots in drafts')).nextSibling).toHaveTextContent('2');
+});

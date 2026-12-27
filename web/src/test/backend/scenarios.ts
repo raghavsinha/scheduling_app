@@ -2,7 +2,7 @@
  * Builders for situations on top of the seed (another person, a second store, notifications),
  * so each flow states only what it adds. They write rows the way the real API would.
  */
-import type { Notification, State, Submission, User, UserType } from './seed';
+import { DAYS, type Notification, type Schedule, type State, type Submission, type User, type UserType } from './seed';
 
 let n = 0;
 const id = (prefix: string) => `${prefix}-0000-4000-8000-${String(++n).padStart(12, '0')}`;
@@ -43,5 +43,42 @@ export function addSubmission(state: State, periodId: string, userId: string, an
   const p = state.availabilityPeriods.find((x) => x.id === periodId)!;
   const row: Submission = { id: id('5ab30000'), storeId: p.storeId, availabilityPeriodId: periodId, userId, preferredNumShifts: null, days: [], preferredShifts: [], createdAt: at(), updatedAt: at(), ...answer };
   state.submissions.push(row);
+  return row;
+}
+
+/** A weekly template needing `count` people on Morning as Teamaker on each listed day (every day by default). */
+export function addTemplate(state: State, storeId: string, name: string, count = 1, days: string[] = [...DAYS], isDefault = state.weeklyTemplates.length === 0) {
+  const row = {
+    id: id('7e3e0000'), storeId, name, isDefault, archived: false, createdAt: at(), updatedAt: at(),
+    requirements: days.map((dayOfWeek) => ({ id: id('7e3f0000'), shiftTypeId: state.shiftTypes[0].id, workTypeId: state.workTypes[0].id, dayOfWeek: dayOfWeek as (typeof DAYS)[number], requiredCount: count })),
+  };
+  state.weeklyTemplates.push(row);
+  return row;
+}
+
+/**
+ * A schedule over the given Mondays, one Morning Teamaker slot a day, held by `people[weekday]`
+ * (Monday first; null or missing leaves it empty). Published ones carry a revision.
+ */
+export function addSchedule(state: State, storeId: string, mondays: string[], options: { status?: Schedule['status']; people?: Array<string | null>; revision?: number; publishedAt?: string } = {}) {
+  const status = options.status ?? 'DRAFT';
+  const published = status !== 'DRAFT' || options.publishedAt ? options.publishedAt ?? at() : null;
+  const admin = state.memberships.find((m) => m.storeId === storeId && m.userType === 'ADMIN')!.userId;
+  const workType = state.workTypes.find((w) => w.storeId === storeId)!;
+  const shiftType = state.shiftTypes.find((t) => t.storeId === storeId)!;
+  const addDay = (monday: string, i: number) => { const d = new Date(`${monday}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + i); return d.toISOString().slice(0, 10); };
+  const row: Schedule = {
+    id: id('5c4e0000'), storeId, status, createdBy: admin, publishedBy: published ? admin : null, publishedAt: published,
+    createdAt: at(), updatedAt: at(), draftNote: null, hasUnpublishedChanges: !published,
+    revision: published ? { number: options.revision ?? 1, note: null, publishedBy: admin, publishedAt: published } : null,
+    weeks: mondays.map((monday) => ({
+      id: id('3eec0000'), weekStartDate: monday, weeklyTemplateId: null,
+      days: DAYS.map((dayOfWeek, i) => ({
+        id: id('0da90000'), date: addDay(monday, i), dayOfWeek, adminNotes: null, employeeNotes: null,
+        assignments: [{ id: id('a5510000'), userId: options.people?.[i] ?? null, workType, shiftType, startTime: '10:00', endTime: '14:00', assignedBy: null, createdAt: at(), updatedAt: at() }],
+      })),
+    })),
+  };
+  state.schedules.push(row);
   return row;
 }

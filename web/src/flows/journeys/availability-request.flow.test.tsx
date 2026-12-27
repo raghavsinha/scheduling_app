@@ -19,8 +19,9 @@ const morning = (day: string) => screen.findByRole('button', { name: `Morning on
 it('goes from an open period to answers, a reminder and a closed period', async () => {
   const { user, state } = startApp();
 
-  // Alice, the admin, opens a period. Her home in the store is Availability periods.
+  // Alice, the admin, opens a period.
   await signIn(user, 'alice@example.com');
+  await go(user, 'Availability');
   await screen.findByRole('heading', { name: 'Availability periods' });
   await user.type(screen.getByLabelText('From'), '2027-01-04');
   await user.type(screen.getByLabelText('To'), '2027-01-31');
@@ -44,6 +45,7 @@ it('goes from an open period to answers, a reminder and a closed period', async 
 
   // Alice sees Bob's answer and reminds the two who haven't answered.
   await signIn(user, 'alice@example.com');
+  await go(user, 'Availability');
   const row = (await screen.findByRole('cell', { name: '4 Jan – 31 Jan' })).closest('tr')!;
   await waitFor(() => expect(within(row).getByText('1 of 4')).toBeInTheDocument());
   const submitted = await screen.findByRole('region', { name: 'Submitted' });
@@ -64,6 +66,7 @@ it('goes from an open period to answers, a reminder and a closed period', async 
 
   // Alice closes the period with two answers in.
   await signIn(user, 'alice@example.com');
+  await go(user, 'Availability');
   const closing = (await screen.findByRole('cell', { name: '4 Jan – 31 Jan' })).closest('tr')!;
   await waitFor(() => expect(within(closing).getByText('2 of 4')).toBeInTheDocument());
   await press(user, 'Close 4 Jan – 31 Jan');

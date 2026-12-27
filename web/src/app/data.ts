@@ -42,6 +42,15 @@ export function useShiftTypes(includeArchived = false) {
   });
 }
 
+/** Weekly templates (archived ones only when asked). */
+export function useTemplates(includeArchived = false) {
+  const api = useApi();
+  const { storeId } = useStore();
+  return useQuery({
+    queryKey: [...storeKeys.templates(storeId), { includeArchived }],
+    queryFn: () => unwrap(api.GET('/stores/{storeId}/weekly-templates', { params: { path: { storeId }, query: includeArchived ? { includeArchived: 'true' } : {} } })),
+  });
+}
 /** Every availability period, newest first. */
 export function usePeriods() {
   const api = useApi();
@@ -66,5 +75,6 @@ export function useSubmissions(availabilityPeriodId: string | undefined) {
 export type Member = NonNullable<ReturnType<typeof useMembers>['data']>[number];
 export type WorkType = NonNullable<ReturnType<typeof useWorkTypes>['data']>[number];
 export type ShiftType = NonNullable<ReturnType<typeof useShiftTypes>['data']>[number];
+export type Template = NonNullable<ReturnType<typeof useTemplates>['data']>[number];
 export type Period = NonNullable<ReturnType<typeof usePeriods>['data']>[number];
 export type Submission = NonNullable<ReturnType<typeof useSubmissions>['data']>[number];

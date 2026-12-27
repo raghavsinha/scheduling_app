@@ -3,6 +3,7 @@ import { storesModule } from '@/modules/stores';
 import { notificationsModule } from '@/modules/notifications';
 import { teamModule } from '@/modules/team';
 import { setupModule } from '@/modules/setup';
+import { schedulesModule } from '@/modules/schedules';
 import { availabilityAdminModule } from '@/modules/availability-admin';
 import { availabilityModule } from '@/modules/availability';
 
@@ -12,6 +13,7 @@ import { availabilityModule } from '@/modules/availability';
  */
 export const modules: AppModule[] = [
   storesModule,
+  schedulesModule,
   availabilityAdminModule,
   teamModule,
   setupModule,

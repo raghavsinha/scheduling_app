@@ -1171,8 +1171,8 @@ Each file starts with single-step checks and builds to a full journey. Test name
 |---|---|
 | SH-01 Sign in | `access`: visitor sees sign-in only; one-store employee goes straight in; new owner's first visit. `sign-in`: password sign-in, wrong password refused, email case ignored |
 | SH-02 Invited account | `sign-in`: an invited person signs up and lands in the store they were added to, with no duplicate person |
-| SH-03 Account without a store | `access`: empty state and create-a-store; new owner's first visit. `sign-in`: create account, weak password and wrong code refused, resend code, existing email refused, unconfirmed account sent to the code step |
-| SH-05 Sign out and recover | `access`: back to sign-in, next person sees none of the last person's stores; new owner signs out and back in. `sign-in`: forgotten password reset by code; temporary password must be changed |
+| SH-03 Account without a store | `access`: empty state and create-a-store; new owner's first visit. `sign-in`: create account, mistyped confirmation, weak password and wrong code refused, the chosen password works after signing out, resend code, existing email refused, unconfirmed account sent to the code step |
+| SH-05 Sign out and recover | `access`: back to sign-in, next person sees none of the last person's stores; new owner signs out and back in. `sign-in`: forgotten password reset by code; temporary password must be changed; someone with no store signs out from the picker |
 | SH-07 View and switch stores | `access`: one store skips the picker; several stores show roles; top-bar switcher |
 | SH-08 Store details and access | `access`: the store name is always in the top bar; a link to someone else's store goes back to your own |
 | SH-09 Create my own store | `access`: name required and trimmed, creator owns it; an employee elsewhere creates and administers their own |

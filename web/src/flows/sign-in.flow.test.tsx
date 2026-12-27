@@ -21,6 +21,11 @@ const signIn = async (user: User, email: string, password: string) => {
   await fill(user, /^Password/, password);
   await press(user, 'Sign in');
 };
+/** Types a new password and its confirmation. */
+const newPassword = async (user: User, label: RegExp, value: string) => {
+  await fill(user, label, value);
+  await fill(user, 'Confirm password', value);
+};
 const inStore = (storeId: string) => waitFor(() => expect(window.location.pathname).toMatch(new RegExp(`^/stores/${storeId}`)));
 
 describe('signing in with a password (SH-01)', () => {
@@ -48,11 +53,17 @@ describe('creating an account (SH-03, SH-02)', () => {
     await press(user, 'Create an account');
     await fill(user, 'Name', 'Erin Walsh');
     await fill(user, 'Email', 'erin@example.com');
-    await fill(user, /^Password/, 'short1');
+    await newPassword(user, /^Password/, 'short1');
     await press(user, 'Create account');
     expect(screen.queryByRole('heading', { name: 'Confirm your email' })).not.toBeInTheDocument(); // too short: the form or the pool refuses it
 
     await fill(user, /^Password/, 'erinspassword1');
+    await fill(user, 'Confirm password', 'erinspasword1'); // a typo would lock her out
+    await press(user, 'Create account');
+    expect(await screen.findByRole('alert')).toHaveTextContent("The passwords don't match.");
+    expect(cognito.pool.has('erin@example.com')).toBe(false);
+
+    await newPassword(user, /^Password/, 'erinspassword1');
     await press(user, 'Create account');
     expect(await screen.findByRole('status')).toHaveTextContent('We sent a code to erin@example.com.');
 
@@ -65,6 +76,11 @@ describe('creating an account (SH-03, SH-02)', () => {
     await fill(user, /^Code/, cognito.lastCode('erin@example.com'));
     await press(user, 'Confirm');
     expect(await screen.findByText(/You aren't in any store yet/)).toBeInTheDocument();
+
+    // The password she chose is the one that works next time. The picker has its own Sign out.
+    await press(user, 'Sign out');
+    await signIn(user, 'erin@example.com', 'erinspassword1');
+    expect(await screen.findByText(/You aren't in any store yet/)).toBeInTheDocument();
   });
 
   it('refuses an email that already has an account', async () => {
@@ -72,7 +88,7 @@ describe('creating an account (SH-03, SH-02)', () => {
     await press(user, 'Create an account');
     await fill(user, 'Name', 'Bob again');
     await fill(user, 'Email', 'bob@example.com');
-    await fill(user, /^Password/, 'anotherpass1');
+    await newPassword(user, /^Password/, 'anotherpass1');
     await press(user, 'Create account');
     expect(await screen.findByRole('alert')).toHaveTextContent('An account with the given email already exists.');
   });
@@ -86,7 +102,7 @@ describe('creating an account (SH-03, SH-02)', () => {
     await press(user, 'Create an account');
     await fill(user, 'Name', 'Erin Walsh');
     await fill(user, 'Email', 'erin@example.com');
-    await fill(user, /^Password/, 'erinspassword1');
+    await newPassword(user, /^Password/, 'erinspassword1');
     await press(user, 'Create account');
     await fill(user, /^Code/, cognito.lastCode('erin@example.com'));
     await press(user, 'Confirm');
@@ -115,7 +131,7 @@ describe('getting back in (SH-05)', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('If bob@example.com has an account, we sent it a code.');
 
     await fill(user, /^Code/, cognito.lastCode('bob@example.com'));
-    await fill(user, /^New password/, 'bobsnewpassword1');
+    await newPassword(user, /^New password/, 'bobsnewpassword1');
     await press(user, 'Change password');
     await inStore(IDS.teaShop);
     expect(cognito.pool.get('bob@example.com')!.password).toBe('bobsnewpassword1');
@@ -129,7 +145,7 @@ describe('getting back in (SH-05)', () => {
 
     await signIn(user, 'frank@example.com', 'temporary1234');
     expect(await screen.findByRole('heading', { name: 'Choose a new password' })).toBeInTheDocument();
-    await fill(user, /^New password/, 'franksownpass1');
+    await newPassword(user, /^New password/, 'franksownpass1');
     await press(user, 'Set password');
     expect(await screen.findByText(/You aren't in any store yet/)).toBeInTheDocument();
   });

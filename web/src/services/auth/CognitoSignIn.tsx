@@ -25,13 +25,16 @@ export function CognitoSignIn({ client, onSignedIn }: { client: CognitoClient; o
   const [mode, setMode] = useState<Mode>('signIn');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [repeat, setRepeat] = useState('');
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const go = (next: Mode, message = '') => { setMode(next); setNotice(message); setError(''); setCode(''); };
+  const go = (next: Mode, message = '') => { setMode(next); setNotice(message); setError(''); setCode(''); setRepeat(''); };
+  /** A new password is typed twice: it's hidden, and a typo would lock the person out. */
+  const checkRepeat = () => { if (password !== repeat) throw new Error("The passwords don't match."); };
 
   /** Moves on from whatever step sign-in reached. */
   async function after(step: SignInStep) {
@@ -57,9 +60,12 @@ export function CognitoSignIn({ client, onSignedIn }: { client: CognitoClient; o
   const emailField = <Field label="Email"><TextInput type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>;
   const codeField = <Field label="Code" hint="Check your email, including spam."><TextInput inputMode="numeric" autoComplete="one-time-code" required value={code} onChange={(e) => setCode(e.target.value)} /></Field>;
   const passwordField = (label: string, isNew: boolean) => (
-    <Field label={label} hint={isNew ? PASSWORD_HINT : undefined}>
-      <TextInput type="password" autoComplete={isNew ? 'new-password' : 'current-password'} required minLength={isNew ? 10 : undefined} value={password} onChange={(e) => setPassword(e.target.value)} />
-    </Field>
+    <>
+      <Field label={label} hint={isNew ? PASSWORD_HINT : undefined}>
+        <TextInput type="password" autoComplete={isNew ? 'new-password' : 'current-password'} required minLength={isNew ? 10 : undefined} value={password} onChange={(e) => setPassword(e.target.value)} />
+      </Field>
+      {isNew && <Field label="Confirm password"><TextInput type="password" autoComplete="new-password" required value={repeat} onChange={(e) => setRepeat(e.target.value)} /></Field>}
+    </>
   );
   const back = <Button variant="link" onClick={() => go('signIn')}>Back to sign in</Button>;
 
@@ -74,6 +80,7 @@ export function CognitoSignIn({ client, onSignedIn }: { client: CognitoClient; o
       title: 'Create an account', submitLabel: 'Create account',
       body: <><Field label="Name"><TextInput autoComplete="name" required value={name} onChange={(e) => setName(e.target.value)} /></Field>{emailField}{passwordField('Password', true)}</>,
       onSubmit: submit(async () => {
+        checkRepeat();
         await client.signUp(email.trim(), password, name.trim());
         go('confirm', `We sent a code to ${email.trim()}.`);
       }),
@@ -103,6 +110,7 @@ export function CognitoSignIn({ client, onSignedIn }: { client: CognitoClient; o
       title: 'Choose a new password', submitLabel: 'Change password',
       body: <>{codeField}{passwordField('New password', true)}</>,
       onSubmit: submit(async () => {
+        checkRepeat();
         await client.confirmResetPassword(email.trim(), code.trim(), password);
         await after(await client.signIn(email.trim(), password));
       }),
@@ -111,7 +119,7 @@ export function CognitoSignIn({ client, onSignedIn }: { client: CognitoClient; o
     newPassword: {
       title: 'Choose a new password', submitLabel: 'Set password',
       body: passwordField('New password', true),
-      onSubmit: submit(async () => after(await client.confirmNewPassword(password))),
+      onSubmit: submit(async () => { checkRepeat(); await after(await client.confirmNewPassword(password)); }),
     },
   };
   const current = screens[mode];

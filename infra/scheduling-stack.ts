@@ -169,7 +169,9 @@ export class SchedulingStack extends Stack {
     } });
     const integration = new HttpLambdaIntegration('ApiIntegration', apiFunction);
     api.addRoutes({ path: '/health', methods: [HttpMethod.GET], integration, authorizer: new HttpNoneAuthorizer() });
-    api.addRoutes({ path: '/{proxy+}', methods: [HttpMethod.ANY], integration });
+    // Every method but OPTIONS: an ANY route would send CORS preflights (which carry no token) to the JWT
+    // authorizer and fail them with 401. With no OPTIONS route, API Gateway answers preflights itself.
+    api.addRoutes({ path: '/{proxy+}', methods: [HttpMethod.GET, HttpMethod.POST, HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE], integration });
     // Cost guard: a runaway client gets 429s from the gateway instead of running Lambdas.
     const stage = api.defaultStage!.node.defaultChild as CfnStage;
     stage.defaultRouteSettings = { throttlingRateLimit: 10, throttlingBurstLimit: 20 };

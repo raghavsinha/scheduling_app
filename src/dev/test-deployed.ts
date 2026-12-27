@@ -64,6 +64,7 @@ async function main() {
   const webConfig = await (await fetch(`${outputs.WebUrl}/config.json`)).json() as { apiUrl?: string; auth?: { userPoolClientId?: string } };
   assert(webConfig.apiUrl === outputs.ApiUrl && webConfig.auth?.userPoolClientId === outputs.UserPoolClientId, 'config.json should point at this stack.');
   const preflight = await fetch(`${outputs.ApiUrl}/me`, { method: 'OPTIONS', headers: { origin: outputs.WebUrl, 'access-control-request-method': 'GET', 'access-control-request-headers': 'authorization' } });
+  assert(preflight.ok, `The CORS preflight should succeed, got ${preflight.status} (an ANY route sends it to the JWT authorizer).`);
   assert(preflight.headers.get('access-control-allow-origin') === outputs.WebUrl, 'The API should allow the web app origin (CORS).');
   console.log(`  ok  ${outputs.WebUrl} serves the app, deep links, config.json and passes CORS`);
 

@@ -11,6 +11,7 @@ import { createDevAuth, DEV_AUTH_KEY } from '@/services/auth/dev';
 import { createApi } from '@/services/api';
 import { createFakeBackend } from './backend/server';
 import { seedState, type State } from './backend/seed';
+import { createFakeCognito } from './cognito';
 
 class MemoryStorage implements Storage {
   private items = new Map<string, string>();
@@ -29,17 +30,20 @@ export interface FlowOptions {
   signedInAs?: string;
   /** Starting address. */
   path?: string;
+  /** Sign in through the Cognito screen against a fake user pool, instead of the local dev screen. */
+  cognito?: boolean;
 }
 
-export function startApp({ state = seedState(), signedInAs, path = '/' }: FlowOptions = {}) {
+export function startApp({ state = seedState(), signedInAs, path = '/', cognito: useCognito }: FlowOptions = {}) {
   window.history.replaceState(null, '', path);
   const storage = new MemoryStorage();
   if (signedInAs) storage.setItem(DEV_AUTH_KEY, signedInAs);
-  const auth = createDevAuth(storage);
+  const cognito = useCognito ? createFakeCognito(state, storage) : undefined;
+  const auth = cognito?.auth ?? createDevAuth(storage);
   const backend = createFakeBackend(state);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(<App services={{ auth, api: createApi('http://api.test', auth, backend.fetch) }} modules={modules} queryClient={queryClient} />);
-  return { user: userEvent.setup(), backend, state };
+  return { user: userEvent.setup(), backend, state, cognito: cognito! };
 }
 
 /** Signs in through the dev sign-in screen, the way a person would. */

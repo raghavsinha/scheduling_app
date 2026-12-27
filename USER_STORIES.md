@@ -77,9 +77,9 @@ As a user, I want to sign in with my email using the application's authenticatio
 - Cognito owns authentication; the production API accepts authenticated identity from API Gateway, not client-supplied user IDs or local development headers.
 - A verified email is required to establish a new identity or claim a pre-created user record.
 - An unauthenticated user cannot access protected resources.
-- The web app uses Amplify's ready-made sign-in against the deployed user pool (sign in, sign up with name and email, emailed code, forgotten password). Locally it signs in by email against the development server.
+- The web app has its own sign-in screen backed by the deployed user pool (sign in, sign up with name and email, emailed code, forgotten password, new password for admin-created accounts). Locally it signs in by email against the development server.
 
-#### SH-02 — Activate an invited account · Backend ready
+#### SH-02 — Activate an invited account · UI built
 As an invited staff member, I want my first sign-in to connect me to the account my manager already set up, so that my memberships and qualifications are available immediately.
 
 **Acceptance criteria**
@@ -109,7 +109,7 @@ As a user, I want to see my name, email, optional phone number and current store
 As a user, I want to sign out, recover forgotten credentials and complete required email verification, so that I can manage access to my account securely.
 
 **Acceptance criteria**
-- The web app integrates Cognito sign-in, sign-out, recovery and verification through Amplify's screens.
+- The web app's own sign-in screen handles Cognito sign-in, recovery (emailed code, new password) and email verification (with resending the code); signing out is in the top bar.
 - Signing out clears locally held session credentials and protected views.
 - Expired sessions can be renewed or require sign-in again; prior account data must not be displayed to a different user.
 - Recovery must not create a second scheduling account for an already-linked identity.
@@ -1163,15 +1163,16 @@ The checklist reflects the state of the repository on the date at the top. Infra
 
 ## 10. Frontend flow tests
 
-Flow tests (`web/src/flows/*.flow.test.tsx`, run with `npm test --prefix web`) drive the real web app the way a person does: they sign in through the dev sign-in screen, click and type, and check what's on screen. Only the network is replaced, by an in-memory backend (`web/src/test/backend/`) that starts from the same data as `prisma/seed.ts` (Sample Tea Shop: Alice the owner and admin; Bob, Carol and David employees; Teamaker, which Carol isn't qualified for; Morning, 10:00–14:00 daily). It enforces the API's sign-in, store-membership and admin rules, keeps state so a flow sees its own results, and is typed against the generated API contract so it can't drift from the real routes. Scenario helpers add what a flow needs on top of the seed (another person, a second store, notifications).
+Flow tests (`web/src/flows/*.flow.test.tsx`, run with `npm test --prefix web`) drive the real web app the way a person does: they sign in through the dev sign-in screen (or the Cognito screen against a fake user pool), click and type, and check what's on screen. Only the network is replaced, by an in-memory backend (`web/src/test/backend/`) that starts from the same data as `prisma/seed.ts` (Sample Tea Shop: Alice the owner and admin; Bob, Carol and David employees; Teamaker, which Carol isn't qualified for; Morning, 10:00–14:00 daily). It enforces the API's sign-in, store-membership and admin rules, keeps state so a flow sees its own results, and is typed against the generated API contract so it can't drift from the real routes. Scenario helpers add what a flow needs on top of the seed (another person, a second store, notifications).
 
 Each file starts with single-step checks and builds to a full journey. Test names carry story IDs. A story is **UI built** once a flow test covers it.
 
 | Story | Flow tests |
 |---|---|
-| SH-01 Sign in | `access`: visitor sees sign-in only; one-store employee goes straight in; new owner's first visit |
-| SH-03 Account without a store | `access`: empty state and create-a-store; new owner's first visit |
-| SH-05 Sign out | `access`: back to sign-in, next person sees none of the last person's stores; new owner signs out and back in |
+| SH-01 Sign in | `access`: visitor sees sign-in only; one-store employee goes straight in; new owner's first visit. `sign-in`: password sign-in, wrong password refused, email case ignored |
+| SH-02 Invited account | `sign-in`: an invited person signs up and lands in the store they were added to, with no duplicate person |
+| SH-03 Account without a store | `access`: empty state and create-a-store; new owner's first visit. `sign-in`: create account, weak password and wrong code refused, resend code, existing email refused, unconfirmed account sent to the code step |
+| SH-05 Sign out and recover | `access`: back to sign-in, next person sees none of the last person's stores; new owner signs out and back in. `sign-in`: forgotten password reset by code; temporary password must be changed |
 | SH-07 View and switch stores | `access`: one store skips the picker; several stores show roles; top-bar switcher |
 | SH-08 Store details and access | `access`: the store name is always in the top bar; a link to someone else's store goes back to your own |
 | SH-09 Create my own store | `access`: name required and trimmed, creator owns it; an employee elsewhere creates and administers their own |

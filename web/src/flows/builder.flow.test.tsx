@@ -61,7 +61,7 @@ describe('filling slots (AD-34, AD-35, AD-36)', () => {
     await user.click(await slot(/^Monday Morning Teamaker: empty/));
     await user.click(await within(await panel()).findByRole('button', { name: 'Assign Carol Patel anyway' }));
     expect(await slot('Monday Morning Teamaker: Carol Patel (has issues)')).toBeInTheDocument();
-    expect(mondaySlot(schedule).userId).toBe(IDS.carol);
+    await waitFor(() => expect(mondaySlot(schedule).userId).toBe(IDS.carol)); // the earlier issue can still be showing before the save lands
     expect(await within(await panel()).findByRole('list', { name: 'Issues with this slot' })).toHaveTextContent("Carol Patel isn't qualified as a Teamaker.");
   });
 });

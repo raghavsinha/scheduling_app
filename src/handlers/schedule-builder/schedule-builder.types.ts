@@ -19,7 +19,7 @@ export interface ScheduleBuilderView {
   employees: Array<{userId:string;name:string;email:string;phoneNumber:string|null;userType:'ADMIN'|'EMPLOYEE'}>;
 }
 export interface ScheduleValidationIssue {
-  code: 'UNFILLED_ASSIGNMENT'|'EMPLOYEE_NOT_ACTIVE'|'EMPLOYEE_NOT_QUALIFIED'|'OVERLAPPING_ASSIGNMENTS'|'OUTSIDE_AVAILABILITY'|'EMPLOYEE_NOT_PREFERRED';
+  code: 'UNFILLED_ASSIGNMENT'|'WORK_TYPE_NOT_ALLOWED'|'EMPLOYEE_NOT_ACTIVE'|'EMPLOYEE_NOT_QUALIFIED'|'OVERLAPPING_ASSIGNMENTS'|'OUTSIDE_AVAILABILITY'|'EMPLOYEE_NOT_PREFERRED';
   level: 'ERROR'|'WARNING';
   message: string;
   assignmentId: string;

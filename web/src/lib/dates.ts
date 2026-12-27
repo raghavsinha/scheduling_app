@@ -7,6 +7,7 @@ const fmt = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en
 const dayMonth = fmt({ day: 'numeric', month: 'short' });
 const dayMonthYear = fmt({ day: 'numeric', month: 'short', year: 'numeric' });
 const weekdayDayMonth = fmt({ weekday: 'short', day: 'numeric', month: 'short' });
+const longWeekdayDayMonth = fmt({ weekday: 'long', day: 'numeric', month: 'short' });
 
 /** "5 Jan – 1 Feb", with years only when the range crosses one ("29 Dec 2026 – 4 Jan 2027"). */
 export function formatRange(start: string, end: string): string {
@@ -16,6 +17,13 @@ export function formatRange(start: string, end: string): string {
 
 /** "Mon 5 Jan". */
 export const formatDay = (date: string) => weekdayDayMonth.format(parse(date)).replace(',', '');
+/** "Monday 5 Jan". */
+export const formatLongDay = (date: string) => longWeekdayDayMonth.format(parse(date)).replace(',', '');
+/** "10:00" -> "10:00 AM", "16:30" -> "4:30 PM". */
+export function format12(time: string): string {
+  const h = Number(time.slice(0, 2));
+  return `${h % 12 || 12}:${time.slice(3, 5)} ${h < 12 ? 'AM' : 'PM'}`;
+}
 
 /** Every date from start to end, inclusive. */
 export function datesBetween(start: string, end: string): string[] {

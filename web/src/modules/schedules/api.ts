@@ -18,6 +18,9 @@ export function useSchedules(archived = false) {
 export type Schedule = NonNullable<ReturnType<typeof useSchedules>['data']>[number];
 export type WeekRequest = { weekStartDate: string; weeklyTemplateId?: string | null; copyFromWeekId?: string | null };
 
+export type Day = Schedule['weeks'][number]['days'][number];
+export type Assignment = Day['assignments'][number];
+
 export function useSchedule(scheduleId: string) {
   const api = useApi();
   const { storeId } = useStore();
@@ -53,3 +56,59 @@ export function scheduleRange(s: Pick<Schedule, 'weeks'>) {
   return span ? formatRange(span.start, span.end) : 'No weeks';
 }
 export const unfilled = (s: Pick<Schedule, 'weeks'>) => s.weeks.flatMap((w) => w.days.flatMap((d) => d.assignments)).filter((a) => !a.userId).length;
+
+/** What the validation check found: errors and warnings, never a gate. */
+export function useValidation(scheduleId: string) {
+  const api = useApi();
+  const { storeId } = useStore();
+  return useQuery({
+    queryKey: [...scheduleKeys.all(storeId), 'validation', scheduleId],
+    queryFn: () => unwrap(api.GET('/stores/{storeId}/schedules/{scheduleId}/validation', { params: { path: { storeId, scheduleId } } })),
+  });
+}
+export type Issue = NonNullable<ReturnType<typeof useValidation>['data']>['errors'][number];
+
+/** Who can take a slot, with stars and reasons. */
+export function useEligibility(assignmentId: string | undefined) {
+  const api = useApi();
+  const { storeId } = useStore();
+  return useQuery({
+    enabled: Boolean(assignmentId),
+    queryKey: [...scheduleKeys.all(storeId), 'eligibility', assignmentId],
+    queryFn: () => unwrap(api.GET('/stores/{storeId}/assignments/{assignmentId}/eligibility', { params: { path: { storeId, assignmentId: assignmentId! } } })),
+  });
+}
+export type Candidate = NonNullable<ReturnType<typeof useEligibility>['data']>[number];
+
+export function useRevisions(scheduleId: string) {
+  const api = useApi();
+  const { storeId } = useStore();
+  return useQuery({
+    queryKey: [...scheduleKeys.all(storeId), 'revisions', scheduleId],
+    queryFn: () => unwrap(api.GET('/stores/{storeId}/schedules/{scheduleId}/revisions', { params: { path: { storeId, scheduleId } } })),
+  });
+}
+
+type SlotBody = { userId?: string | null; workTypeId?: string; shiftTypeId?: string | null; startTime?: string; endTime?: string };
+/** Every builder edit saves straight away; each refreshes the schedule, its validation and eligibility. */
+export function useBuilderActions(scheduleId: string, onSaved: () => void) {
+  const api = useApi();
+  const { storeId } = useStore();
+  const queryClient = useQueryClient();
+  const onSuccess = () => { onSaved(); return queryClient.invalidateQueries({ queryKey: scheduleKeys.all(storeId) }); };
+  const schedule = { params: { path: { storeId, scheduleId } } };
+  return {
+    update: useMutation({ onSuccess, mutationFn: ({ slot, ...body }: SlotBody & { slot: Assignment }) =>
+      unwrap(api.PATCH('/stores/{storeId}/assignments/{assignmentId}', { params: { path: { storeId, assignmentId: slot.id } }, body: { ...body, expectedUpdatedAt: slot.updatedAt } })) }),
+    add: useMutation({ onSuccess, mutationFn: ({ scheduleDayId, ...body }: Required<Pick<SlotBody, 'workTypeId' | 'startTime' | 'endTime'>> & SlotBody & { scheduleDayId: string }) =>
+      unwrap(api.POST('/stores/{storeId}/schedule-days/{scheduleDayId}/assignments', { params: { path: { storeId, scheduleDayId } }, body })) }),
+    remove: useMutation({ onSuccess, mutationFn: (slot: Assignment) =>
+      unwrap(api.DELETE('/stores/{storeId}/assignments/{assignmentId}', { params: { path: { storeId, assignmentId: slot.id }, query: { expectedUpdatedAt: slot.updatedAt } } })) }),
+    saveNote: useMutation({ onSuccess, mutationFn: (draftNote: string | null) =>
+      unwrap(api.PATCH('/stores/{storeId}/schedules/{scheduleId}', { ...schedule, body: { draftNote } })) }),
+    publish: useMutation({ onSuccess, mutationFn: (note: string | null) =>
+      unwrap(api.POST('/stores/{storeId}/schedules/{scheduleId}/publish', { ...schedule, body: { note } })) }),
+    addWeek: useMutation({ onSuccess, mutationFn: (week: WeekRequest) =>
+      unwrap(api.POST('/stores/{storeId}/schedules/{scheduleId}/weeks', { ...schedule, body: week })) }),
+  };
+}

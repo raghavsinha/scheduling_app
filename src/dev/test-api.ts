@@ -214,8 +214,12 @@ async function main() {
   await req('assign david to Tuesday', 200, 'PATCH', `${S}/assignments/${tueSlot.id}`, alice, { userId: david });
   const wedShift = await req('add a Wednesday shift for bob', 201, 'POST', `${S}/schedule-days/${wed.id}/assignments`, alice,
     { userId: bob, workTypeId: teamaker.id, startTime: '09:00', endTime: '13:00' });
-  await req('overlapping shift is rejected', 400, 'POST', `${S}/schedule-days/${wed.id}/assignments`, alice,
+  // Admins may break rules: an overlapping shift is saved, and validation reports it.
+  const clash = await req('overlapping shift is saved', 201, 'POST', `${S}/schedule-days/${wed.id}/assignments`, alice,
     { userId: bob, workTypeId: teamaker.id, startTime: '12:00', endTime: '16:00' });
+  const flagged = await req('validation reports the overlap', 200, 'GET', `${SC}/validation`, alice);
+  assert(flagged.errors.some((e: any) => e.code === 'OVERLAPPING_ASSIGNMENTS' && e.assignmentId === clash.id), 'The overlap should be reported.');
+  await req('remove the overlapping shift', 204, 'DELETE', `${S}/assignments/${clash.id}`, alice);
   const extra = await req('add an extra slot', 201, 'POST', `${S}/schedule-days/${wed.id}/assignments`, alice,
     { workTypeId: teamaker.id, startTime: '14:00', endTime: '18:00' });
   await req('get the extra slot', 200, 'GET', `${S}/assignments/${extra.id}`, bob);

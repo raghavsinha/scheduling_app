@@ -34,10 +34,18 @@ describe('Assignment handlers',()=>{
     expect(a.userId).toBeNull();
     expect(db.storeUserWorkType.findFirst).not.toHaveBeenCalled();
   });
-  it('rejects overlap for assigned employees',async()=>{
+  it('saves a rule-breaking assignment (unqualified, overlapping): validation reports it instead',async()=>{
     db.storeUser.findUnique.mockResolvedValueOnce(membership as any).mockResolvedValueOnce({ ...membership,userId:'employee',userType:UserType.EMPLOYEE} as any);
+    db.storeUserWorkType.findFirst.mockResolvedValue(null);
     db.shiftAssignment.findFirst.mockResolvedValue({id:'other'} as any);
-    await expect(createAssignment(db,{storeId:'store',scheduleDayId:'day',actorUserId:'admin',userId:'employee',workTypeId:'work',startTime:'10:00',endTime:'14:00'})).rejects.toBeInstanceOf(ValidationError);
+    db.shiftAssignment.create.mockResolvedValue({...assignment,workType:{id:'work',storeId:'store',name:'Teamaker',description:null,displayOrder:0,archived:false},shiftType:null,assignedBy:'admin',createdAt:new Date(),updatedAt:new Date()} as any);
+    await createAssignment(db,{storeId:'store',scheduleDayId:'day',actorUserId:'admin',userId:'employee',workTypeId:'work',startTime:'10:00',endTime:'14:00'});
+    expect(db.shiftAssignment.create).toHaveBeenCalled();
+  });
+  it('still refuses someone who is not an active member',async()=>{
+    db.storeUser.findUnique.mockResolvedValueOnce(membership as any).mockResolvedValueOnce(null);
+    await expect(createAssignment(db,{storeId:'store',scheduleDayId:'day',actorUserId:'admin',userId:'stranger',workTypeId:'work',startTime:'10:00',endTime:'14:00'})).rejects.toThrow();
+    expect(db.shiftAssignment.create).not.toHaveBeenCalled();
   });
   it('blocks editing an archived schedule',async()=>{
     db.shiftAssignment.findFirst.mockResolvedValue(assignment as any);
@@ -64,12 +72,12 @@ describe('Assignment handlers',()=>{
     expect((db.notification.createMany.mock.calls[0][0] as any).data[0]).toEqual(expect.objectContaining({recipientUserId:'employee',type:'COVER_REQUEST_CLOSED'}));
     expect(db.coverRequest.updateMany.mock.invocationCallOrder[0]).toBeLessThan(db.shiftAssignment.deleteMany.mock.invocationCallOrder[0]);
   });
-  it("refuses a slot whose work type the shift type doesn't allow",async()=>{
+  it('only refuses archived or foreign shift types: allowed roles are a validation issue',async()=>{
     const db=createMockDatabase();
+    db.shiftType.findFirst.mockResolvedValue(null);
+    await expect(validateShiftType(db,'store','gone')).rejects.toThrow('Shift type does not belong to this store or is archived.');
     db.shiftType.findFirst.mockResolvedValue({id:'opening'} as any);
-    db.shiftTypeWorkType.findUnique.mockResolvedValue(null);
-    await expect(validateShiftType(db,'store','opening','baker')).rejects.toThrow("This work type isn't allowed on this shift type.");
-    db.shiftTypeWorkType.findUnique.mockResolvedValue({shiftTypeId:'opening',workTypeId:'tea'} as any);
-    await expect(validateShiftType(db,'store','opening','tea')).resolves.toEqual({id:'opening'});
+    await expect(validateShiftType(db,'store','opening')).resolves.toEqual({id:'opening'});
+    expect(db.shiftTypeWorkType.findUnique).not.toHaveBeenCalled();
   });
 });

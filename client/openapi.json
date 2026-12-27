@@ -10274,6 +10274,7 @@
                             "type": "string",
                             "enum": [
                               "UNFILLED_ASSIGNMENT",
+                              "WORK_TYPE_NOT_ALLOWED",
                               "EMPLOYEE_NOT_ACTIVE",
                               "EMPLOYEE_NOT_QUALIFIED",
                               "OVERLAPPING_ASSIGNMENTS",
@@ -10328,6 +10329,7 @@
                             "type": "string",
                             "enum": [
                               "UNFILLED_ASSIGNMENT",
+                              "WORK_TYPE_NOT_ALLOWED",
                               "EMPLOYEE_NOT_ACTIVE",
                               "EMPLOYEE_NOT_QUALIFIED",
                               "OVERLAPPING_ASSIGNMENTS",

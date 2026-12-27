@@ -3571,7 +3571,7 @@ export interface paths {
                             valid: boolean;
                             errors: {
                                 /** @enum {string} */
-                                code: "UNFILLED_ASSIGNMENT" | "EMPLOYEE_NOT_ACTIVE" | "EMPLOYEE_NOT_QUALIFIED" | "OVERLAPPING_ASSIGNMENTS" | "OUTSIDE_AVAILABILITY" | "EMPLOYEE_NOT_PREFERRED";
+                                code: "UNFILLED_ASSIGNMENT" | "WORK_TYPE_NOT_ALLOWED" | "EMPLOYEE_NOT_ACTIVE" | "EMPLOYEE_NOT_QUALIFIED" | "OVERLAPPING_ASSIGNMENTS" | "OUTSIDE_AVAILABILITY" | "EMPLOYEE_NOT_PREFERRED";
                                 /** @enum {string} */
                                 level: "ERROR" | "WARNING";
                                 message: string;
@@ -3581,7 +3581,7 @@ export interface paths {
                             }[];
                             warnings: {
                                 /** @enum {string} */
-                                code: "UNFILLED_ASSIGNMENT" | "EMPLOYEE_NOT_ACTIVE" | "EMPLOYEE_NOT_QUALIFIED" | "OVERLAPPING_ASSIGNMENTS" | "OUTSIDE_AVAILABILITY" | "EMPLOYEE_NOT_PREFERRED";
+                                code: "UNFILLED_ASSIGNMENT" | "WORK_TYPE_NOT_ALLOWED" | "EMPLOYEE_NOT_ACTIVE" | "EMPLOYEE_NOT_QUALIFIED" | "OVERLAPPING_ASSIGNMENTS" | "OUTSIDE_AVAILABILITY" | "EMPLOYEE_NOT_PREFERRED";
                                 /** @enum {string} */
                                 level: "ERROR" | "WARNING";
                                 message: string;

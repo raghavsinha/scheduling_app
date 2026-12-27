@@ -5,7 +5,6 @@ import { ensureReleased } from '../schedules/revision.utils';
 import { NotFoundError } from '../../common/errors/not-found.error';
 import { ValidationError } from '../../common/errors/validation.error';
 import { requireMembership, time } from '../shared';
-import { isAllowedOnShift } from '../shift-types/shift-type-validation.utils';
 
 export type AssignmentDb = DatabaseExecutor;
 export { time };
@@ -45,44 +44,13 @@ export async function validateWorkType(db: AssignmentDb, storeId: string, workTy
   return workType;
 }
 
-/** A slot's shift type: this store's, not archived, and allowing the slot's work type. */
-export async function validateShiftType(db: AssignmentDb, storeId: string, shiftTypeId: string | null | undefined, workTypeId: string) {
+/**
+ * A slot's shift type: this store's and not archived. Whether it allows the slot's work type is a
+ * schedule rule, reported by validation rather than refused: admins may break rules on purpose.
+ */
+export async function validateShiftType(db: AssignmentDb, storeId: string, shiftTypeId: string | null | undefined) {
   if (!shiftTypeId) return null;
   const shiftType = await db.shiftType.findFirst({ where: { id: shiftTypeId, storeId, archived: false } });
   if (!shiftType) throw new ValidationError('Shift type does not belong to this store or is archived.');
-  if (!(await isAllowedOnShift(db, shiftTypeId, workTypeId))) throw new ValidationError("This work type isn't allowed on this shift type.");
   return shiftType;
-}
-
-export async function validateEmployeeForWorkType(db: AssignmentDb, storeId: string, userId: string, workTypeId: string) {
-  await requireMembership(db, storeId, userId);
-  const qualification = await db.storeUserWorkType.findFirst({ where: { storeId, userId, workTypeId } });
-  if (!qualification) throw new ValidationError('Employee is not qualified for this work type.');
-  return qualification;
-}
-
-export interface OverlapInput {
-  storeId: string;
-  scheduleId: string;
-  scheduleDate: Date;
-  userId: string;
-  startTime: Date;
-  endTime: Date;
-  excludeAssignmentId?: string;
-}
-export async function validateNoOverlap(db: AssignmentDb, input: OverlapInput): Promise<void> {
-  const existing = await db.shiftAssignment.findFirst({
-    where: {
-      storeId: input.storeId, userId: input.userId,
-      ...(input.excludeAssignmentId ? { id: { not: input.excludeAssignmentId } } : {}),
-      scheduleDay: {
-        date: input.scheduleDate,
-        scheduleWeek: { scheduleId: input.scheduleId },
-      },
-      startTime: { lt: input.endTime },
-      endTime: { gt: input.startTime },
-    },
-    select: { id: true },
-  });
-  if (existing) throw new ValidationError('Employee already has an overlapping assignment in this schedule.');
 }

@@ -1,8 +1,11 @@
 /**
- * Getting ready for the first schedule: the admin asks for availability, an employee answers, the
- * admin lays out a normal week in Setup, then starts a draft from it on Schedules.
- * Screens: Schedules (10), Availability periods (9), My availability (6), Setup (8), the new draft (11).
- * Stories: AD-21, EM-03, AD-16, AD-17, AD-28, AD-29, AD-31.
+ * The first schedule, start to finish: the admin asks for availability, an employee answers, the
+ * admin lays out a normal week in Setup, starts a draft from it, fills it in the builder (the
+ * employee who picked the shift is starred), publishes despite an empty slot, and the employee
+ * hears about it.
+ * Screens: Schedules (10), Availability periods (9), My availability (6), Setup (8), builder (11),
+ * Notifications (14).
+ * Stories: AD-21, EM-03, AD-16, AD-17, AD-28, AD-29, AD-31, AD-34, AD-35, AD-41, AD-42.
  */
 import { screen, within } from '@testing-library/react';
 import { signIn, startApp, topBar } from '@/test/flow';
@@ -60,4 +63,28 @@ it('goes from asking for availability to a first draft built from a template', a
   expect(state.schedules[0].weeks[0].days[0].assignments).toHaveLength(2);
   await user.click(screen.getByRole('link', { name: '← Schedules' }));
   expect((await screen.findByText('Unfilled slots in drafts')).nextSibling).toHaveTextContent('2');
+
+  // In the builder, Bob (who picked Monday mornings) is the starred best fit for the first slot.
+  await user.click(await screen.findByRole('link', { name: /^Open/ }));
+  await user.click((await screen.findAllByRole('button', { name: /^Monday Morning Teamaker: empty/ }))[0]);
+  const side = await screen.findByRole('complementary', { name: 'Selected slot' });
+  const can = await within(side).findByRole('region', { name: 'Can take it' });
+  expect(within(can).getAllByRole('listitem')[0]).toHaveTextContent('★ Bob Martinez');
+  await user.click(within(can).getByRole('button', { name: 'Assign Bob Martinez' }));
+  await screen.findByRole('button', { name: 'Monday Morning Teamaker: Bob Martinez' });
+
+  // Alice publishes with the second slot still empty: the issue is shown, not enforced.
+  await user.type(screen.getByLabelText('Notes for revision 1'), 'First week. One Monday slot still open.');
+  await press(user, 'Publish revision 1');
+  const gate = await screen.findByRole('alertdialog', { name: 'Before you go on' });
+  expect(gate).toHaveTextContent('Mon 7 Jan · Morning · Teamaker Nobody is assigned.');
+  await user.click(within(gate).getByRole('button', { name: 'Publish anyway' }));
+  await screen.findByText('Revision 1 published. Employees now see it.');
+  expect(state.schedules[0]).toMatchObject({ status: 'PUBLISHED', revision: { note: 'First week. One Monday slot still open.' } });
+  await signOut(user);
+
+  // Bob hears about it.
+  await signIn(user, 'bob@example.com');
+  await user.click((await topBar()).getByRole('link', { name: /Notifications/ }));
+  expect(await screen.findByText('Schedule published: revision 1 (week of 2030-01-07)')).toBeInTheDocument();
 });

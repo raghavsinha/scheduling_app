@@ -2,7 +2,8 @@
  * Development smoke test for the concurrency guards (needs Postgres + the Sample Tea Shop seed):
  *   1. Simultaneous creates for one assignment  -> exactly one unresolved request.
  *   2. One employee accepting two OPEN covers for overlapping shifts at once -> exactly one succeeds.
- *   3. Two admins assigning one employee to overlapping draft slots at once -> exactly one succeeds.
+ *   3. Two admins assigning one employee to overlapping draft slots at once -> both are saved (admins may
+ *      break rules; validation reports the overlap) and neither write is lost.
  *
  *   npx tsx src/dev/test-concurrency-gaps.ts
  *
@@ -109,9 +110,9 @@ async function main(): Promise<void> {
         workTypeId: workType.id, startTime: `${s}:00`, endTime: `${e}:00` })));
       const { ok, errors } = tally(results);
       const rows = await prisma.shiftAssignment.count({ where: { scheduleDayId: draft.days[r].id, userId: coverer.userId } });
-      assert(ok === 1 && rows === 1, `assign round ${r + 1}: ok=${ok} rows=${rows} errors=${errors}`);
+      assert(ok === 2 && rows === 2, `assign round ${r + 1}: ok=${ok} rows=${rows} errors=${errors}`);
     }
-    console.log(`PASS 3: ${ROUNDS} rounds of overlapping admin assignments -> exactly one created.`);
+    console.log(`PASS 3: ${ROUNDS} rounds of overlapping admin assignments -> both saved, none lost.`);
   } finally {
     await prisma.notification.deleteMany({ where: { createdAt: { gte: since } } });
     for (const scheduleId of scheduleIds) {

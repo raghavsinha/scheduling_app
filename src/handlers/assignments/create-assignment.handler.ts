@@ -1,7 +1,7 @@
 import { DatabaseClient, TransactionClient } from '../../database/database-client.type';
-import { lockMembers, lockScheduleOfDay } from '../shared';
+import { lockMembers, lockScheduleOfDay, requireMembership } from '../shared';
 import { mapAssignment, assignmentInclude } from './assignment.mapper';
-import { time, validateTimeRange, getEditableScheduleDay, validateAdminActor, validateWorkType, validateShiftType, validateEmployeeForWorkType, validateNoOverlap } from './assignment-validation.utils';
+import { time, validateTimeRange, getEditableScheduleDay, validateAdminActor, validateWorkType, validateShiftType } from './assignment-validation.utils';
 
 export interface CreateAssignmentInput {
   storeId: string; scheduleDayId: string; actorUserId: string;
@@ -17,17 +17,14 @@ export async function createAssignmentInTx(db: TransactionClient, input: CreateA
   // Hold the schedule (blocks publish) and the employee (serializes overlap checks) until commit.
   await lockScheduleOfDay(db, input.storeId, input.scheduleDayId);
   await lockMembers(db, input.storeId, [input.userId]);
-  const day = await getEditableScheduleDay(db, input.storeId, input.scheduleDayId);
+  await getEditableScheduleDay(db, input.storeId, input.scheduleDayId);
   await validateAdminActor(db, input.storeId, input.actorUserId);
   await validateWorkType(db, input.storeId, input.workTypeId);
-  await validateShiftType(db, input.storeId, input.shiftTypeId, input.workTypeId);
+  await validateShiftType(db, input.storeId, input.shiftTypeId);
   const start = time(input.startTime), end = time(input.endTime);
   validateTimeRange(start, end);
-  if (input.userId) {
-    await validateEmployeeForWorkType(db, input.storeId, input.userId, input.workTypeId);
-    await validateNoOverlap(db, { storeId: input.storeId, scheduleId: day.scheduleWeek.scheduleId,
-      scheduleDate: day.date, userId: input.userId, startTime: start, endTime: end });
-  }
+  // Only membership is enforced: qualification, overlaps and availability are reported by validation.
+  if (input.userId) await requireMembership(db, input.storeId, input.userId);
   const created = await db.shiftAssignment.create({
     data: { storeId: input.storeId, scheduleDayId: input.scheduleDayId,
       userId: input.userId ?? null, workTypeId: input.workTypeId,

@@ -22,8 +22,8 @@ Status: **Built** (with flow tests) · **Next** (being built) · **Planned**.
 | 9 | Availability periods | `availability-admin` | `availability-periods` | Manage · admin | `/availability-periods…`, `/submissions`, `/reminders` | AD-21–AD-27, AD-49a | Built |
 | 6 | Availability (mine) | `availability` | `availability` | Me · everyone | `/availability-periods`, `/submissions/{userId}` | EM-01–EM-07 | Built |
 | 10 | Schedules | `schedules` | `schedules` | Manage · admin (admin home) | `/schedules`, `/archive`, `/unarchive`, `POST /schedules` (template, copy or empty) | AD-28–AD-33, AD-30a/b | Built |
-| 11 | Schedule builder | `schedules` | `schedules/:scheduleId` (Build tab) | — | `/builder`, `/assignments…`, `/eligibility`, `/validation`, `/publish`, `/revisions`, `/weeks` | AD-34–AD-43a | Next |
-| 12 | Schedule review | `schedules` | `schedules/:scheduleId/review` | — | `/assignments/batch`, `/publish` | AD-43b | Planned |
+| 11 | Schedule builder | `schedules` | `schedules/:scheduleId` (Build tab) | — | `/builder`, `/assignments…`, `/eligibility`, `/validation`, `/publish`, `/revisions`, `/weeks` | AD-34–AD-43a | Built |
+| 12 | Schedule review | `schedules` | `schedules/:scheduleId/review` | — | `/assignments/batch`, `/publish` | AD-43b | Next (read-only text built) |
 | 3 | My shifts | `shifts` | `shifts` | Me · everyone (employee home) | `/my-shifts`, `/schedules/{id}` (whole store) | EM-08–EM-12 | Planned |
 | 4 | Shift detail and cover request | `shifts` | `shifts/:assignmentId` | — | `/assignments/{id}`, `/cover-requests/validate`, `POST /cover-requests` | EM-11, EM-13–EM-18 | Planned |
 | 5 | Covers | `covers` | `covers` | Me · everyone | `/cover-requests…` (accept, decline, redirect, open, cancel; admins approve, reject) | EM-19–EM-30a, AD-46–AD-47, AD-46a | Planned |
@@ -36,7 +36,7 @@ Status: **Built** (with flow tests) · **Next** (being built) · **Planned**.
 1. **Shell** (1, 2, 14): sign-in, stores, navigation, notifications, hosting. Built.
 2. **Admin setup** (7, 8, then 9): a store can be configured from the web app. Team, Setup and availability periods built.
 3. **Employee availability** (6): real data for the builder. Built, with the first cross-screen journey (`web/src/flows/journeys/`).
-4. **Schedules** (10, 11, 12): the biggest piece. The list (10) is built; `schedules/:scheduleId` shows a placeholder until the builder replaces it.
+4. **Schedules** (10, 11, 12): the biggest piece. The list (10) and the builder (11) are built; the Review tab (12) shows the week as text, and editing it as text is next.
 5. **My shifts, shift detail, covers** (3, 4, 5).
 6. **Settings and messages** (13, 15).
 
@@ -49,4 +49,5 @@ Decided since the wireframe, or simplified for now; each can be revisited.
 - **Sign in** is the app's own screen backed by Cognito, not Amplify's.
 - **Team: "Invited · hasn't signed in yet"** needs the API to say whether a person has signed in; it doesn't yet. Planned as a small backend addition (a `signedIn` flag on members).
 - **Setup: template tiles** are added with a role picker per day and shift, and removed with ×; dragging tiles between days comes later. Saving is explicit (Save), not autosave.
-- **Builder: drag and drop** comes after a click-to-assign version that uses the same eligibility panel.
+- **Builder: click to assign** (a slot, then a person in the panel); drag and drop comes later. Scheduling rules never block: anyone on the team can be put on any slot, and the issues show before Review and before publishing, where the admin can carry on anyway.
+- **Builder: not yet built** from the wireframe: the "Tom is on 5 shifts but asked for 4" warning (validation has no per-person issues yet), removing a week, and the past-schedules star in the web tests' fake backend (the real API has it).

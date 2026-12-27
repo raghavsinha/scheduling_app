@@ -100,7 +100,7 @@ export const eligibilityResponse = z.array(s({
 }));
 
 const scheduleIssue = s({
-  code: z.enum(['UNFILLED_ASSIGNMENT', 'EMPLOYEE_NOT_ACTIVE', 'EMPLOYEE_NOT_QUALIFIED', 'OVERLAPPING_ASSIGNMENTS', 'OUTSIDE_AVAILABILITY', 'EMPLOYEE_NOT_PREFERRED']),
+  code: z.enum(['UNFILLED_ASSIGNMENT', 'WORK_TYPE_NOT_ALLOWED', 'EMPLOYEE_NOT_ACTIVE', 'EMPLOYEE_NOT_QUALIFIED', 'OVERLAPPING_ASSIGNMENTS', 'OUTSIDE_AVAILABILITY', 'EMPLOYEE_NOT_PREFERRED']),
   level: z.enum(['ERROR', 'WARNING']), message: z.string(), assignmentId: uuid, userId: uuid.nullable(),
 });
 export const scheduleValidationResponse = s({ valid: z.boolean(), errors: z.array(scheduleIssue), warnings: z.array(scheduleIssue) });

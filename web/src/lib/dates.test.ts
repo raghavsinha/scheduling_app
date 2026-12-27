@@ -30,3 +30,11 @@ describe('months', () => {
     expect(dec.at(-1)!.at(-1)).toBeNull();
   });
 });
+
+describe('builder formats', () => {
+  it('writes long days and 12-hour times', async () => {
+    const { formatLongDay, format12 } = await import('./dates');
+    expect(formatLongDay('2027-01-04')).toBe('Monday 4 Jan');
+    expect(['00:30', '09:05', '12:00', '16:30'].map(format12)).toEqual(['12:30 AM', '9:05 AM', '12:00 PM', '4:30 PM']);
+  });
+});

@@ -29,6 +29,8 @@ export interface State {
   weeklyTemplates: WeeklyTemplate[];
   availabilityPeriods: AvailabilityPeriod[];
   schedules: Schedule[];
+  /** Every published revision of each schedule (the schedule itself carries only the latest). */
+  revisions: Array<NonNullable<Schedule['revision']> & { scheduleId: string }>;
   submissions: Submission[];
   notifications: Notification[];
 }
@@ -68,6 +70,7 @@ export function seedState(): State {
     weeklyTemplates: [],
     availabilityPeriods: [],
     schedules: [],
+    revisions: [],
     submissions: [],
     notifications: [],
   };

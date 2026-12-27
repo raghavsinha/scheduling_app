@@ -11,7 +11,7 @@ describe('Schedule builder',()=>{
  const at=(s:string)=>new Date(`1970-01-01T${s}:00.000Z`);
  const day={id:'day',storeId:'store',scheduleWeekId:'week',date,dayOfWeek:'MONDAY',adminNotes:null,employeeNotes:null};
  const assignment={id:'shift',storeId:'store',scheduleDayId:'day',userId:'bob',workTypeId:'tea',shiftTypeId:'morning',startTime:at('10:00'),endTime:at('14:00'),assignedBy:'alice',createdAt:date,updatedAt:date};
- beforeEach(()=>{db=createMockDatabase();});
+ beforeEach(()=>{db=createMockDatabase();db.shiftTypeWorkType.findMany.mockResolvedValue([{shiftTypeId:'morning',workTypeId:'tea'}] as any);});
  it('rejects eligibility lookups for unknown assignments',async()=>{
    db.shiftAssignment.findFirst.mockResolvedValue(null);
    await expect(getAssignmentEligibility(db,{storeId:'store',assignmentId:'none'})).rejects.toBeInstanceOf(NotFoundError);
@@ -42,6 +42,18 @@ describe('Schedule builder',()=>{
    const result=await validateSchedule(db,{storeId:'store',scheduleId:'schedule'});
    expect(result.valid).toBe(true);
    expect(result.warnings.map(w=>w.code)).toContain('OUTSIDE_AVAILABILITY');
+ });
+ it('reports rule breaks the admin was allowed to save',async()=>{
+   const overlapping={...assignment,id:'shift-2',workTypeId:'baker',startTime:at('12:00'),endTime:at('16:00')};
+   db.schedule.findFirst.mockResolvedValue({id:'schedule',storeId:'store',weeks:[{days:[{...day,assignments:[assignment,overlapping]}]}]} as any);
+   db.storeUser.findMany.mockResolvedValue([{userId:'bob'}] as any);
+   db.storeUserWorkType.findMany.mockResolvedValue([{userId:'bob',workTypeId:'tea'}] as any);
+   db.shiftTypeWorkType.findMany.mockResolvedValue([{shiftTypeId:'morning',workTypeId:'tea'}] as any);
+   db.userAvailability.findFirst.mockResolvedValue(null);
+   const result=await validateSchedule(db,{storeId:'store',scheduleId:'schedule'});
+   expect(result.valid).toBe(false);
+   expect(result.errors.filter(e=>e.assignmentId==='shift-2').map(e=>e.code).sort()).toEqual(['EMPLOYEE_NOT_QUALIFIED','OVERLAPPING_ASSIGNMENTS','WORK_TYPE_NOT_ALLOWED']);
+   expect(result.errors.filter(e=>e.assignmentId==='shift').map(e=>e.code)).toEqual(['OVERLAPPING_ASSIGNMENTS']);
  });
  it("treats a shift-mode answer as available except on a day off",async()=>{
    const signal=(unavailableDates:Date[])=>availabilitySignals({dayAvailability:[],shiftPreferences:[],unavailableDates,availabilityPeriod:{entryMode:'SHIFT'}} as any,

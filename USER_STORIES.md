@@ -541,7 +541,7 @@ As an admin, I want to discard a draft I no longer need, so that unfinished work
 
 ### 4.8 Schedule builder and assignments
 
-#### AD-34 — Open the schedule builder · Backend ready
+#### AD-34 — Open the schedule builder · UI built
 As an admin, I want a consolidated view of a schedule and active store members, so that I can fill shifts without repeatedly fetching configuration and employee lists.
 
 **Acceptance criteria**
@@ -550,7 +550,7 @@ As an admin, I want a consolidated view of a schedule and active store members, 
 - Filled and unfilled slots are distinguishable, and each slot has a stable identity.
 - The frontend will compose this view with assignment eligibility and editing actions.
 
-#### AD-35 — Add an unfilled shift slot · Backend ready
+#### AD-35 — Add an unfilled shift slot · UI built
 As an admin, I want to add a staffing slot without selecting a worker yet, so that I can define coverage needs before deciding who will work.
 
 **Acceptance criteria**
@@ -559,16 +559,15 @@ As an admin, I want to add a staffing slot without selecting a worker yet, so th
 - The slot has no assigned employee until filled.
 - Invalid or overnight hours and foreign-store or archived type references are rejected.
 
-#### AD-36 — Create a filled custom shift · Backend ready
+#### AD-36 — Create a filled custom shift · UI built
 As an admin, I want to add an extra shift directly for a member, so that I can handle staffing needs outside the template.
 
 **Acceptance criteria**
 - I can create a slot with a member, work type, optional shift type and actual hours.
-- The member must be active and qualified for that work type.
-- The member may not have overlapping assignments on that date within the same schedule.
-- Availability/preference mismatches are advisory rather than hard assignment blockers.
+- The member must be an active member of the store.
+- Scheduling rules don't block saving: an unqualified member, an overlapping shift, a role the shift type doesn't allow and availability or preference mismatches are all saved and reported by validation (AD-42).
 
-#### AD-37 — Inspect who is eligible for a slot · Backend ready
+#### AD-37 — Inspect who is eligible for a slot · UI built
 As an admin, I want to see which staff can work a specific shift and why someone might be unsuitable, so that I can make informed staffing decisions.
 
 **Acceptance criteria**
@@ -579,27 +578,27 @@ As an admin, I want to see which staff can work a specific shift and why someone
 - The relevant availability period is the one covering the assignment's date.
 - TIME mode evaluates containment of the complete shift in a submitted range; preferences use weekday and linked shift type when applicable.
 
-#### AD-38 — Fill, reassign or clear a slot · Backend ready
+#### AD-38 — Fill, reassign or clear a slot · UI built
 As an admin, I want to assign a member to an empty slot, select a different member or clear a slot, so that I can iteratively build the schedule.
 
 **Acceptance criteria**
 - Only an active admin can edit slots, on drafts and published schedules alike (not archived).
 - If someone else changed the slot since I loaded it, my change is refused with a conflict instead of overwriting theirs.
 - If the change alters the shift of someone with an unresolved cover request, that request is closed and they are notified (AD-43a).
-- A selected member must remain active and qualified and must not overlap another assignment in the same schedule on that date.
+- A selected member must be an active member. Anyone else may be chosen even if they break a rule (not qualified, overlapping, unavailable); the slot is flagged and the issue shows before Review and publishing.
 - Clearing a member leaves an unfilled slot with its other staffing information intact.
-- A conflicting concurrent assignment must fail rather than double-book the member.
+- Two admins editing the same slot at once: the second gets a conflict instead of overwriting the first.
 
-#### AD-39 — Change a slot's work type or concrete hours · Backend ready
+#### AD-39 — Change a slot's work type or concrete hours · UI built
 As an admin, I want to change individual assignments after generating the schedule, so that I can accommodate actual staffing needs rather than being restricted to a typical template.
 
 **Acceptance criteria**
 - I can change any supported assignment field independently and preserve unspecified fields.
-- Changing the work type rechecks the employee's qualification; changing hours rechecks overlap.
+- Changing the work type or hours is saved even if it breaks a rule; validation reports the result.
 - Concrete hours remain authoritative regardless of shift-type association.
 - I can remove the shift-type link and retain a custom shift; the original template is not modified.
 
-#### AD-40 — Remove an unnecessary assignment · Backend ready
+#### AD-40 — Remove an unnecessary assignment · UI built
 As an admin, I want to delete a slot that is no longer needed, so that the schedule does not contain unnecessary staffing.
 
 **Acceptance criteria**
@@ -607,7 +606,7 @@ As an admin, I want to delete a slot that is no longer needed, so that the sched
 - Deletion removes that slot, not its schedule day or work-type definition.
 - An unresolved cover request on the slot is closed first and its requester notified; past requests keep their history.
 
-#### AD-41 — Inspect an assignment · Backend ready
+#### AD-41 — Inspect an assignment · UI built
 As an admin, I want to open a specific slot and see its work type, shift type (if any), assigned person and actual hours, so that I can understand or edit it precisely.
 
 **Acceptance criteria**
@@ -615,17 +614,17 @@ As an admin, I want to open a specific slot and see its work type, shift type (i
 - Empty slots and custom shifts are represented correctly.
 - The user can identify filled versus unfilled assignments and access the builder's editing controls for drafts.
 
-#### AD-42 — Validate a schedule before publishing · Backend ready
+#### AD-42 — Validate a schedule before publishing · UI built
 As an admin, I want to run a validation check over the entire draft, so that I can identify staffing problems before employees see it.
 
 **Acceptance criteria**
-- Validation identifies unfilled slots, inactive or unqualified assignees and overlapping shifts as errors.
+- Validation identifies unfilled slots, roles the shift type doesn't allow, inactive or unqualified assignees and overlapping shifts as errors.
 - When a relevant submission exists, outside-availability and nonpreferred-shift findings are warnings.
 - Each issue identifies the relevant week, day, slot and employee as applicable.
 - Validation reports valid when no errors remain, and warnings alone do not make it invalid.
-- Validation never blocks publishing: real schedules are rarely perfect, so it only warns the scheduler.
+- Validation never blocks saving or publishing: real schedules are rarely perfect, so it only warns the scheduler. The builder shows the issues when the admin moves to the Review tab and when they publish, with "Go to Review anyway" / "Publish anyway"; each issue links to its slot.
 
-#### AD-43 — Publish a revision · Backend ready
+#### AD-43 — Publish a revision · UI built
 As an admin, I want publishing to release the current schedule to employees as a numbered revision with a note, so that I can keep correcting a published schedule and tell staff what changed.
 
 **Acceptance criteria**
@@ -1203,6 +1202,7 @@ Each file starts with single-step checks and builds to a full journey. Test name
 | AD-16–AD-20 Weekly templates | `setup`: tiles per day and shift saved as requirement counts; days a shift doesn't run; the first template is the default; switch default; archive; employees can't open Setup; a new store set up from empty |
 | AD-28–AD-30b, AD-33 Schedules | `schedules`: the admin's home; a draft from the default template (lands on it); only Mondays, defaulting to the Monday after the newest schedule; copy a week with its people, anyone no longer qualified left empty; empty days; newest first with weeks, unfilled slots and live revision; availability answers and unfilled-in-drafts counts; delete a draft after confirming; archive a schedule that has ended and unarchive it; a schedule with no weeks; employees can't open it |
 | AD-21–AD-25 Availability periods | `availability-periods`: create opens the period and asks everyone but the admin; overlapping dates refused; edit and delete while nobody has answered; dates locked after the first answer; close keeps answers, reopen asks again |
+| AD-34–AD-43 Schedule builder | `builder`: who can take a slot and assigning one; stars from availability; assigning an unqualified person anyway (saved, flagged); adding a slot, changing its hours, deleting it; adding a week from the default template; issues shown before Review with links to each slot, never blocking; straight to Review with no issues; publishing anyway with the autosaved revision note; which revision is live while edits wait; read-only when archived |
 | AD-26, AD-27, AD-49a Answers, filling in, reminders | `availability-periods`: View brings another period's answers into sight; submitted and not-yet lists with each person's summary; reminder only to people who haven't answered, never the sender; fill in for someone and see them move to Submitted; employees can't open it |
 | EM-02a Days I can't work | `availability`: month calendars with days outside the period greyed out; mark and clear days off, saved; long periods page through months; a day off clears that date's times. `availability-periods`: days off in each person's summary |
 | EM-01–EM-07 My availability | `availability`: the employee's home; nothing open; closed period read-only with what was sent; shifts by weekday and a weekly count, replaced on change; shifts offered only on days they run; time ranges per date, overlaps refused, withdraw; `?for=` ignored for employees |
@@ -1216,7 +1216,7 @@ Each file starts with single-step checks and builds to a full journey. Test name
 | Journey | Screens | Stories |
 |---|---|---|
 | `shift-roles-and-days-off`: Alice adds a Cashier-only Opening shift and makes Carol a Cashier; Carol sees only Opening, picks it and marks a day off; Bob (a Teamaker) never sees Opening; Alice reads Carol's answer | Setup, Team, Availability periods, My availability | AD-10, AD-13, AD-13a, AD-08, AD-21, EM-03, EM-02a, AD-26 |
-| `first-schedule`: Alice asks for availability; Bob answers; Alice sees "1 of 4", lays out a normal week in Setup and starts a one-week draft from it | Schedules, Availability periods, My availability, Setup | AD-21, EM-03, AD-16, AD-17, AD-28, AD-29, AD-31 |
+| `first-schedule`: Alice asks for availability; Bob answers; Alice sees "1 of 4", lays out a normal week in Setup and starts a one-week draft from it; in the builder Bob is the starred best fit and gets the slot; Alice publishes with one slot still empty (shown, not enforced); Bob gets the publish notification | Schedules, Availability periods, My availability, Setup, builder, Notifications | AD-21, EM-03, AD-16, AD-17, AD-28, AD-29, AD-31, AD-34, AD-35, AD-41, AD-42 |
 | `availability-request`: Alice opens a period; Bob reads the request on the bell and answers; Alice sees "1 of 4" and reminds the two who haven't answered; David gets the reminder and answers; Alice closes the period; Bob's answer is read-only | Availability periods, Notifications, My availability | AD-21, AD-49, SH-13, EM-01, EM-03, EM-04, AD-26, AD-49a, AD-24, EM-05 |
 
-Next, as each screen is built (see `FRONTEND_PLAN.md`): SH-10–SH-12 (employees' read-only team and setup views, where a screen needs them), AD-31, AD-32 and AD-34–AD-43b (builder, review), EM-08–EM-30a (my shifts, covers), AD-01a and AD-30a (settings), AD-49b (messages).
+Next, as each screen is built (see `FRONTEND_PLAN.md`): SH-10–SH-12 (employees' read-only team and setup views, where a screen needs them), AD-31, AD-32, AD-43b (editing the week as text), EM-08–EM-30a (my shifts, covers), AD-01a and AD-30a (settings), AD-49b (messages).

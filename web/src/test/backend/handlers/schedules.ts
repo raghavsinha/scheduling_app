@@ -7,14 +7,14 @@ const bad = (message: string) => new HttpError(400, 'VALIDATION_ERROR', message)
 const addDays = (date: string, n: number) => { const d = new Date(`${date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const firstWeek = (s: Schedule) => s.weeks[0]?.weekStartDate ?? '';
 
-function schedule(ctx: Context) {
+export function schedule(ctx: Context) {
   const s = ctx.state.schedules.find((x) => x.id === ctx.params.scheduleId && x.storeId === ctx.params.storeId);
   if (!s) throw new HttpError(404, 'NOT_FOUND', 'Schedule not found.');
   return s;
 }
 
 /** Mirrors schedule-generation.utils.ts: seven days, slots from a template or a copied week. */
-function buildWeek(ctx: Context, state: State, storeId: string, weekStartDate: string, source: { weeklyTemplateId?: string | null; copyFromWeekId?: string | null }): Week {
+export function buildWeek(ctx: Context, state: State, storeId: string, weekStartDate: string, source: { weeklyTemplateId?: string | null; copyFromWeekId?: string | null }): Week {
   const copy = source.copyFromWeekId ? state.schedules.flatMap((s) => s.weeks).find((w) => w.id === source.copyFromWeekId) : undefined;
   const template = state.weeklyTemplates.find((t) => t.id === source.weeklyTemplateId);
   const qualified = (userId: string, workTypeId: string) => state.memberships.some((m) => m.storeId === storeId && m.userId === userId && !m.archivedAt)

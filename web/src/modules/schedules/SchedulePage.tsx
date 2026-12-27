@@ -4,12 +4,12 @@ import { useStore } from '@/app/store';
 import { sortShiftTypes, useMembers, useShiftTypes, useTemplates, useWorkTypes, type Member, type ShiftType, type WorkType } from '@/app/data';
 import { errorMessage } from '@/lib/api';
 import { addDays, formatDay, formatRange } from '@/lib/dates';
-import { Badge, Banner, Button, Card, Loader, PageHeader, TextArea } from '@/ui';
+import { Banner, Button, Loader, TextArea } from '@/ui';
 import { DAYS } from '../setup/api';
 import { scheduleRange, unfilled, useBuilderActions, useRevisions, useSchedule, useValidation, type Assignment, type Day, type Issue, type Schedule } from './api';
+import { describeIssue, personName, slotLabel } from './issues';
 import { SlotPanel } from './SlotPanel';
 import { ReviewTab } from './ReviewTab';
-import { tileColor } from '../setup/tiles';
 
 /** Screens 11 and 12: the builder (Build tab) and the week as text (Review tab). */
 export function SchedulePage() {
@@ -38,7 +38,7 @@ export function SchedulePage() {
 }
 
 export interface BuilderData { schedule: Schedule; people: Member[]; shifts: ShiftType[]; roles: WorkType[] }
-type Gate = 'review' | 'publish';
+type Gate = 'review' | 'publish' | 'look';
 const clock = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 function Builder({ schedule, people, shifts, roles }: BuilderData) {
@@ -50,7 +50,7 @@ function Builder({ schedule, people, shifts, roles }: BuilderData) {
   const [saved, setSaved] = useState('');
   const [published, setPublished] = useState<number>();
   const validation = useValidation(schedule.id);
-  const actions = useBuilderActions(schedule.id, () => setSaved(`Saved ${clock()}`));
+  const actions = useBuilderActions(schedule.id, () => setSaved(clock()));
   const templates = useTemplates();
   const [note, setNote] = useState(schedule.draftNote ?? '');
 
@@ -73,7 +73,7 @@ function Builder({ schedule, people, shifts, roles }: BuilderData) {
   const proceed = (kind: Gate) => {
     setGate(undefined);
     if (kind === 'review') setTab('review');
-    else actions.publish.mutate(note || null, { onSuccess: (s) => { lastNote.current = ''; setNote(''); setPublished(s.revision?.number); } });
+    if (kind === 'publish') actions.publish.mutate(note || null, { onSuccess: (s) => { lastNote.current = ''; setNote(''); setPublished(s.revision?.number); } });
   };
   // Rules never block: issues are shown on the way to Review and to publishing, and the admin may go on anyway.
   const request = async (kind: Gate) => {
@@ -94,57 +94,77 @@ function Builder({ schedule, people, shifts, roles }: BuilderData) {
   };
   const error = actions.saveNote.error ?? actions.publish.error ?? actions.addWeek.error;
   const status = schedule.status === 'DRAFT' ? 'Draft' : schedule.status === 'ARCHIVED' ? 'Archived' : `Published · revision ${schedule.revision?.number} live`;
+  const busy = actions.saveNote.isPending || actions.update.isPending || actions.add.isPending || actions.remove.isPending || actions.batch.isPending;
 
   return (
-    <div className="stack">
-      <Link to={`/stores/${storeId}/schedules`} className="small">← Schedules</Link>
-      <PageHeader title={scheduleRange(schedule)}
-        subtitle={`${status} · ${schedule.weeks.length} ${schedule.weeks.length === 1 ? 'week' : 'weeks'} · ${unfilled(schedule)} unfilled`}
-        actions={!readOnly && <>
-          <span className="muted small" aria-live="polite">{actions.saveNote.isPending ? 'Saving…' : saved}</span>
-          {issues.length > 0 && <Badge tone="warn">{issues.length} {issues.length === 1 ? 'issue' : 'issues'}</Badge>}
-          <Button onClick={saveNow}>Save</Button>
-          <Button variant="primary" disabled={actions.publish.isPending} onClick={() => request('publish')}>Publish revision {next}</Button>
-        </>} />
-      {readOnly && <Banner>Archived schedules are read-only. Unarchive it from the Schedules list to edit it.</Banner>}
-      {published && <Banner>Revision {published} published. Employees now see it.</Banner>}
+    <div className="builder-page">
+      <div className="bhead">
+        <Link to={`/stores/${storeId}/schedules`} className="small">← Schedules</Link>
+        <div className="btitle">
+          <h1>{scheduleRange(schedule)}</h1>
+          <span className="muted small">{status} · {schedule.weeks.length} {schedule.weeks.length === 1 ? 'week' : 'weeks'} · {unfilled(schedule)} unfilled</span>
+        </div>
+        <div className="seg tabs-seg" role="tablist">
+          <button type="button" role="tab" aria-selected={tab === 'build'} onClick={() => setTab('build')}>Build</button>
+          <button type="button" role="tab" aria-selected={tab === 'review'} onClick={() => tab !== 'review' && request('review')}>Review</button>
+        </div>
+        {tab === 'build' && (
+          <div className="seg weeks-seg" role="group" aria-label="Weeks">
+            {schedule.weeks.map((w) => (
+              <button type="button" key={w.id} aria-pressed={w.id === week?.id} onClick={() => setWeekId(w.id)}
+                aria-label={`Week of ${formatRange(w.weekStartDate, addDays(w.weekStartDate, 6))}`}>{formatDay(w.weekStartDate).slice(4)}</button>
+            ))}
+            {!readOnly && <button type="button" aria-label="Add a week" onClick={addWeek} disabled={!schedule.weeks.length || actions.addWeek.isPending}>+</button>}
+          </div>
+        )}
+        {!readOnly && (
+          <div className="bactions">
+            <span className="muted small" aria-live="polite">
+              {busy ? 'Saving…' : saved ? <><span className="ok-tick" aria-hidden="true">✓</span> Saved {saved} · autosave on</> : 'Autosave on'}
+            </span>
+            {issues.length > 0 && <Button variant="link" onClick={() => setGate({ kind: 'look', issues })}>{issues.length} {issues.length === 1 ? 'issue' : 'issues'}</Button>}
+            <Button onClick={saveNow}>Save</Button>
+            <Button variant="primary" disabled={actions.publish.isPending} onClick={() => request('publish')}>Publish revision {next}</Button>
+          </div>
+        )}
+      </div>
+
+      {readOnly && <div className="bstrip">Archived schedules are read-only. Unarchive it from the Schedules list to edit it.</div>}
+      {published && <div className="bstrip" role="status"><strong>Revision {published} published.</strong> Employees now see it.</div>}
       {!published && schedule.revision && schedule.hasUnpublishedChanges && (
-        <Banner tone="warn">Revision {schedule.revision.number} is live. Employees keep seeing it until you publish revision {next}. Your edits are saved but not released yet.</Banner>
+        <div className="bstrip"><strong>Revision {schedule.revision.number} is live.</strong> Employees keep seeing it until you publish revision {next}. Your edits below are saved but not released yet.</div>
       )}
       {error && <Banner tone="error">{errorMessage(error)}</Banner>}
       {gate && <IssueGate gate={gate} where={where} people={people} onGo={() => proceed(gate.kind)} onStay={() => setGate(undefined)} onJump={jump} />}
 
-      <div className="tabs" role="tablist">
-        <button type="button" role="tab" aria-selected={tab === 'build'} onClick={() => setTab('build')}>Build</button>
-        <button type="button" role="tab" aria-selected={tab === 'review'} onClick={() => tab !== 'review' && request('review')}>Review</button>
-      </div>
-
-      <div className="row" role="group" aria-label="Weeks">
-        {schedule.weeks.map((w) => (
-          <Button key={w.id} aria-pressed={w.id === week?.id} variant={w.id === week?.id ? 'primary' : 'default'} onClick={() => setWeekId(w.id)}
-            aria-label={`Week of ${formatRange(w.weekStartDate, addDays(w.weekStartDate, 6))}`}>{formatDay(w.weekStartDate).slice(4)}</Button>
-        ))}
-        {!readOnly && <Button variant="link" onClick={addWeek} disabled={!schedule.weeks.length || actions.addWeek.isPending}>+ Add a week</Button>}
-      </div>
-
       <div role="tabpanel" aria-label={tab === 'build' ? 'Build' : 'Review'}>
         {!week ? <p className="muted">This schedule has no weeks.</p> : tab === 'build' ? (
-          <div className="builder">
-            <WeekGrid days={week.days} shifts={shifts} roles={roles} people={people} issues={issues} selectedId={selectedId} onSelect={setSelectedId}
-              readOnly={readOnly} onAdd={(day, shift) => {
-                const hours = shift.dayTimes.find((d) => d.dayOfWeek === day.dayOfWeek)!;
-                const role = roles.find((r) => !r.archived && shift.workTypeIds.includes(r.id)) ?? roles.find((r) => !r.archived);
-                if (role) actions.add.mutate({ scheduleDayId: day.id, workTypeId: role.id, shiftTypeId: shift.id, startTime: hours.startTime, endTime: hours.endTime }, { onSuccess: (a) => setSelectedId(a.id) });
-              }} />
-            {selected
-              ? <SlotPanel key={selected.slot.id} slot={selected.slot} day={selected.day} people={people} shifts={shifts} roles={roles} actions={actions} readOnly={readOnly}
-                  issues={issues.filter((i) => i.assignmentId === selected.slot.id)} onClose={() => setSelectedId(undefined)} />
-              : <Card><p className="muted">Choose a slot to see who can take it. Every change saves straight away; employees only see changes once you publish.</p></Card>}
+          <div className="bbody">
+            <div className="bmain">
+              <WeekGrid days={week.days} shifts={shifts} people={people} issues={issues} selectedId={selectedId} onSelect={setSelectedId}
+                readOnly={readOnly} onAdd={(day, shift) => {
+                  const hours = shift.dayTimes.find((d) => d.dayOfWeek === day.dayOfWeek)!;
+                  const role = roles.find((r) => !r.archived && shift.workTypeIds.includes(r.id)) ?? roles.find((r) => !r.archived);
+                  if (role) actions.add.mutate({ scheduleDayId: day.id, workTypeId: role.id, shiftTypeId: shift.id, startTime: hours.startTime, endTime: hours.endTime }, { onSuccess: (a) => setSelectedId(a.id) });
+                }} />
+              <p className="muted small">Choose a slot, then a person in the panel. Every change saves straight away; Save forces the notes now. Employees only see changes once you publish.</p>
+              <Notes scheduleId={schedule.id} next={next} note={note} setNote={setNote} readOnly={readOnly} people={people} />
+            </div>
+            <aside className="bside" aria-label="Slot details">
+              {selected
+                ? <SlotPanel key={selected.slot.id} slot={selected.slot} day={selected.day} weekDays={week.days} people={people} shifts={shifts} roles={roles} actions={actions} readOnly={readOnly}
+                    issues={issues.filter((i) => i.assignmentId === selected.slot.id)} onClose={() => setSelectedId(undefined)} />
+                : <section className="side-section"><p className="muted small">Selected slot</p><p className="muted">Choose a slot to see who can take it.</p></section>}
+              <WeekIssues issues={issues} where={where} people={people} onJump={jump} />
+            </aside>
           </div>
-        ) : <ReviewTab week={week} people={people} />}
+        ) : (
+          <div className="review-page">
+            <ReviewTab schedule={schedule} week={week} onWeek={setWeekId} people={people} shifts={shifts} roles={roles} actions={actions} readOnly={readOnly} />
+            <Notes scheduleId={schedule.id} next={next} note={note} setNote={setNote} readOnly={readOnly} people={people} onReview />
+          </div>
+        )}
       </div>
-
-      <Notes scheduleId={schedule.id} next={next} note={note} setNote={setNote} readOnly={readOnly} />
     </div>
   );
 }
@@ -155,22 +175,6 @@ function locate(schedule: Schedule) {
   for (const w of schedule.weeks) for (const d of w.days) for (const a of d.assignments) map.set(a.id, { slot: a, day: d, weekId: w.id });
   return map;
 }
-
-const personName = (people: Member[], userId: string | null) => (userId && people.find((p) => p.userId === userId)?.user.name) || 'Someone';
-export function describeIssue(issue: Issue, slot: Assignment | undefined, people: Member[]) {
-  const name = personName(people, issue.userId);
-  const role = slot?.workType.name ?? 'this role';
-  switch (issue.code) {
-    case 'UNFILLED_ASSIGNMENT': return 'Nobody is assigned.';
-    case 'WORK_TYPE_NOT_ALLOWED': return `${slot?.shiftType?.name ?? 'This shift'} doesn't normally take a ${role}.`;
-    case 'EMPLOYEE_NOT_ACTIVE': return `${name} is no longer on the team.`;
-    case 'EMPLOYEE_NOT_QUALIFIED': return `${name} isn't qualified as a ${role}.`;
-    case 'OVERLAPPING_ASSIGNMENTS': return `${name} has another shift at the same time.`;
-    case 'OUTSIDE_AVAILABILITY': return `${name} said they can't work then.`;
-    case 'EMPLOYEE_NOT_PREFERRED': return `${name} didn't pick this shift.`;
-  }
-}
-const slotLabel = (slot: Assignment, day: Day) => `${formatDay(day.date)} · ${slot.shiftType?.name ?? 'Extra shift'} · ${slot.workType.name}`;
 
 function IssueGate({ gate, where, people, onGo, onStay, onJump }: {
   gate: { kind: Gate; issues: Issue[] }; where: ReturnType<typeof locate>; people: Member[];
@@ -201,16 +205,42 @@ function IssueGate({ gate, where, people, onGo, onStay, onJump }: {
         {list('Errors', errors)}
         {list('Warnings', warnings)}
         <div className="row">
-          <Button variant="primary" onClick={onGo}>{gate.kind === 'publish' ? 'Publish anyway' : 'Go to Review anyway'}</Button>
-          <Button onClick={onStay}>Keep editing</Button>
+          {gate.kind !== 'look' && <Button variant="primary" onClick={onGo}>{gate.kind === 'publish' ? 'Publish anyway' : 'Go to Review anyway'}</Button>}
+          <Button onClick={onStay}>{gate.kind === 'look' ? 'Close' : 'Keep editing'}</Button>
         </div>
       </div>
     </div>
   );
 }
 
-function WeekGrid({ days, shifts, roles, people, issues, selectedId, onSelect, onAdd, readOnly }: {
-  days: Day[]; shifts: ShiftType[]; roles: WorkType[]; people: Member[]; issues: Issue[]; selectedId?: string; readOnly: boolean;
+/** The panel's lower half: every issue in the schedule, each a link to its slot. */
+function WeekIssues({ issues, where, people, onJump }: { issues: Issue[]; where: ReturnType<typeof locate>; people: Member[]; onJump: (id: string) => void }) {
+  const shown = issues.slice(0, 8);
+  return (
+    <section className="side-section" aria-label="Issues">
+      <h2 className="side-h">Issues · {issues.length}</h2>
+      {issues.length === 0 && <p className="muted small">None. Nice.</p>}
+      {shown.map((i) => {
+        const at = where.get(i.assignmentId);
+        return (
+          <button type="button" key={`${i.code}-${i.assignmentId}`} className="warn-box" onClick={() => onJump(i.assignmentId)}>
+            {at && <strong>{slotLabel(at.slot, at.day)}: </strong>}{describeIssue(i, at?.slot, people)}
+          </button>
+        );
+      })}
+      {issues.length > shown.length && <p className="muted small">And {issues.length - shown.length} more.</p>}
+      <p className="muted small">Issues never block publishing. Publishing saves your changes and releases them to employees as the next revision. A published schedule can always be edited again.</p>
+    </section>
+  );
+}
+
+function rowHours(s: ShiftType) {
+  const all = new Set(s.dayTimes.map((d) => `${d.startTime}–${d.endTime}`));
+  return all.size === 1 ? [...all][0] : all.size ? 'Hours vary by day' : '';
+}
+
+function WeekGrid({ days, shifts, people, issues, selectedId, onSelect, onAdd, readOnly }: {
+  days: Day[]; shifts: ShiftType[]; people: Member[]; issues: Issue[]; selectedId?: string; readOnly: boolean;
   onSelect: (id: string) => void; onAdd: (day: Day, shift: ShiftType) => void;
 }) {
   const used = days.flatMap((d) => d.assignments);
@@ -227,64 +257,75 @@ function WeekGrid({ days, shifts, roles, people, issues, selectedId, onSelect, o
     const name = a.userId ? personName(people, a.userId) : 'Empty';
     return (
       <button key={a.id} type="button" className={`slot ${a.userId ? '' : 'empty'}`} aria-pressed={a.id === selectedId} onClick={() => onSelect(a.id)}
-        style={{ background: a.userId ? tileColor(roles, a.workType.id) : undefined }}
         aria-label={`${long(day)} ${rowName} ${a.workType.name}: ${a.userId ? name : 'empty'}${flagged.has(a.id) ? ' (has issues)' : ''}`}>
-        <span>{flagged.has(a.id) && <span aria-hidden="true">⚠ </span>}{name}</span>
-        <span className="muted">{a.workType.name} · {a.startTime}–{a.endTime}</span>
+        <strong>{flagged.has(a.id) && <span className="warn-text" aria-hidden="true">⚠ </span>}{name}</strong>
+        <span>{a.workType.name}</span>
       </button>
     );
   };
   return (
-    <div className="template-grid" role="table" aria-label="Week">
-      <div role="row" className="template-row">
-        <div role="columnheader" />
-        {days.map((d) => <div role="columnheader" key={d.id} className="small"><strong>{formatDay(d.date)}</strong></div>)}
+    <div className="wgrid-scroll">
+      <div className="wgrid" role="table" aria-label="Week">
+        <div role="row" className="wrow">
+          <span role="columnheader" />
+          {days.map((d) => (
+            <div role="columnheader" key={d.id} className="wday" aria-label={formatDay(d.date)}>
+              <span className="wdow">{DAYS.find((x) => x.day === d.dayOfWeek)!.short.toUpperCase()}</span>
+              <span className="wdate">{Number(d.date.slice(8))}</span>
+            </div>
+          ))}
+        </div>
+        {rows.map((s) => (
+          <div role="row" className="wrow" key={s.id}>
+            <div role="rowheader" className="wshift"><strong>{s.name}</strong><span className="muted small">{rowHours(s)}</span></div>
+            {days.map((d) => {
+              const runs = s.dayTimes.some((t) => t.dayOfWeek === d.dayOfWeek) && shifts.some((x) => x.id === s.id);
+              const here = slots(d, s.id);
+              return (
+                <div role="cell" key={d.id} className="wcell" aria-label={`${long(d)} ${s.name}`}>
+                  {here.map((a) => tile(d, a, s.name))}
+                  {!runs && !here.length && <span className="muted small">Doesn't run</span>}
+                  {runs && !readOnly && <button type="button" className="add-slot-btn" aria-label={`Add a slot to ${long(d)} ${s.name}`} onClick={() => onAdd(d, s)}>+ slot</button>}
+                </div>
+              );
+            })}
+          </div>
+        ))}
+        {extra && (
+          <div role="row" className="wrow">
+            <div role="rowheader" className="wshift"><strong>Extra</strong><span className="muted small">Outside the shifts</span></div>
+            {days.map((d) => <div role="cell" key={d.id} className="wcell" aria-label={`${long(d)} Extra`}>{slots(d, null).map((a) => tile(d, a, 'Extra'))}</div>)}
+          </div>
+        )}
       </div>
-      {rows.map((s) => (
-        <div role="row" className="template-row" key={s.id}>
-          <div role="rowheader" className="small"><strong>{s.name}</strong></div>
-          {days.map((d) => {
-            const runs = s.dayTimes.some((t) => t.dayOfWeek === d.dayOfWeek) && shifts.some((x) => x.id === s.id);
-            const here = slots(d, s.id);
-            return (
-              <div role="cell" key={d.id} className={`template-cell ${runs || here.length ? '' : 'off'}`} aria-label={`${long(d)} ${s.name}`}>
-                {here.map((a) => tile(d, a, s.name))}
-                {!runs && !here.length && <span className="muted small">Doesn't run</span>}
-                {runs && !readOnly && <button type="button" className="add-slot" aria-label={`Add a slot to ${long(d)} ${s.name}`} onClick={() => onAdd(d, s)}>+ slot</button>}
-              </div>
-            );
-          })}
-        </div>
-      ))}
-      {extra && (
-        <div role="row" className="template-row">
-          <div role="rowheader" className="small"><strong>Extra</strong></div>
-          {days.map((d) => <div role="cell" key={d.id} className="template-cell" aria-label={`${long(d)} Extra`}>{slots(d, null).map((a) => tile(d, a, 'Extra'))}</div>)}
-        </div>
-      )}
     </div>
   );
 }
 
-function Notes({ scheduleId, next, note, setNote, readOnly }: { scheduleId: string; next: number; note: string; setNote: (n: string) => void; readOnly: boolean }) {
+function Notes({ scheduleId, next, note, setNote, readOnly, people, onReview }: {
+  scheduleId: string; next: number; note: string; setNote: (n: string) => void; readOnly: boolean; people: Member[]; onReview?: boolean;
+}) {
   const revisions = useRevisions(scheduleId);
+  const [showOld, setShowOld] = useState(!onReview);
   const when = (iso: string) => new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const list = revisions.data ?? [];
   return (
-    <Card title="Revision notes">
-      <div className="stack">
-        {!readOnly && (
-          <label className="field">Notes for revision {next}
-            <TextArea value={note} onChange={(e) => setNote(e.target.value)} placeholder="What changed, for the people who read the publish email." />
-          </label>
-        )}
-        <p className="muted small">Each revision keeps its own note when it's published. They stack below, newest first.</p>
-        {revisions.data?.map((r) => (
-          <div key={r.number}>
-            <strong className="small">Revision {r.number} · published {when(r.publishedAt)}</strong>
-            <p className="small">{r.note ?? 'No note.'}</p>
-          </div>
-        ))}
-      </div>
-    </Card>
+    <section className="notes">
+      <h2>Revision notes</h2>
+      {!readOnly && (
+        <label className="field">
+          <span>Notes for revision {next}{onReview && <span className="muted" style={{ fontWeight: 400 }}> (the same notes as on the Build tab)</span>}</span>
+          <TextArea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What changed, for the people who read the publish email." />
+        </label>
+      )}
+      {!onReview && <p className="muted small">Each revision keeps its own note when it's published. They stack below, newest first, and go out in the admins' publish email.</p>}
+      {onReview && list.length > 0 && <Button variant="link" onClick={() => setShowOld(!showOld)}>{showOld ? 'Hide' : 'Show'} {list.length} earlier {list.length === 1 ? 'revision' : 'revisions'}</Button>}
+      {showOld && list.map((r) => (
+        <div key={r.number} className="rev">
+          <strong className="small">Revision {r.number} · published {when(r.publishedAt)} by {personName(people, r.publishedBy).split(' ')[0]}</strong>
+          <span className="muted">{r.note ?? 'No note.'}</span>
+        </div>
+      ))}
+    </section>
   );
 }

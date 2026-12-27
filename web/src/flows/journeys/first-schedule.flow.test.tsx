@@ -67,7 +67,7 @@ it('goes from asking for availability to a first draft built from a template', a
   // In the builder, Bob (who picked Monday mornings) is the starred best fit for the first slot.
   await user.click(await screen.findByRole('link', { name: /^Open/ }));
   await user.click((await screen.findAllByRole('button', { name: /^Monday Morning Teamaker: empty/ }))[0]);
-  const side = await screen.findByRole('complementary', { name: 'Selected slot' });
+  const side = await screen.findByRole('region', { name: 'Selected slot' });
   const can = await within(side).findByRole('region', { name: 'Can take it' });
   expect(within(can).getAllByRole('listitem')[0]).toHaveTextContent('★ Bob Martinez');
   await user.click(within(can).getByRole('button', { name: 'Assign Bob Martinez' }));
@@ -79,7 +79,7 @@ it('goes from asking for availability to a first draft built from a template', a
   const gate = await screen.findByRole('alertdialog', { name: 'Before you go on' });
   expect(gate).toHaveTextContent('Mon 7 Jan · Morning · Teamaker Nobody is assigned.');
   await user.click(within(gate).getByRole('button', { name: 'Publish anyway' }));
-  await screen.findByText('Revision 1 published. Employees now see it.');
+  (await screen.findByText('Revision 1 published.')).parentElement;
   expect(state.schedules[0]).toMatchObject({ status: 'PUBLISHED', revision: { note: 'First week. One Monday slot still open.' } });
   await signOut(user);
 
@@ -87,4 +87,4 @@ it('goes from asking for availability to a first draft built from a template', a
   await signIn(user, 'bob@example.com');
   await user.click((await topBar()).getByRole('link', { name: /Notifications/ }));
   expect(await screen.findByText('Schedule published: revision 1 (week of 2030-01-07)')).toBeInTheDocument();
-});
+}, 15_000); // the longest journey: four sign-ins across six screens

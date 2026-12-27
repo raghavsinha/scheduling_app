@@ -108,6 +108,8 @@ export function useBuilderActions(scheduleId: string, onSaved: () => void) {
       unwrap(api.PATCH('/stores/{storeId}/schedules/{scheduleId}', { ...schedule, body: { draftNote } })) }),
     publish: useMutation({ onSuccess, mutationFn: (note: string | null) =>
       unwrap(api.POST('/stores/{storeId}/schedules/{scheduleId}/publish', { ...schedule, body: { note } })) }),
+    batch: useMutation({ onSuccess, mutationFn: (body: { deletes: Array<{ assignmentId: string; expectedUpdatedAt: string }>; updates: Array<SlotBody & { assignmentId: string; expectedUpdatedAt: string }>; creates: Array<SlotBody & { scheduleDayId: string; workTypeId: string; startTime: string; endTime: string }> }) =>
+      unwrap(api.POST('/stores/{storeId}/schedules/{scheduleId}/assignments/batch', { ...schedule, body })) }),
     addWeek: useMutation({ onSuccess, mutationFn: (week: WeekRequest) =>
       unwrap(api.POST('/stores/{storeId}/schedules/{scheduleId}/weeks', { ...schedule, body: week })) }),
   };

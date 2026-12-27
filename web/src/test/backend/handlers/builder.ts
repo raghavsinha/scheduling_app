@@ -55,33 +55,62 @@ function signals(state: State, storeId: string, userId: string, date: string, da
   return { available, preferred, sub };
 }
 
+type CreateBody = { userId?: string | null; workTypeId: string; shiftTypeId?: string | null; startTime: string; endTime: string };
+type UpdateBody = { userId?: string | null; workTypeId?: string; shiftTypeId?: string | null; startTime?: string; endTime?: string; expectedUpdatedAt?: string };
+const stale = (expected: string | undefined, a: Assignment) => {
+  if (expected && expected !== a.updatedAt) throw new HttpError(409, 'CONFLICT', 'This shift was changed by someone else. Reload to see the latest version.');
+};
+function createSlot(ctx: Context, scheduleDayId: string, body: CreateBody) {
+  const { s, d } = locateDay(ctx, scheduleDayId);
+  touch(ctx, s);
+  const row: Assignment = { id: ctx.newId(), userId: body.userId ?? null, ...check(ctx, body), startTime: body.startTime, endTime: body.endTime,
+    assignedBy: ctx.actor.id, createdAt: ctx.now(), updatedAt: ctx.now() };
+  d.assignments.push(row);
+  return row;
+}
+function updateSlot(ctx: Context, assignmentId: string, body: UpdateBody) {
+  const { s, a } = locate(ctx, assignmentId);
+  touch(ctx, s);
+  stale(body.expectedUpdatedAt, a);
+  const next = { userId: body.userId === undefined ? a.userId : body.userId, workTypeId: body.workTypeId ?? a.workType.id,
+    shiftTypeId: body.shiftTypeId === undefined ? a.shiftType?.id ?? null : body.shiftTypeId,
+    startTime: body.startTime ?? a.startTime, endTime: body.endTime ?? a.endTime };
+  Object.assign(a, { userId: next.userId, ...check(ctx, next), startTime: next.startTime, endTime: next.endTime, assignedBy: ctx.actor.id, updatedAt: ctx.now() });
+  return a;
+}
+function deleteSlot(ctx: Context, assignmentId: string, expectedUpdatedAt?: string) {
+  const { s, d, a } = locate(ctx, assignmentId);
+  touch(ctx, s);
+  stale(expectedUpdatedAt, a);
+  d.assignments = d.assignments.filter((x) => x !== a);
+}
+
 export const builderHandlers = [
-  route('post', '/stores/{storeId}/schedule-days/{scheduleDayId}/assignments', (ctx) => {
-    const { s, d } = locateDay(ctx, ctx.params.scheduleDayId);
-    touch(ctx, s);
-    const types = check(ctx, ctx.body);
-    const row: Assignment = { id: ctx.newId(), userId: ctx.body.userId ?? null, ...types, startTime: ctx.body.startTime, endTime: ctx.body.endTime,
-      assignedBy: ctx.actor.id, createdAt: ctx.now(), updatedAt: ctx.now() };
-    d.assignments.push(row);
-    return reply(201, row);
-  }, { adminOnly: true }),
-
-  route('patch', '/stores/{storeId}/assignments/{assignmentId}', (ctx) => {
-    const { s, a } = locate(ctx, ctx.params.assignmentId);
-    touch(ctx, s);
-    if (ctx.body.expectedUpdatedAt && ctx.body.expectedUpdatedAt !== a.updatedAt) throw new HttpError(409, 'CONFLICT', 'This shift was changed by someone else. Reload to see the latest version.');
-    const next = { userId: ctx.body.userId === undefined ? a.userId : ctx.body.userId, workTypeId: ctx.body.workTypeId ?? a.workType.id,
-      shiftTypeId: ctx.body.shiftTypeId === undefined ? a.shiftType?.id ?? null : ctx.body.shiftTypeId,
-      startTime: ctx.body.startTime ?? a.startTime, endTime: ctx.body.endTime ?? a.endTime };
-    Object.assign(a, { userId: next.userId, ...check(ctx, next), startTime: next.startTime, endTime: next.endTime, assignedBy: ctx.actor.id, updatedAt: ctx.now() });
-    return a;
-  }, { adminOnly: true }),
-
+  route('post', '/stores/{storeId}/schedule-days/{scheduleDayId}/assignments', (ctx) => reply(201, createSlot(ctx, ctx.params.scheduleDayId, ctx.body)), { adminOnly: true }),
+  route('patch', '/stores/{storeId}/assignments/{assignmentId}', (ctx) => updateSlot(ctx, ctx.params.assignmentId, ctx.body), { adminOnly: true }),
   route('delete', '/stores/{storeId}/assignments/{assignmentId}', (ctx) => {
-    const { s, d, a } = locate(ctx, ctx.params.assignmentId);
-    touch(ctx, s);
-    d.assignments = d.assignments.filter((x) => x !== a);
+    deleteSlot(ctx, ctx.params.assignmentId, ctx.query.get('expectedUpdatedAt') ?? undefined);
     return undefined;
+  }, { adminOnly: true }),
+
+  /** Mirrors batch-assignments: deletes, then updates, then creates; all or nothing. */
+  route('post', '/stores/{storeId}/schedules/{scheduleId}/assignments/batch', (ctx) => {
+    const s = schedule(ctx);
+    const { deletes = [], updates = [], creates = [] } = ctx.body;
+    if (!deletes.length && !updates.length && !creates.length) throw bad('The batch has no changes.');
+    const ids = new Set(s.weeks.flatMap((w) => w.days.flatMap((d) => d.assignments.map((a) => a.id))));
+    const days = new Set(s.weeks.flatMap((w) => w.days.map((d) => d.id)));
+    if ([...deletes, ...updates].some((x) => !ids.has(x.assignmentId)) || creates.some((c) => !days.has(c.scheduleDayId))) throw bad('Every change must belong to this schedule.');
+    const backup = structuredClone({ weeks: s.weeks, updatedAt: s.updatedAt, hasUnpublishedChanges: s.hasUnpublishedChanges });
+    try {
+      for (const x of deletes) deleteSlot(ctx, x.assignmentId, x.expectedUpdatedAt);
+      for (const { assignmentId, ...x } of updates) updateSlot(ctx, assignmentId, x);
+      for (const { scheduleDayId, ...x } of creates) createSlot(ctx, scheduleDayId, x);
+    } catch (e) {
+      Object.assign(s, backup);
+      throw e;
+    }
+    return s;
   }, { adminOnly: true }),
 
   /** Mirrors get-assignment-eligibility (without the past-schedules star). */

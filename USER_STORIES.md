@@ -644,12 +644,15 @@ As an admin, I want a cover request to close when I change the shift it's for, s
 - The request becomes CANCELLED with a CLOSED_BY_ADMIN_EDIT event.
 - The requester, and the person asked if any, are told: "Your cover request for … was closed as a store admin has updated the affected schedule."
 
-#### AD-43b — Edit the week as text · Backend ready
+#### AD-43b — Edit the week as text · UI built
 As an admin, I want to review the week as text and apply several edits at once, so that changes outside the template are quick.
 
 **Acceptance criteria**
-- A batch of deletes, updates and creates applies all or nothing, in one transaction.
-- Every change must belong to the schedule; the same rules as single edits apply.
+- The Review tab shows each day as its own block: shifts (earliest first) and one line per person ("Tom Reyes - 7:00 AM to 1:00 PM", role beside it); slots with no shift or non-standard hours are marked "Outside template". Days can be hidden to a one-line summary.
+- A whole day can be edited as text, or a single line. One person per line, `Name - start to end (Role)`; "Empty" is an empty slot; an "Extra:" heading is for shifts outside the shift types. First names work when unique.
+- Before applying, "Apply will:" lists every change in plain words, plus warnings (not qualified, two shifts at once, a long day). Anything unclear (unknown name, shift or role, bad times) is flagged and Apply waits until it's fixed. Rule breaks only warn.
+- Deleting a person's line leaves their slot as an empty slot; deleting an "Empty" line removes the slot.
+- A batch of deletes, updates and creates applies all or nothing, in one transaction; every change must belong to the schedule.
 
 #### AD-44 — Review workload and desired shift counts · Planned
 As an admin, I want to compare assigned shifts and working hours with the employee's requested number of shifts, so that I can distribute work more fairly.
@@ -1202,6 +1205,7 @@ Each file starts with single-step checks and builds to a full journey. Test name
 | AD-16–AD-20 Weekly templates | `setup`: tiles per day and shift saved as requirement counts; days a shift doesn't run; the first template is the default; switch default; archive; employees can't open Setup; a new store set up from empty |
 | AD-28–AD-30b, AD-33 Schedules | `schedules`: the admin's home; a draft from the default template (lands on it); only Mondays, defaulting to the Monday after the newest schedule; copy a week with its people, anyone no longer qualified left empty; empty days; newest first with weeks, unfilled slots and live revision; availability answers and unfilled-in-drafts counts; delete a draft after confirming; archive a schedule that has ended and unarchive it; a schedule with no weeks; employees can't open it |
 | AD-21–AD-25 Availability periods | `availability-periods`: create opens the period and asks everyone but the admin; overlapping dates refused; edit and delete while nobody has answered; dates locked after the first answer; close keeps answers, reopen asks again |
+| AD-43b Editing the week as text | `builder`: each day its own block by shift and person; adding a person outside the shifts by editing a day as text (with the "Apply will" summary and the Outside template mark); a deleted person's slot stays empty; unknown names flagged and Apply held, rule breaks only warned; editing a single line; adding from a day, hiding a day, switching weeks. `dayText` unit tests: time formats, writing a day, unchanged text, fills, moves, new and removed slots, long-day and role warnings, unclear lines |
 | AD-34–AD-43 Schedule builder | `builder`: who can take a slot and assigning one; stars from availability; assigning an unqualified person anyway (saved, flagged); adding a slot, changing its hours, deleting it; adding a week from the default template; issues shown before Review with links to each slot, never blocking; straight to Review with no issues; publishing anyway with the autosaved revision note; which revision is live while edits wait; read-only when archived |
 | AD-26, AD-27, AD-49a Answers, filling in, reminders | `availability-periods`: View brings another period's answers into sight; submitted and not-yet lists with each person's summary; reminder only to people who haven't answered, never the sender; fill in for someone and see them move to Submitted; employees can't open it |
 | EM-02a Days I can't work | `availability`: month calendars with days outside the period greyed out; mark and clear days off, saved; long periods page through months; a day off clears that date's times. `availability-periods`: days off in each person's summary |
@@ -1219,4 +1223,4 @@ Each file starts with single-step checks and builds to a full journey. Test name
 | `first-schedule`: Alice asks for availability; Bob answers; Alice sees "1 of 4", lays out a normal week in Setup and starts a one-week draft from it; in the builder Bob is the starred best fit and gets the slot; Alice publishes with one slot still empty (shown, not enforced); Bob gets the publish notification | Schedules, Availability periods, My availability, Setup, builder, Notifications | AD-21, EM-03, AD-16, AD-17, AD-28, AD-29, AD-31, AD-34, AD-35, AD-41, AD-42 |
 | `availability-request`: Alice opens a period; Bob reads the request on the bell and answers; Alice sees "1 of 4" and reminds the two who haven't answered; David gets the reminder and answers; Alice closes the period; Bob's answer is read-only | Availability periods, Notifications, My availability | AD-21, AD-49, SH-13, EM-01, EM-03, EM-04, AD-26, AD-49a, AD-24, EM-05 |
 
-Next, as each screen is built (see `FRONTEND_PLAN.md`): SH-10–SH-12 (employees' read-only team and setup views, where a screen needs them), AD-31, AD-32, AD-43b (editing the week as text), EM-08–EM-30a (my shifts, covers), AD-01a and AD-30a (settings), AD-49b (messages).
+Next, as each screen is built (see `FRONTEND_PLAN.md`): SH-10–SH-12 (employees' read-only team and setup views, where a screen needs them), AD-31, AD-32, EM-08–EM-30a (my shifts, covers), AD-01a and AD-30a (settings), AD-49b (messages).

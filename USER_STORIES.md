@@ -514,7 +514,7 @@ As an admin, I want to start a new week by copying an existing week, so that a s
 - Shifts are copied weekday by weekday with their people, hours, roles and shift types.
 - Anyone no longer active or qualified becomes an empty slot; shifts in archived roles are skipped; archived shift types are dropped but the hours stay. Day notes are not copied.
 
-#### AD-31 — Add a week to a schedule · Backend ready
+#### AD-31 — Add a week to a schedule · UI built
 As an admin, I want to append another week to an existing draft, so that I can prepare additional weeks for the same publication.
 
 **Acceptance criteria**
@@ -522,14 +522,16 @@ As an admin, I want to append another week to an existing draft, so that I can p
 - I can use a template, copy a week, or start blank.
 - Seven days and any generated slots are created together.
 - On a published schedule, the new week reaches employees with the next revision.
+- In the builder, "+" after the week buttons adds the next Monday from the default template.
 
-#### AD-32 — Remove a week from a schedule · Backend ready
+#### AD-32 — Remove a week from a schedule · UI built
 As an admin, I want to remove a week I no longer intend to publish, so that the draft contains only the intended weeks.
 
 **Acceptance criteria**
 - Drafts and published schedules can be changed (not archived), and at least one week must remain.
 - Any unresolved cover request on the week's shifts is closed, and its requester is notified.
 - The week's slots, days and week are removed together.
+- In the builder, each week button has a × while there's more than one week; a popup confirms, saying how many slots go with it.
 
 #### AD-33 — Delete a draft schedule · UI built
 As an admin, I want to discard a draft I no longer need, so that unfinished work does not clutter my schedule list.
@@ -588,6 +590,10 @@ As an admin, I want to assign a member to an empty slot, select a different memb
 - A selected member must be an active member. Anyone else may be chosen even if they break a rule (not qualified, overlapping, unavailable); the slot is flagged and the issue shows before Review and publishing.
 - Clearing a member leaves an unfilled slot with its other staffing information intact.
 - Two admins editing the same slot at once: the second gets a conflict instead of overwriting the first.
+- Edits show at once and save in the background, a moment after editing pauses, as one all-or-nothing batch. If the server refuses a batch (a conflict), the unsaved edits are dropped and the schedule reloads; if it can't be reached, saving retries.
+- Every edit in the builder or the Review tab can be undone and redone (buttons, Ctrl+Z, Ctrl+Shift+Z) while the page is open. Removing a week clears that history.
+- Ctrl+click or Shift+↑/↓ picks several slots (Shift+arrows grow and shrink the range in one day; Ctrl+click adds or drops one). With several picked, the panel shows how many and on which days; Backspace empties them and keeps the slots.
+- Ctrl+C on one slot and Ctrl+V on another copies the person, not the role. Copy and paste need a single slot.
 
 #### AD-39 — Change a slot's work type or concrete hours · UI built
 As an admin, I want to change individual assignments after generating the schedule, so that I can accommodate actual staffing needs rather than being restricted to a typical template.
@@ -1209,6 +1215,7 @@ Each file starts with single-step checks and builds to a full journey. Test name
 | EM-11, EM-13–EM-18 Shift detail and cover requests | `shift-detail`: a shift opened from My shifts with its hours, length and who else is on; a shift that isn't mine; opening a cover to everyone qualified (then "Cover asked" on My shifts); sending it to one qualified coworker (Carol, unqualified, isn't offered); availability warnings that don't block; a shift with unreleased changes can't be sent; the swap offered when the coworker already works that day; trading for a coworker's shift on another day |
 | EM-08–EM-10 My shifts | `my-shifts`: an employee's home, with each shift's day, hours, shift and role, week by week; only what was published (no drafts, no later edits); nothing coming up; the whole store's week telling my shifts from coworkers' and empty slots, and switching weeks; admins see the published version; the availability nudge while an open period is unanswered, gone once answered. Journey `first-schedule` now ends with Bob finding his new shift on My shifts and the open slot on the store's week |
 | AD-43b Editing the week as text | `builder`: each day its own block by shift and person; adding a person outside the shifts by editing a day as text (with the "Apply will" summary and the Outside template mark); a deleted person's slot stays empty; unknown names flagged and Apply held, rule breaks only warned; editing a single line; adding from a day, hiding a day, switching weeks. `dayText` unit tests: time formats, writing a day, unchanged text, fills, moves, new and removed slots, long-day and role warnings, unclear lines |
+| AD-34–AD-43 Editing fast | `builder`: issues in a popup over the Build tab (Escape keeps editing, "Go to Review anyway" goes on); undo and redo with the buttons and the keyboard; copying a person onto another slot keeping its role; picking several slots with Shift+arrows and Ctrl+click, emptying them with Backspace; removing a week, never the last. `editor` unit tests: applying edits, undo, saving only the difference (with client ids), keeping unsaved edits over a fresh copy |
 | AD-34–AD-43 Schedule builder | `builder`: who can take a slot and assigning one; stars from availability; assigning an unqualified person anyway (saved, flagged); adding a slot, changing its hours, deleting it; adding a week from the default template; issues shown before Review with links to each slot, never blocking; straight to Review with no issues; publishing anyway with the autosaved revision note; which revision is live while edits wait; read-only when archived |
 | AD-26, AD-27, AD-49a Answers, filling in, reminders | `availability-periods`: View brings another period's answers into sight; submitted and not-yet lists with each person's summary; reminder only to people who haven't answered, never the sender; fill in for someone and see them move to Submitted; employees can't open it |
 | EM-02a Days I can't work | `availability`: month calendars with days outside the period greyed out; mark and clear days off, saved; long periods page through months; a day off clears that date's times. `availability-periods`: days off in each person's summary |
@@ -1226,4 +1233,4 @@ Each file starts with single-step checks and builds to a full journey. Test name
 | `first-schedule`: Alice asks for availability; Bob answers; Alice sees "1 of 4", lays out a normal week in Setup and starts a one-week draft from it; in the builder Bob is the starred best fit and gets the slot; Alice publishes with one slot still empty (shown, not enforced); Bob gets the publish notification | Schedules, Availability periods, My availability, Setup, builder, Notifications | AD-21, EM-03, AD-16, AD-17, AD-28, AD-29, AD-31, AD-34, AD-35, AD-41, AD-42 |
 | `availability-request`: Alice opens a period; Bob reads the request on the bell and answers; Alice sees "1 of 4" and reminds the two who haven't answered; David gets the reminder and answers; Alice closes the period; Bob's answer is read-only | Availability periods, Notifications, My availability | AD-21, AD-49, SH-13, EM-01, EM-03, EM-04, AD-26, AD-49a, AD-24, EM-05 |
 
-Next, as each screen is built (see `FRONTEND_PLAN.md`): SH-10–SH-12 (employees' read-only team and setup views, where a screen needs them), AD-31, AD-32, EM-12, EM-19–EM-30a (covers), AD-01a and AD-30a (settings), AD-49b (messages).
+Next, as each screen is built (see `FRONTEND_PLAN.md`): SH-10–SH-12 (employees' read-only team and setup views, where a screen needs them), EM-12, EM-19–EM-30a (covers), AD-01a and AD-30a (settings), AD-49b (messages).

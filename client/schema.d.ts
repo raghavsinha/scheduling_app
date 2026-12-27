@@ -3309,6 +3309,8 @@ export interface paths {
                         }[];
                         creates?: {
                             /** Format: uuid */
+                            id?: string;
+                            /** Format: uuid */
                             scheduleDayId: string;
                             userId?: string | null;
                             shiftTypeId?: string | null;

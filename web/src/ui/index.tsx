@@ -1,5 +1,6 @@
 /** The app's small component kit. Screens use these instead of raw markup, so the look lives in one place. */
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
+import { useEffect, useRef } from 'react';
 import { errorMessage } from '@/lib/api';
 
 type Variant = 'default' | 'primary' | 'danger' | 'link';
@@ -49,4 +50,23 @@ export function Loader<T>({ query, children }: { query: { data?: T; error: unkno
   if (query.isPending) return <p className="muted" aria-busy="true">Loading…</p>;
   if (query.error) return <Banner tone="error">{errorMessage(query.error)}</Banner>;
   return <>{children(query.data as T)}</>;
+}
+
+/**
+ * A popup over the page. Escape or the backdrop closes it; focus moves into it when it opens.
+ * `alert` marks one that asks a question before going on (role alertdialog). Focus goes to [data-autofocus] if there is one.
+ */
+export function Modal({ label, onClose, alert, children }: { label: string; onClose: () => void; alert?: boolean; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    (box.current?.querySelector<HTMLElement>('[data-autofocus]') ?? box.current?.querySelector<HTMLElement>('button, [href], input, select, textarea'))?.focus();
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div ref={box} className="card modal" role={alert ? 'alertdialog' : 'dialog'} aria-modal="true" aria-label={label}>{children}</div>
+    </div>
+  );
 }

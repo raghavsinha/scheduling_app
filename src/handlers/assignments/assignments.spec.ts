@@ -34,6 +34,14 @@ describe('Assignment handlers',()=>{
     expect(a.userId).toBeNull();
     expect(db.storeUserWorkType.findFirst).not.toHaveBeenCalled();
   });
+
+  it('keeps a client-chosen id, so the builder can refer to a slot before its save returns',async()=>{
+    db.shiftAssignment.create.mockResolvedValue({ ...assignment, userId:null,
+      workType:{id:'work',storeId:'store',name:'Teamaker',description:null,displayOrder:0,archived:false},shiftType:null,
+      assignedBy:'admin',createdAt:new Date(),updatedAt:new Date()} as any);
+    await createAssignment(db,{id:'0e0e0e0e-0000-4000-8000-000000000001',storeId:'store',scheduleDayId:'day',actorUserId:'admin',workTypeId:'work',startTime:'10:00',endTime:'14:00'});
+    expect(db.shiftAssignment.create).toHaveBeenCalledWith(expect.objectContaining({data:expect.objectContaining({id:'0e0e0e0e-0000-4000-8000-000000000001'})}));
+  });
   it('saves a rule-breaking assignment (unqualified, overlapping): validation reports it instead',async()=>{
     db.storeUser.findUnique.mockResolvedValueOnce(membership as any).mockResolvedValueOnce({ ...membership,userId:'employee',userType:UserType.EMPLOYEE} as any);
     db.storeUserWorkType.findFirst.mockResolvedValue(null);

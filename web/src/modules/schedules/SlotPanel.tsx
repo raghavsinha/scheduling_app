@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { Member, ShiftType, WorkType } from '@/app/data';
-import { errorMessage } from '@/lib/api';
 import { Banner, Button, Field, Select, TextInput } from '@/ui';
-import { useEligibility, type Assignment, type Candidate, type Day, type Issue, useBuilderActions } from './api';
+import { personName } from './issues';
+import { useEligibility, type Assignment, type Candidate, type Day, type Issue } from './api';
 import { describeIssue, slotLabel } from './issues';
 
 const REASONS: Record<Candidate['reasons'][number], string> = {
@@ -13,11 +13,13 @@ const REASONS: Record<Candidate['reasons'][number], string> = {
 };
 
 /** One slot: hours, role, who can take it (best fits starred) and who can't and why. Anyone can still be assigned. */
-export function SlotPanel({ slot, day, weekDays, people, shifts, roles, actions, issues, readOnly, onClose }: {
+export function SlotPanel({ slot, day, weekDays, people, shifts, roles, issues, readOnly, saved, onChange, onDelete, onClose }: {
   slot: Assignment; day: Day; weekDays: Day[]; people: Member[]; shifts: ShiftType[]; roles: WorkType[]; issues: Issue[]; readOnly: boolean;
-  actions: ReturnType<typeof useBuilderActions>; onClose: () => void;
+  /** Whether the server has the slot yet: a brand-new one is saved a moment later, then who can take it loads. */
+  saved: boolean; onChange: (fields: Partial<Assignment>, label: string) => void; onDelete: () => void; onClose: () => void;
 }) {
-  const eligibility = useEligibility(slot.id);
+  const eligibility = useEligibility(saved ? slot.id : undefined);
+  const [hoursError, setHoursError] = useState('');
   const [editHours, setEditHours] = useState(false);
   const [start, setStart] = useState(slot.startTime);
   const [end, setEnd] = useState(slot.endTime);
@@ -26,12 +28,16 @@ export function SlotPanel({ slot, day, weekDays, people, shifts, roles, actions,
   const others = (eligibility.data ?? []).filter((c) => c.userId !== slot.userId)
     .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
   const can = others.filter((c) => c.eligible), cannot = others.filter((c) => !c.eligible);
-  const error = actions.update.error ?? actions.remove.error ?? actions.add.error;
-  const assign = (userId: string | null) => actions.update.mutate({ slot, userId });
+  const where = slotLabel(slot, day);
+  const assign = (userId: string | null) => onChange({ userId }, userId ? `Assign ${personName(people, userId)} to ${where}` : `Unassign ${assigned} from ${where}`);
   const load = (userId: string) => weekDays.flatMap((d) => d.assignments).filter((a) => a.userId === userId && a.id !== slot.id).length;
   const note = (c: Candidate) => !c.available ? { text: REASONS.OUTSIDE_AVAILABILITY, tone: 'warn' }
     : !c.preferred ? { text: "Didn't pick this shift", tone: 'warn' } : c.score > 0 ? { text: 'Best fit', tone: 'good' } : undefined;
-  const saveHours = () => actions.update.mutate({ slot, startTime: start, endTime: end }, { onSuccess: () => setEditHours(false) });
+  const saveHours = () => {
+    if (end <= start) { setHoursError('The end has to be after the start.'); return; }
+    onChange({ startTime: start, endTime: end }, `Change the hours of ${where}`);
+    setEditHours(false); setHoursError('');
+  };
 
   return (
     <>
@@ -51,10 +57,10 @@ export function SlotPanel({ slot, day, weekDays, people, shifts, roles, actions,
         ) : (
           <p className="muted small">{slot.startTime} – {slot.endTime}{!readOnly && <> · <Button variant="link" onClick={() => setEditHours(true)}>Edit hours</Button></>}</p>
         )}
-        {error && <Banner tone="error">{errorMessage(error)}</Banner>}
+        {hoursError && <Banner tone="error">{hoursError}</Banner>}
         {!readOnly && (
           <Field label="Role">
-            <Select value={slot.workType.id} onChange={(e) => actions.update.mutate({ slot, workTypeId: e.target.value })}>
+            <Select value={slot.workType.id} onChange={(e) => onChange({ workType: roles.find((r) => r.id === e.target.value)! }, `Change the role of ${where}`)}>
               {roles.filter((r) => !r.archived || r.id === slot.workType.id).map((r) => (
                 <option key={r.id} value={r.id}>{r.name}{shift && !shift.workTypeIds.includes(r.id) ? ' (not usual for this shift)' : ''}</option>
               ))}
@@ -73,7 +79,7 @@ export function SlotPanel({ slot, day, weekDays, people, shifts, roles, actions,
           </div>
         )}
 
-        {eligibility.isPending ? <p className="muted">Loading…</p> : (
+        {!saved || eligibility.isPending ? <p className="muted">Loading…</p> : (
           <>
             <section aria-label="Can take it" className="cands">
               <div className="spread"><p className="small"><strong>Can take it · {can.length}</strong></p><span className="muted small">★ best fit</span></div>
@@ -109,7 +115,7 @@ export function SlotPanel({ slot, day, weekDays, people, shifts, roles, actions,
             <p className="muted small">Stars come from availability picks, who usually works this shift, and who is still under the shifts they asked for. Anyone can be assigned; rule breaks show up as issues.</p>
           </>
         )}
-        {!readOnly && <Button variant="link" className="danger-text" onClick={() => actions.remove.mutate(slot, { onSuccess: onClose })}>Delete slot</Button>}
+        {!readOnly && <Button variant="link" className="danger-text" onClick={onDelete}>Delete slot</Button>}
       </section>
     </>
   );

@@ -273,3 +273,23 @@ a.shift-card:hover { border-color: var(--accent); }
 .choice label.picked { border: 2px solid var(--accent); padding: 11px; }
 .choice label > span { display: flex; flex-direction: column; gap: 2px; }
 .heads-up { background: var(--warn-soft); color: var(--warn-text); border-radius: 10px; padding: 12px 14px; font-size: 13px; line-height: 1.5; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+
+/* Popups */
+.modal-backdrop { position: fixed; inset: 0; background: rgba(31, 35, 40, 0.45); display: flex; align-items: flex-start; justify-content: center; padding: 10vh 16px 16px; z-index: 50; overflow-y: auto; }
+.modal { width: min(560px, 100%); max-height: 80vh; overflow-y: auto; box-shadow: 0 12px 32px rgba(31, 35, 40, 0.25); }
+.modal h2 { margin: 0; font-size: 18px; }
+.modal .gate h3 { margin: 4px 0; font-size: 14px; }
+
+/* Builder: removable weeks, undo and redo */
+.week-tab { display: flex; align-items: center; border-right: 1px solid var(--border); }
+.weeks-seg .week-tab button { border-right: 0; }
+.week-tab.on { background: var(--text); }
+.week-tab.on button { color: var(--surface); }
+.weeks-seg .week-x { width: 22px; padding: 0 0 0 6px; color: var(--muted); font-size: 15px; background: transparent; }
+.week-tab.on .week-x { color: #d0d7de; }
+.weeks-seg .week-x:hover { color: var(--danger); }
+.weeks-seg .week-tab button[aria-pressed] { background: transparent; }
+.undo-seg button { width: 34px; height: 32px; font-size: 16px; }
+.undo-seg button:first-child { border-right: 1px solid var(--border); border-radius: 8px 0 0 8px; }
+.undo-seg button:last-child { border-radius: 0 8px 8px 0; }
+.undo-seg button:disabled { color: var(--border); cursor: default; }

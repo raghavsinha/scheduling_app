@@ -89,28 +89,21 @@ export function useRevisions(scheduleId: string) {
   });
 }
 
-type SlotBody = { userId?: string | null; workTypeId?: string; shiftTypeId?: string | null; startTime?: string; endTime?: string };
-/** Every builder edit saves straight away; each refreshes the schedule, its validation and eligibility. */
-export function useBuilderActions(scheduleId: string, onSaved: () => void) {
+/** The builder's schedule-level actions. Slot edits go through the editing session instead (editor.ts). */
+export function useBuilderActions(scheduleId: string) {
   const api = useApi();
   const { storeId } = useStore();
   const queryClient = useQueryClient();
-  const onSuccess = () => { onSaved(); return queryClient.invalidateQueries({ queryKey: scheduleKeys.all(storeId) }); };
+  const onSuccess = () => queryClient.invalidateQueries({ queryKey: scheduleKeys.all(storeId) });
   const schedule = { params: { path: { storeId, scheduleId } } };
   return {
-    update: useMutation({ onSuccess, mutationFn: ({ slot, ...body }: SlotBody & { slot: Assignment }) =>
-      unwrap(api.PATCH('/stores/{storeId}/assignments/{assignmentId}', { params: { path: { storeId, assignmentId: slot.id } }, body: { ...body, expectedUpdatedAt: slot.updatedAt } })) }),
-    add: useMutation({ onSuccess, mutationFn: ({ scheduleDayId, ...body }: Required<Pick<SlotBody, 'workTypeId' | 'startTime' | 'endTime'>> & SlotBody & { scheduleDayId: string }) =>
-      unwrap(api.POST('/stores/{storeId}/schedule-days/{scheduleDayId}/assignments', { params: { path: { storeId, scheduleDayId } }, body })) }),
-    remove: useMutation({ onSuccess, mutationFn: (slot: Assignment) =>
-      unwrap(api.DELETE('/stores/{storeId}/assignments/{assignmentId}', { params: { path: { storeId, assignmentId: slot.id }, query: { expectedUpdatedAt: slot.updatedAt } } })) }),
     saveNote: useMutation({ onSuccess, mutationFn: (draftNote: string | null) =>
       unwrap(api.PATCH('/stores/{storeId}/schedules/{scheduleId}', { ...schedule, body: { draftNote } })) }),
     publish: useMutation({ onSuccess, mutationFn: (note: string | null) =>
       unwrap(api.POST('/stores/{storeId}/schedules/{scheduleId}/publish', { ...schedule, body: { note } })) }),
-    batch: useMutation({ onSuccess, mutationFn: (body: { deletes: Array<{ assignmentId: string; expectedUpdatedAt: string }>; updates: Array<SlotBody & { assignmentId: string; expectedUpdatedAt: string }>; creates: Array<SlotBody & { scheduleDayId: string; workTypeId: string; startTime: string; endTime: string }> }) =>
-      unwrap(api.POST('/stores/{storeId}/schedules/{scheduleId}/assignments/batch', { ...schedule, body })) }),
     addWeek: useMutation({ onSuccess, mutationFn: (week: WeekRequest) =>
       unwrap(api.POST('/stores/{storeId}/schedules/{scheduleId}/weeks', { ...schedule, body: week })) }),
+    removeWeek: useMutation({ onSuccess, mutationFn: (scheduleWeekId: string) =>
+      unwrap(api.DELETE('/stores/{storeId}/schedules/{scheduleId}/weeks/{scheduleWeekId}', { params: { path: { storeId, scheduleId, scheduleWeekId } } })) }),
   };
 }

@@ -36,7 +36,7 @@ describe('filling slots (AD-34, AD-35, AD-36)', () => {
 
     await user.click(within(can).getByRole('button', { name: 'Assign Bob Martinez' }));
     expect(await slot('Monday Morning Teamaker: Bob Martinez')).toBeInTheDocument();
-    expect(mondaySlot(schedule).userId).toBe(IDS.bob);
+    await waitFor(() => expect(mondaySlot(schedule).userId).toBe(IDS.bob)); // the tile changes at once; the save follows
     expect(await within(side).findByText('Bob Martinez')).toBeInTheDocument();
     expect(await screen.findByText(/Saved \d.* · autosave on/)).toBeInTheDocument();
     expect(await screen.findByText('Draft · 1 week · 6 unfilled')).toBeInTheDocument();
@@ -72,7 +72,7 @@ describe('changing slots (AD-37, AD-38)', () => {
     const { user } = startApp({ state, signedInAs: 'alice@example.com', path });
     await press(user, 'Add a slot to Tuesday Morning');
     const side = await panel();
-    expect(schedule.weeks[0].days[1].assignments).toHaveLength(2);
+    await waitFor(() => expect(schedule.weeks[0].days[1].assignments).toHaveLength(2)); // saved a moment later
     expect(within(side).getByText(/10:00 – 14:00/)).toBeInTheDocument(); // hours only in the panel, not on the tile
     await user.click(within(side).getByRole('button', { name: 'Edit hours' }));
     const start = within(side).getByLabelText('Start');
@@ -196,7 +196,7 @@ describe('editing the week as text (AD-43b)', () => {
     const day = await screen.findByRole('region', { name: 'Monday 4 Jan' });
     expect(await within(day).findByText('David Kim - 3:00 PM to 6:00 PM')).toBeInTheDocument();
     expect(within(day).getByText('Outside template')).toBeInTheDocument();
-    expect(monday()).toHaveLength(2);
+    await waitFor(() => expect(monday()).toHaveLength(2));
     expect(monday()[1]).toMatchObject({ userId: IDS.david, shiftType: null, startTime: '15:00', endTime: '18:00' });
   });
 
@@ -239,7 +239,7 @@ describe('editing the week as text (AD-43b)', () => {
     const day = screen.getByRole('region', { name: 'Monday 4 Jan' });
     expect(await within(day).findByText('Bob Martinez - 9:00 AM to 2:00 PM')).toBeInTheDocument();
     expect(within(day).getByText('Outside template')).toBeInTheDocument(); // hours differ from Morning's
-    expect(monday()[0].startTime).toBe('09:00');
+    await waitFor(() => expect(monday()[0].startTime).toBe('09:00'));
   });
 
   it('adds a person from the day, hides days, and switches weeks', async () => {
@@ -258,5 +258,99 @@ describe('editing the week as text (AD-43b)', () => {
 
     await user.selectOptions(screen.getByRole('combobox', { name: 'Week' }), '11 Jan – 17 Jan');
     expect(await screen.findByRole('region', { name: 'Monday 11 Jan' })).toBeInTheDocument();
+  });
+});
+
+describe('editing fast: undo, the keyboard, several slots, weeks (AD-34, AD-37, AD-38)', () => {
+  const tiles = (day: string) => screen.findAllByRole('button', { name: new RegExp(`^${day} Morning Teamaker`) });
+
+  it('shows issues in a popup over the Build tab, to go on to Review or keep editing', async () => {
+    const { state, path } = draft();
+    const { user } = startApp({ state, signedInAs: 'alice@example.com', path });
+    await user.click(await screen.findByRole('tab', { name: 'Review' }));
+    const gate = await screen.findByRole('alertdialog', { name: 'Before you go on' });
+    expect(gate).toHaveAttribute('aria-modal', 'true');
+    expect(within(gate).getByRole('button', { name: 'Go to Review anyway' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Build' })).toHaveAttribute('aria-selected', 'true');
+    await user.click(screen.getByRole('tab', { name: 'Review' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Go to Review anyway' }));
+    expect(screen.getByRole('tab', { name: 'Review' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('undoes and redoes, with the buttons and with Ctrl+Z / Ctrl+Shift+Z', async () => {
+    const { state, schedule, path } = draft();
+    const { user } = startApp({ state, signedInAs: 'alice@example.com', path });
+    expect(await screen.findByRole('button', { name: 'Undo' })).toBeDisabled();
+    await user.click((await tiles('Monday'))[0]);
+    await user.click(within(await panel()).getByRole('button', { name: 'Assign Bob Martinez' }));
+    expect(await slot('Monday Morning Teamaker: Bob Martinez')).toBeInTheDocument(); // at once, before saving
+    await waitFor(() => expect(mondaySlot(schedule).userId).toBe(IDS.bob));
+    expect(screen.getByRole('button', { name: 'Undo' })).toHaveAttribute('title', 'Undo: Assign Bob Martinez to Mon 4 Jan · Morning · Teamaker (Ctrl+Z)');
+
+    await press(user, 'Undo');
+    await waitFor(() => expect(mondaySlot(schedule).userId).toBeNull());
+    await press(user, 'Redo');
+    await waitFor(() => expect(mondaySlot(schedule).userId).toBe(IDS.bob));
+    await user.keyboard('{Control>}z{/Control}');
+    await waitFor(() => expect(mondaySlot(schedule).userId).toBeNull());
+    await user.keyboard('{Control>}{Shift>}z{/Shift}{/Control}');
+    await waitFor(() => expect(mondaySlot(schedule).userId).toBe(IDS.bob));
+  });
+
+  it("copies one slot's person onto another, keeping that slot's role", async () => {
+    const { state, schedule, path } = draft({ people: [IDS.bob] });
+    const { user } = startApp({ state, signedInAs: 'alice@example.com', path });
+    await user.click(await slot(/^Monday Morning Teamaker: Bob Martinez/));
+    await user.keyboard('{Control>}c{/Control}');
+    expect(await screen.findByText('Copied Bob Martinez')).toBeInTheDocument();
+    await user.click((await tiles('Tuesday'))[0]);
+    await user.keyboard('{Control>}v{/Control}');
+    expect(await slot(/^Tuesday Morning Teamaker: Bob Martinez/)).toBeInTheDocument();
+    await waitFor(() => expect(schedule.weeks[0].days[1].assignments[0]).toMatchObject({ userId: IDS.bob, workType: { name: 'Teamaker' } }));
+  });
+
+  it('picks several slots with Shift+arrows and Ctrl+click, and Backspace empties them', async () => {
+    const { state, schedule, path } = draft({ people: [IDS.bob, IDS.david] });
+    const { user } = startApp({ state, signedInAs: 'alice@example.com', path });
+    await press(user, 'Add a slot to Monday Morning');
+    await user.click(await within(await panel()).findByRole('button', { name: 'Assign David Kim' })); // once the new slot is saved
+    await user.click(await slot(/^Monday Morning Teamaker: Bob Martinez/));
+    await user.keyboard('{Shift>}{ArrowDown}{/Shift}');
+    const picked = await screen.findByRole('region', { name: 'Selected slots' });
+    expect(picked).toHaveTextContent('Selected 2 slots on Monday 4 Jan');
+    expect(screen.queryByRole('region', { name: 'Selected slot' })).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Issues' })).toBeInTheDocument(); // still shown
+
+    await user.keyboard('{Shift>}{ArrowUp}{/Shift}'); // back the other way: one again
+    expect(await panel()).toHaveTextContent('Assigned: Bob Martinez');
+
+    await user.keyboard('{Control>}');
+    await user.click(await slot(/^Tuesday Morning Teamaker: David Kim/));
+    await user.keyboard('{/Control}');
+    expect(await screen.findByRole('region', { name: 'Selected slots' })).toHaveTextContent('Selected 2 slots on Monday 4 Jan, Tuesday 5 Jan');
+    await user.keyboard('{Backspace}');
+    await waitFor(() => expect([schedule.weeks[0].days[0].assignments[0].userId, schedule.weeks[0].days[1].assignments[0].userId]).toEqual([null, null]));
+    expect(schedule.weeks[0].days[0].assignments).toHaveLength(2); // the slots stay
+    expect(schedule.weeks[0].days[0].assignments[1].userId).toBe(IDS.david); // not picked
+
+    await user.keyboard('{Control>}');
+    await user.click(await slot(/^Tuesday Morning Teamaker: empty/));
+    await user.keyboard('{/Control}');
+    expect(await panel()).toHaveTextContent('Mon 4 Jan · Morning · Teamaker'); // Ctrl+click dropped Tuesday
+  });
+
+  it('removes a week, but never the last one', async () => {
+    const state = seedState();
+    const schedule = addSchedule(state, IDS.teaShop, ['2027-01-04', '2027-01-11']);
+    const { user } = startApp({ state, signedInAs: 'alice@example.com', path: `/stores/${IDS.teaShop}/schedules/${schedule.id}` });
+    await press(user, 'Remove week of 11 Jan – 17 Jan');
+    const confirm = await screen.findByRole('alertdialog', { name: 'Remove this week?' });
+    expect(confirm).toHaveTextContent('Its 7 slots go with it.');
+    await user.click(within(confirm).getByRole('button', { name: 'Remove week' }));
+    await waitFor(() => expect(schedule.weeks.map((w) => w.weekStartDate)).toEqual(['2027-01-04']));
+    expect(await screen.findByText('Draft · 1 week · 7 unfilled')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Remove week of/ })).not.toBeInTheDocument();
   });
 });

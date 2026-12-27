@@ -101,6 +101,17 @@ export const scheduleHandlers = [
     return reply(201, row);
   }, { adminOnly: true }),
 
+  /** Mirrors remove-schedule-week: not archived, and never the last week. */
+  route('delete', '/stores/{storeId}/schedules/{scheduleId}/weeks/{scheduleWeekId}', (ctx) => {
+    const s = schedule(ctx);
+    if (s.status === 'ARCHIVED') throw bad('Archived schedules are read-only.');
+    if (!s.weeks.some((w) => w.id === ctx.params.scheduleWeekId)) throw new HttpError(404, 'NOT_FOUND', 'Schedule week not found.');
+    if (s.weeks.length <= 1) throw bad('Cannot remove the final week of a schedule.');
+    s.weeks = s.weeks.filter((w) => w.id !== ctx.params.scheduleWeekId);
+    Object.assign(s, { updatedAt: ctx.now(), hasUnpublishedChanges: s.status === 'PUBLISHED' || s.hasUnpublishedChanges });
+    return s;
+  }, { adminOnly: true }),
+
   route('delete', '/stores/{storeId}/schedules/{scheduleId}', (ctx) => {
     const s = schedule(ctx);
     if (s.status !== 'DRAFT') throw bad('Only draft schedules may be deleted.');

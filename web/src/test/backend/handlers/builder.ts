@@ -55,7 +55,7 @@ export function signals(state: State, storeId: string, userId: string, date: str
   return { available, preferred, sub };
 }
 
-type CreateBody = { userId?: string | null; workTypeId: string; shiftTypeId?: string | null; startTime: string; endTime: string };
+type CreateBody = { id?: string; userId?: string | null; workTypeId: string; shiftTypeId?: string | null; startTime: string; endTime: string };
 type UpdateBody = { userId?: string | null; workTypeId?: string; shiftTypeId?: string | null; startTime?: string; endTime?: string; expectedUpdatedAt?: string };
 const stale = (expected: string | undefined, a: Assignment) => {
   if (expected && expected !== a.updatedAt) throw new HttpError(409, 'CONFLICT', 'This shift was changed by someone else. Reload to see the latest version.');
@@ -63,7 +63,8 @@ const stale = (expected: string | undefined, a: Assignment) => {
 function createSlot(ctx: Context, scheduleDayId: string, body: CreateBody) {
   const { s, d } = locateDay(ctx, scheduleDayId);
   touch(ctx, s);
-  const row: Assignment = { id: ctx.newId(), userId: body.userId ?? null, ...check(ctx, body), startTime: body.startTime, endTime: body.endTime,
+  if (body.id && ctx.state.schedules.some((x) => x.weeks.some((w) => w.days.some((dd) => dd.assignments.some((a) => a.id === body.id))))) throw new HttpError(409, 'CONFLICT', 'A shift with this id already exists.');
+  const row: Assignment = { id: body.id ?? ctx.newId(), userId: body.userId ?? null, ...check(ctx, body), startTime: body.startTime, endTime: body.endTime,
     assignedBy: ctx.actor.id, createdAt: ctx.now(), updatedAt: ctx.now() };
   d.assignments.push(row);
   return row;

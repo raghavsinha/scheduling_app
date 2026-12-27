@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Member, ShiftType, WorkType } from '@/app/data';
-import { errorMessage } from '@/lib/api';
 import { addDays, format12, formatLongDay, formatRange } from '@/lib/dates';
 import { Badge, Banner, Button, TextInput } from '@/ui';
-import type { Assignment, Day, Schedule, useBuilderActions } from './api';
+import type { Assignment, Day, Schedule } from './api';
 import { changeCount, dayToText, EXTRA, groups, lineText, planDay, type Plan, type TextContext } from './dayText';
 
 type Week = Schedule['weeks'][number];
-type Actions = ReturnType<typeof useBuilderActions>;
+type OnApply = (day: Day, plan: Plan, label: string) => void;
 
 /** Screen 12: the week as text, by day, shift and person. Edit a line, or a whole day as text; it doesn't have to fit the template. */
-export function ReviewTab({ schedule, week, onWeek, people, shifts, roles, actions, readOnly }: {
-  schedule: Schedule; week: Week; onWeek: (id: string) => void; people: Member[]; shifts: ShiftType[]; roles: WorkType[]; actions: Actions; readOnly: boolean;
+export function ReviewTab({ schedule, week, onWeek, people, shifts, roles, onApply, readOnly }: {
+  schedule: Schedule; week: Week; onWeek: (id: string) => void; people: Member[]; shifts: ShiftType[]; roles: WorkType[]; readOnly: boolean;
+  /** Applies a day's changes as one undo step; they save in the background. */
+  onApply: OnApply;
 }) {
   const ctx: TextContext = { people, shifts, roles };
   const range = (w: Week) => formatRange(w.weekStartDate, addDays(w.weekStartDate, 6));
@@ -25,7 +26,7 @@ export function ReviewTab({ schedule, week, onWeek, people, shifts, roles, actio
           </select>
         </label>
       </div>
-      {week.days.map((d) => <DayCard key={d.id} day={d} ctx={ctx} shifts={shifts} actions={actions} readOnly={readOnly} />)}
+      {week.days.map((d) => <DayCard key={d.id} day={d} ctx={ctx} shifts={shifts} onApply={onApply} readOnly={readOnly} />)}
     </div>
   );
 }
@@ -37,21 +38,19 @@ function outside(a: Assignment, day: Day, shifts: ShiftType[]) {
   return !hours || hours.startTime !== a.startTime || hours.endTime !== a.endTime;
 }
 
-function DayCard({ day, ctx, shifts, actions, readOnly }: { day: Day; ctx: TextContext; shifts: ShiftType[]; actions: Actions; readOnly: boolean }) {
+function DayCard({ day, ctx, shifts, onApply, readOnly }: { day: Day; ctx: TextContext; shifts: ShiftType[]; onApply: OnApply; readOnly: boolean }) {
   const [mode, setMode] = useState<'view' | 'text' | 'hidden'>('view');
   const [text, setText] = useState('');
   const [lineEdit, setLineEdit] = useState<{ id: string; value: string }>();
-  const [error, setError] = useState<string>();
   const title = formatLongDay(day.date);
   const people = day.assignments.filter((a) => a.userId).length, empty = day.assignments.length - people;
   const summary = [people && `${people} ${people === 1 ? 'person' : 'people'}`, empty && `${empty} empty ${empty === 1 ? 'slot' : 'slots'}`].filter(Boolean).join(' · ');
 
   const apply = (plan: Plan, done: () => void) => {
-    setError(undefined);
-    if (!changeCount(plan)) { done(); return; }
-    actions.batch.mutate({ deletes: plan.deletes, updates: plan.updates, creates: plan.creates }, { onSuccess: done, onError: (e) => setError(errorMessage(e)) });
+    if (changeCount(plan)) onApply(day, plan, `Edit ${title}`);
+    done();
   };
-  const openText = (extra = '') => { setText(dayToText(day, ctx) + extra); setMode('text'); setLineEdit(undefined); setError(undefined); };
+  const openText = (extra = '') => { setText(dayToText(day, ctx) + extra); setMode('text'); setLineEdit(undefined); };
   const addLine = () => {
     const first = shifts.find((s) => s.dayTimes.some((t) => t.dayOfWeek === day.dayOfWeek));
     openText(day.assignments.length ? '\n    ' : `${first?.name ?? EXTRA}:\n    `);
@@ -65,7 +64,7 @@ function DayCard({ day, ctx, shifts, actions, readOnly }: { day: Day; ctx: TextC
       </section>
     );
   }
-  if (mode === 'text') return <TextEditor day={day} title={title} ctx={ctx} text={text} setText={setText} busy={actions.batch.isPending} error={error}
+  if (mode === 'text') return <TextEditor day={day} title={title} ctx={ctx} text={text} setText={setText} busy={false}
     onCancel={() => setMode('view')} onApply={(plan) => apply(plan, () => setMode('view'))} />;
 
   return (
@@ -77,7 +76,6 @@ function DayCard({ day, ctx, shifts, actions, readOnly }: { day: Day; ctx: TextC
           <Button variant="link" onClick={() => setMode('hidden')} aria-label={`Hide ${title}`}>Hide</Button>
         </div>
       </div>
-      {error && <Banner tone="error">{error}</Banner>}
       {day.assignments.length === 0 && <p className="muted shift-group">Nobody scheduled.</p>}
       {groups(day).map((g) => (
         <div key={g.id ?? EXTRA} className="shift-group">
@@ -90,7 +88,7 @@ function DayCard({ day, ctx, shifts, actions, readOnly }: { day: Day; ctx: TextC
               return (
                 <div key={a.id} className="person-line editing">
                   <TextInput aria-label={`Edit ${line}`} value={lineEdit.value} autoFocus className="input mono" onChange={(e) => setLineEdit({ id: a.id, value: e.target.value })} />
-                  <Button variant="primary" disabled={plan.errors.length > 0 || actions.batch.isPending} onClick={() => apply(plan, () => setLineEdit(undefined))}>Save</Button>
+                  <Button variant="primary" disabled={plan.errors.length > 0} onClick={() => apply(plan, () => setLineEdit(undefined))}>Save</Button>
                   <Button variant="link" onClick={() => setLineEdit(undefined)}>Cancel</Button>
                   {plan.errors.map((e) => <span key={e} className="small error-text">{e.replace(/^Line \d+: /, '')}</span>)}
                   {plan.warnings.map((w) => <span key={w} className="small warn-text">Warn: {w}</span>)}

@@ -83,7 +83,8 @@ export const scheduleRoutes: FastifyPluginAsyncZod<RouteOptions> = async (app, {
     body: z.object({
       deletes: z.array(z.object({ assignmentId: id, expectedUpdatedAt })).optional(),
       updates: z.array(z.object({ assignmentId: id, expectedUpdatedAt, ...slot, workTypeId: id.optional(), startTime: localTime.optional(), endTime: localTime.optional() })).optional(),
-      creates: z.array(z.object({ scheduleDayId: id, ...slot, workTypeId: id, startTime: localTime, endTime: localTime })).optional(),
+      // id: optional, client-chosen, so the builder can keep editing (and undo) a slot before its save returns.
+      creates: z.array(z.object({ id: id.optional(), scheduleDayId: id, ...slot, workTypeId: id, startTime: localTime, endTime: localTime })).optional(),
     }) } },
   async (request) => batchAssignments(db, { ...request.params, ...request.body, actorUserId: request.actor.userId }));
 

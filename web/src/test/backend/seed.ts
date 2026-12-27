@@ -10,8 +10,10 @@ export type User = MeBody['user'];
 export type Store = MeBody['memberships'][number]['store'];
 export type UserType = MeBody['memberships'][number]['userType'];
 export interface Membership { storeId: string; userId: string; userType: UserType; joinedAt: string; archivedAt: string | null }
-export interface WorkType { id: string; storeId: string; name: string; description: string | null; displayOrder: number; archived: boolean }
-export interface ShiftType { id: string; storeId: string; name: string; archived: boolean; hours: { start: string; end: string } }
+export type WorkType = ResponseOf<'/stores/{storeId}/work-types', 'get'>[number];
+export type ShiftType = ResponseOf<'/stores/{storeId}/shift-types', 'get'>[number];
+export type DayOfWeek = ShiftType['dayTimes'][number]['dayOfWeek'];
+export type WeeklyTemplate = ResponseOf<'/stores/{storeId}/weekly-templates', 'get'>[number];
 export type Notification = ResponseOf<'/stores/{storeId}/notifications', 'get'>[number] & { storeId: string; recipientUserId: string };
 
 export interface State {
@@ -21,8 +23,11 @@ export interface State {
   workTypes: WorkType[];
   qualifications: Array<{ storeId: string; userId: string; workTypeId: string }>;
   shiftTypes: ShiftType[];
+  weeklyTemplates: WeeklyTemplate[];
   notifications: Notification[];
 }
+
+export const DAYS: DayOfWeek[] = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
 
 const at = '2026-09-23T13:13:56.000Z';
 export const IDS = {
@@ -52,7 +57,9 @@ export function seedState(): State {
     workTypes: [{ id: IDS.teamaker, storeId: IDS.teaShop, name: 'Teamaker', description: null, displayOrder: 0, archived: false }],
     // Carol is the only member not qualified as a Teamaker.
     qualifications: [IDS.alice, IDS.bob, IDS.david].map((userId) => ({ storeId: IDS.teaShop, userId, workTypeId: IDS.teamaker })),
-    shiftTypes: [{ id: IDS.morning, storeId: IDS.teaShop, name: 'Morning', archived: false, hours: { start: '10:00', end: '14:00' } }],
+    shiftTypes: [{ id: IDS.morning, storeId: IDS.teaShop, name: 'Morning', description: null, archived: false,
+      dayTimes: DAYS.map((dayOfWeek) => ({ dayOfWeek, startTime: '10:00', endTime: '14:00' })) }],
+    weeklyTemplates: [],
     notifications: [],
   };
 }

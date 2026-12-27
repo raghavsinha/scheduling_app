@@ -90,3 +90,29 @@ p { margin: 0; }
   .tabbar a .icon { display: block; font-size: 18px; }
   .tabbar a.active { color: var(--accent); }
 }
+
+/* ---- Tables and forms for admin screens ---- */
+.table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.table { width: 100%; border-collapse: collapse; }
+.table th { text-align: left; font-size: 12px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; padding: 10px 16px; border-bottom: 1px solid var(--border); }
+.table td { padding: 10px 16px; border-top: 1px solid var(--border); vertical-align: top; }
+.table tr:first-child td { border-top: 0; }
+.table td.actions { text-align: right; white-space: nowrap; }
+.form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; align-items: start; }
+fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); }
+.tabs [role='tab'] { font: inherit; border: 0; background: none; padding: 8px 12px; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tabs [role='tab'][aria-selected='true'] { color: var(--text); border-bottom-color: var(--accent); font-weight: 500; }
+.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--border); }
+.hours-grid { display: grid; grid-template-columns: repeat(7, minmax(92px, 1fr)); gap: 8px; overflow-x: auto; }
+.hours-day { display: flex; flex-direction: column; gap: 4px; }
+@media (max-width: 760px) { .hours-grid { grid-template-columns: repeat(2, 1fr); } }
+.template-grid { display: flex; flex-direction: column; gap: 6px; overflow-x: auto; }
+.template-row { display: grid; grid-template-columns: 90px repeat(7, minmax(104px, 1fr)); gap: 6px; }
+.template-cell { border: 1px solid var(--border); border-radius: var(--radius); padding: 6px; display: flex; flex-direction: column; gap: 4px; min-height: 64px; background: var(--surface); }
+.template-cell.off { background: var(--subtle); border-style: dashed; }
+.tile { display: flex; justify-content: space-between; align-items: center; gap: 4px; font-size: 12px; padding: 2px 6px; border-radius: 6px; border: 1px solid rgba(0,0,0,.08); }
+.tile button { border: 0; background: none; cursor: pointer; font-size: 14px; line-height: 1; padding: 0 2px; color: var(--muted); }
+.add-slot { font: inherit; font-size: 12px; border: 1px dashed var(--border); border-radius: 6px; background: none; color: var(--accent); padding: 2px 4px; }
+.table td.nowrap { white-space: nowrap; }

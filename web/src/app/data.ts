@@ -1,0 +1,46 @@
+/**
+ * Store data several modules read (team, setup, and later availability and the builder). One query
+ * key per list, so a change made on one screen refreshes the others.
+ */
+import { useQuery } from '@tanstack/react-query';
+import { useApi } from '@/services/context';
+import { useStore } from './store';
+import { unwrap } from '@/lib/api';
+
+export const storeKeys = {
+  members: (storeId: string) => ['members', storeId] as const,
+  workTypes: (storeId: string) => ['work-types', storeId] as const,
+  shiftTypes: (storeId: string) => ['shift-types', storeId] as const,
+  templates: (storeId: string) => ['weekly-templates', storeId] as const,
+};
+
+export function useMembers(includeArchived = false) {
+  const api = useApi();
+  const { storeId } = useStore();
+  return useQuery({
+    queryKey: [...storeKeys.members(storeId), { includeArchived }],
+    queryFn: () => unwrap(api.GET('/stores/{storeId}/members', { params: { path: { storeId }, query: includeArchived ? { includeArchived: 'true' } : {} } })),
+  });
+}
+
+export function useWorkTypes(includeArchived = false) {
+  const api = useApi();
+  const { storeId } = useStore();
+  return useQuery({
+    queryKey: [...storeKeys.workTypes(storeId), { includeArchived }],
+    queryFn: () => unwrap(api.GET('/stores/{storeId}/work-types', { params: { path: { storeId }, query: includeArchived ? { includeArchived: 'true' } : {} } })),
+  });
+}
+
+export function useShiftTypes(includeArchived = false) {
+  const api = useApi();
+  const { storeId } = useStore();
+  return useQuery({
+    queryKey: [...storeKeys.shiftTypes(storeId), { includeArchived }],
+    queryFn: () => unwrap(api.GET('/stores/{storeId}/shift-types', { params: { path: { storeId }, query: includeArchived ? { includeArchived: 'true' } : {} } })),
+  });
+}
+
+export type Member = NonNullable<ReturnType<typeof useMembers>['data']>[number];
+export type WorkType = NonNullable<ReturnType<typeof useWorkTypes>['data']>[number];
+export type ShiftType = NonNullable<ReturnType<typeof useShiftTypes>['data']>[number];

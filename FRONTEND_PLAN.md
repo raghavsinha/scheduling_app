@@ -1,0 +1,52 @@
+# Frontend plan
+
+Every screen in the wireframe ("Scheduling app — frontend screen plan", 15 screens and an email), how it maps onto the web app's modules, and the order they're built in. The backend for all of it is built and deployed; "Needs API" marks in the wireframe are all resolved now unless noted below.
+
+Status: **Built** (with flow tests) · **Next** (being built) · **Planned**.
+
+## Navigation
+
+- **Admins, laptop:** left sidebar. *Manage:* Schedules, Availability, Team, Setup, Messages, Settings. *Me:* My shifts, Covers, Availability (my own), Notifications.
+- **Employees, phone:** bottom tabs: Shifts, Covers, Availability, Notifications. Top bar: store name or switcher, the bell, sign out.
+- A person's home in a store is the first nav item they can see (`order` in each module's nav). Admins land on Schedules once it exists; until then, the first admin page that's built.
+
+## Screens
+
+| # | Screen | Module (`web/src/modules/`) | Route in the store | Nav | API | Stories | Status |
+|---|---|---|---|---|---|---|---|
+| 1 | Sign in | `services/auth` (not a module) | before any store | — | Cognito | SH-01–SH-05 | Built (own screen, not Amplify's) |
+| 2 | Stores | `stores` | `/`, `/stores` | top-bar brand | `/me`, `POST /stores` | SH-07–SH-09 | Built |
+| 14 | Notifications | `notifications` | `notifications` | Me · everyone (+ bell) | `/notifications…` | SH-13, EM-31–33 | Built |
+| 7 | Team | `team` | `team` | Manage · admin | `/members…`, `/work-types` | AD-03–AD-08 | Built |
+| 8 | Setup | `setup` | `setup` (tabs: work types, shift types, templates) | Manage · admin | `/work-types`, `/shift-types`, `/weekly-templates` | AD-10–AD-20 | Built |
+| 9 | Availability periods | `availability-admin` | `availability-periods` | Manage · admin | `/availability-periods…`, `/submissions`, `/reminders` | AD-21–AD-27, AD-49a | Next |
+| 6 | Availability (mine) | `availability` | `availability` | Me · everyone | `/availability-periods`, `/submissions/{userId}` | EM-01–EM-07 | Planned |
+| 10 | Schedules | `schedules` | `schedules` | Manage · admin (admin home) | `/schedules`, `/archive`, `/unarchive`, `POST /schedules` (template, copy or empty) | AD-28–AD-33, AD-30a/b | Planned |
+| 11 | Schedule builder | `schedules` | `schedules/:scheduleId` (Build tab) | — | `/builder`, `/assignments…`, `/eligibility`, `/validation`, `/publish`, `/revisions`, `/weeks` | AD-34–AD-43a | Planned |
+| 12 | Schedule review | `schedules` | `schedules/:scheduleId/review` | — | `/assignments/batch`, `/publish` | AD-43b | Planned |
+| 3 | My shifts | `shifts` | `shifts` | Me · everyone (employee home) | `/my-shifts`, `/schedules/{id}` (whole store) | EM-08–EM-12 | Planned |
+| 4 | Shift detail and cover request | `shifts` | `shifts/:assignmentId` | — | `/assignments/{id}`, `/cover-requests/validate`, `POST /cover-requests` | EM-11, EM-13–EM-18 | Planned |
+| 5 | Covers | `covers` | `covers` | Me · everyone | `/cover-requests…` (accept, decline, redirect, open, cancel; admins approve, reject) | EM-19–EM-30a, AD-46–AD-47, AD-46a | Planned |
+| 13 | Store settings | `settings` | `settings` | Manage · admin | `PATCH /stores/{id}`, `/schedules/archive`, `DELETE /stores/{id}` | AD-01, AD-01a, AD-02, AD-30a | Planned |
+| 15 | Messages | `messages` | `messages` | Manage · admin | `/messages` | AD-49b | Planned |
+| 16 | Alert email | backend | — | — | — | SH-14 | Built (backend) |
+
+## Build order
+
+1. **Shell** (1, 2, 14): sign-in, stores, navigation, notifications, hosting. Built.
+2. **Admin setup** (7, 8, then 9): a store can be configured from the web app. Team and Setup built; availability periods next.
+3. **Employee availability** (6): real data for the builder.
+4. **Schedules** (10, 11, 12): the biggest piece.
+5. **My shifts, shift detail, covers** (3, 4, 5).
+6. **Settings and messages** (13, 15).
+
+Each module ships with its fake-backend routes (`web/src/test/backend/handlers/`), mirroring the real handlers' rules, and a flow test file named after its stories. A phase is pushed when its flow tests pass.
+
+## Differences from the wireframe
+
+Decided since the wireframe, or simplified for now; each can be revisited.
+
+- **Sign in** is the app's own screen backed by Cognito, not Amplify's.
+- **Team: "Invited · hasn't signed in yet"** needs the API to say whether a person has signed in; it doesn't yet. Planned as a small backend addition (a `signedIn` flag on members).
+- **Setup: template tiles** are added with a role picker per day and shift, and removed with ×; dragging tiles between days comes later. Saving is explicit (Save), not autosave.
+- **Builder: drag and drop** comes after a click-to-assign version that uses the same eligibility panel.

@@ -236,7 +236,7 @@ As a store owner, I want to remove a store I created by mistake or never used, s
 
 ### 4.2 Staff and qualifications
 
-#### AD-03 — Add an existing user to my store · Backend ready
+#### AD-03 — Add an existing user to my store · UI built
 As an admin, I want to add staff by email and select their role, so that I do not need their internal user IDs.
 
 **Acceptance criteria**
@@ -245,7 +245,7 @@ As an admin, I want to add staff by email and select their role, so that I do no
 - An existing membership cannot be duplicated, even if archived.
 - The account retains its memberships and roles in any other stores.
 
-#### AD-04 — Add a person who has not registered · Backend ready
+#### AD-04 — Add a person who has not registered · UI built
 As an admin, I want to add a future employee using their email and an optional name, so that I can prepare the staff roster before they sign in.
 
 **Acceptance criteria**
@@ -254,7 +254,7 @@ As an admin, I want to add a future employee using their email and an optional n
 - The member can be configured and qualified before claiming the account.
 - Adding by email does not currently send an invitation email; that is a separate planned capability.
 
-#### AD-05 — Change a member's role · Backend ready
+#### AD-05 — Change a member's role · UI built
 As an admin, I want to promote an employee to admin or change an admin back to employee, so that store management responsibilities can change.
 
 **Acceptance criteria**
@@ -263,7 +263,7 @@ As an admin, I want to promote an employee to admin or change an admin back to e
 - The change affects permissions in this store only.
 - Access is determined from current membership, not stale frontend role state.
 
-#### AD-06 — Archive a former staff member · Backend ready
+#### AD-06 — Archive a former staff member · UI built
 As an admin, I want to remove staff who no longer work at my store without deleting their history, so that they cannot continue using the store.
 
 **Acceptance criteria**
@@ -272,7 +272,7 @@ As an admin, I want to remove staff who no longer work at my store without delet
 - Archived people cannot perform store operations as active members.
 - The store owner cannot be archived.
 
-#### AD-07 — View historical memberships · Backend ready
+#### AD-07 — View historical memberships · UI built
 As an admin, I want to include archived staff when reviewing the roster, so that I can understand past schedules and transactions.
 
 **Acceptance criteria**
@@ -280,7 +280,7 @@ As an admin, I want to include archived staff when reviewing the roster, so that
 - Its archived date, qualifications and historical identity remain available.
 - Historical visibility does not grant the archived member new access.
 
-#### AD-08 — Manage member qualifications · Backend ready
+#### AD-08 — Manage member qualifications · UI built
 As an admin, I want to select the work types each member is qualified for, so that employees are only assigned duties they can perform.
 
 **Acceptance criteria**
@@ -300,7 +300,7 @@ As an admin, I want to reactivate a former employee's membership, so that they c
 
 ### 4.3 Work-type configuration
 
-#### AD-10 — Create a work type · Backend ready
+#### AD-10 — Create a work type · UI built
 As an admin, I want to define jobs such as Teamaker, Cashier or Supervisor, so that staffing requirements distinguish different responsibilities.
 
 **Acceptance criteria**
@@ -308,7 +308,7 @@ As an admin, I want to define jobs such as Teamaker, Cashier or Supervisor, so t
 - Names must be unique within the store, and names may be reused in different stores.
 - A new work type is available for qualification and template configuration.
 
-#### AD-11 — Edit and organize work types · Backend ready
+#### AD-11 — Edit and organize work types · UI built
 As an admin, I want to edit work-type names, descriptions and display order, so that the store's configuration remains understandable.
 
 **Acceptance criteria**
@@ -316,7 +316,7 @@ As an admin, I want to edit work-type names, descriptions and display order, so 
 - Duplicate names and noninteger display orders are rejected.
 - Updated ordering is reflected when work types are listed.
 
-#### AD-12 — Archive or restore a work type · Backend ready
+#### AD-12 — Archive or restore a work type · UI built
 As an admin, I want to retire unused work types without deleting historical references, so that I do not lose past schedule information.
 
 **Acceptance criteria**
@@ -326,7 +326,7 @@ As an admin, I want to retire unused work types without deleting historical refe
 
 ### 4.4 Shift-type configuration
 
-#### AD-13 — Create a shift type · Backend ready
+#### AD-13 — Create a shift type · UI built
 As an admin, I want to define recurring shift names and their hours by weekday, so that I can reuse common working hours.
 
 **Acceptance criteria**
@@ -336,7 +336,7 @@ As an admin, I want to define recurring shift names and their hours by weekday, 
 - Different weekdays may have different hours, and unsupported weekdays may be omitted.
 - Overnight shifts are not supported.
 
-#### AD-14 — Edit a shift type · Backend ready
+#### AD-14 — Edit a shift type · UI built
 As an admin, I want to update a shift type's name, description or weekday hours, so that recurring patterns can adapt to operational changes.
 
 **Acceptance criteria**
@@ -344,7 +344,7 @@ As an admin, I want to update a shift type's name, description or weekday hours,
 - Duplicate names, repeated weekdays and invalid hours are rejected.
 - Concrete hours on already-generated assignments remain authoritative; edits do not regenerate them.
 
-#### AD-15 — Archive or restore a shift type · Backend ready
+#### AD-15 — Archive or restore a shift type · UI built
 As an admin, I want to retire recurring shifts without losing references from older schedules, so that only relevant shift types are offered.
 
 **Acceptance criteria**
@@ -354,7 +354,7 @@ As an admin, I want to retire recurring shifts without losing references from ol
 
 ### 4.5 Weekly templates
 
-#### AD-16 — Create a weekly staffing template · Backend ready
+#### AD-16 — Create a weekly staffing template · UI built
 As an admin, I want to define a reusable staffing pattern for a typical week, so that I do not have to manually recreate every shift slot.
 
 **Acceptance criteria**
@@ -364,7 +364,7 @@ As an admin, I want to define a reusable staffing pattern for a typical week, so
 - Referenced shift and work types belong to the store and are not archived.
 - A zero count generates no slots; template generation rejects positive requirements lacking valid weekday hours.
 
-#### AD-17 — View and select templates · Backend ready
+#### AD-17 — View and select templates · UI built
 As an admin, I want to browse available weekly templates and inspect their requirements, so that I can choose a suitable starting pattern.
 
 **Acceptance criteria**
@@ -372,7 +372,7 @@ As an admin, I want to browse available weekly templates and inspect their requi
 - Archived templates are hidden by default but can be viewed for reference.
 - Employees cannot access template administration or template reads.
 
-#### AD-18 — Edit a weekly template · Backend ready
+#### AD-18 — Edit a weekly template · UI built
 As an admin, I want to revise the staffing requirements of a template, so that it reflects changes in the store's typical workload.
 
 **Acceptance criteria**
@@ -381,7 +381,7 @@ As an admin, I want to revise the staffing requirements of a template, so that i
 - Archived templates cannot be edited.
 - Changes affect future generation only; existing schedule weeks are not synchronized or regenerated.
 
-#### AD-19 — Set a default weekly template · Backend ready
+#### AD-19 — Set a default weekly template · UI built
 As an admin, I want to designate one template as the store's default, so that the most commonly used pattern is easy to select.
 
 **Acceptance criteria**
@@ -389,7 +389,7 @@ As an admin, I want to designate one template as the store's default, so that th
 - The store may have no default, but should not have multiple defaults.
 - A default is a convenient selection, not a requirement that every new week use it.
 
-#### AD-20 — Archive an obsolete template · Backend ready
+#### AD-20 — Archive an obsolete template · UI built
 As an admin, I want to retire old templates, so that they cannot mistakenly be used for new weeks.
 
 **Acceptance criteria**
@@ -1176,7 +1176,11 @@ Each file starts with single-step checks and builds to a full journey. Test name
 | SH-07 View and switch stores | `access`: one store skips the picker; several stores show roles; top-bar switcher |
 | SH-08 Store details and access | `access`: the store name is always in the top bar; a link to someone else's store goes back to your own |
 | SH-09 Create my own store | `access`: name required and trimmed, creator owns it; an employee elsewhere creates and administers their own |
+| AD-03–AD-08 Team | `team`: admin's home shows roles and qualifications; employees can't open it; invite a new person (email normalised, optional name) or an admin; already-a-member refused; set and clear qualifications; make admin and back; the owner can't be demoted or removed; remove after confirming, shown under "Show removed"; a new hire from invite to first sign-in |
+| AD-10–AD-12 Work types | `setup`: add in order, duplicate name refused, reorder, rename, archive and restore |
+| AD-13–AD-15 Shift types | `setup`: hours by weekday; weekday-only shift with "copy Monday", past-midnight refused; change one day; archive |
+| AD-16–AD-20 Weekly templates | `setup`: tiles per day and shift saved as requirement counts; days a shift doesn't run; the first template is the default; switch default; archive; employees can't open Setup; a new store set up from empty |
 | SH-13 Notifications | `notifications`: bell count; newest first; open marks read and counts down; mark all read; dismiss for good; only my own; per store, following the switcher; catching-up journey |
 | EM-31–EM-33 Alert content | `notifications`: schedule, cover and availability notifications read in the catching-up journey (the backend's alert text is covered by its own tests) |
 
-Next, as each screen is built: AD-03–AD-08 and SH-10 (team), AD-10–AD-20 and SH-11–SH-12 (setup), AD-21–AD-27 and EM-01–EM-07 (availability), AD-28–AD-43b (schedules, builder, review), EM-08–EM-30a (my shifts, covers), AD-01a and AD-30a (settings), AD-49b (messages).
+Next, as each screen is built (see `FRONTEND_PLAN.md`): SH-10–SH-12 (employees' read-only team and setup views, where a screen needs them), AD-21–AD-27 and EM-01–EM-07 (availability), AD-28–AD-43b (schedules, builder, review), EM-08–EM-30a (my shifts, covers), AD-01a and AD-30a (settings), AD-49b (messages).

@@ -3,6 +3,8 @@ import { storesModule } from '@/modules/stores';
 import { notificationsModule } from '@/modules/notifications';
 import { teamModule } from '@/modules/team';
 import { setupModule } from '@/modules/setup';
+import { availabilityAdminModule } from '@/modules/availability-admin';
+import { availabilityModule } from '@/modules/availability';
 
 /**
  * Every feature in the app. Routes, navigation and top-bar widgets all come from this list:
@@ -10,7 +12,9 @@ import { setupModule } from '@/modules/setup';
  */
 export const modules: AppModule[] = [
   storesModule,
+  availabilityAdminModule,
   teamModule,
   setupModule,
+  availabilityModule,
   notificationsModule,
 ];

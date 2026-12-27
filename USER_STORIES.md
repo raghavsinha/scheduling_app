@@ -399,7 +399,7 @@ As an admin, I want to retire old templates, so that they cannot mistakenly be u
 
 ### 4.6 Availability management
 
-#### AD-21 — Create an availability collection period · Backend ready
+#### AD-21 — Create an availability collection period · UI built
 As an admin, I want to set a date range during which staff can submit availability for particular working dates, so that I can collect information before scheduling.
 
 **Acceptance criteria**
@@ -409,7 +409,7 @@ As an admin, I want to set a date range during which staff can submit availabili
 - A new period is open by default unless explicitly created closed.
 - There is no requirement that a period be exactly one week.
 
-#### AD-22 — View availability periods · Backend ready
+#### AD-22 — View availability periods · UI built
 As an admin, I want to browse existing availability periods and see their date ranges, submission mode and open status, so that I can manage collection.
 
 **Acceptance criteria**
@@ -417,7 +417,7 @@ As an admin, I want to browse existing availability periods and see their date r
 - A single period can be opened for detail.
 - Periods from other stores cannot be retrieved.
 
-#### AD-23 — Modify an unused availability period · Backend ready
+#### AD-23 — Modify an unused availability period · UI built
 As an admin, I want to correct the dates, mode or open status of an availability period before people submit, so that I can fix setup mistakes.
 
 **Acceptance criteria**
@@ -425,7 +425,7 @@ As an admin, I want to correct the dates, mode or open status of an availability
 - Once a submission exists, dates and entry mode are locked; only open/closed state can change.
 - Existing submissions are never silently converted to a different mode or invalidated by moving the dates.
 
-#### AD-24 — Close and reopen submissions · Backend ready
+#### AD-24 — Close and reopen submissions · UI built
 As an admin, I want to close a period when I am ready to schedule and reopen it when needed, so that I control when staff can change availability.
 
 **Acceptance criteria**
@@ -433,7 +433,7 @@ As an admin, I want to close a period when I am ready to schedule and reopen it 
 - Reopening permits submissions and corrections again.
 - Closing does not delete availability or prevent it from informing schedule-building decisions.
 
-#### AD-25 — Delete an unused availability period · Backend ready
+#### AD-25 — Delete an unused availability period · UI built
 As an admin, I want to remove a mistakenly created period, so that employees do not see unnecessary collection requests.
 
 **Acceptance criteria**
@@ -441,7 +441,7 @@ As an admin, I want to remove a mistakenly created period, so that employees do 
 - A period containing any submissions cannot be deleted by this operation.
 - The user is informed why deletion was refused.
 
-#### AD-26 — Review staff availability · Backend ready
+#### AD-26 — Review staff availability · UI built
 As an admin, I want to view all submissions for a period or focus on a particular member, so that I can plan schedules with staff preferences in mind.
 
 **Acceptance criteria**
@@ -449,7 +449,7 @@ As an admin, I want to view all submissions for a period or focus on a particula
 - Submissions can be listed by period and filtered to one user.
 - A missing submission is distinct from a submitted record and is not automatically treated as unavailable.
 
-#### AD-27 — Submit or correct availability on behalf of staff · Backend ready
+#### AD-27 — Submit or correct availability on behalf of staff · UI built
 As an admin, I want to record, replace or remove a member's availability when they need assistance, so that scheduling data stays accurate.
 
 **Acceptance criteria**
@@ -709,7 +709,7 @@ As an admin, I want the app to email appropriate employees when I publish schedu
 - Archived members do not receive new notifications.
 - Notifications are written with the change; email delivery is separate and retried.
 
-#### AD-49a — Remind people who haven't sent availability · Backend ready
+#### AD-49a — Remind people who haven't sent availability · UI built
 As an admin, I want to remind the people who haven't submitted availability, so that I don't have to chase them one by one.
 
 **Acceptance criteria**
@@ -731,7 +731,7 @@ Employee stories also apply to admins acting as scheduled workers, unless the op
 
 ### 5.1 My availability
 
-#### EM-01 — View availability periods · Backend ready
+#### EM-01 — View availability periods · UI built
 As an employee, I want to see the store's availability periods and whether they are open or closed, so that I know when and for which dates I can submit.
 
 **Acceptance criteria**
@@ -739,7 +739,7 @@ As an employee, I want to see the store's availability periods and whether they 
 - Each period shows inclusive dates, TIME or SHIFT submission mode, and open status.
 - Closed periods remain readable but cannot be changed by staff.
 
-#### EM-02 — Submit precise date/time availability · Backend ready
+#### EM-02 — Submit precise date/time availability · UI built
 As an employee, I want to enter the times I am available to work on specific dates, so that my manager can plan around my commitments.
 
 **Acceptance criteria**
@@ -749,7 +749,7 @@ As an employee, I want to enter the times I am available to work on specific dat
 - Each range has valid hours with end later than start; overnight ranges and overlapping ranges are rejected.
 - SHIFT-mode preference data cannot be submitted in a TIME period.
 
-#### EM-03 — Submit recurring shift preferences · Backend ready
+#### EM-03 — Submit recurring shift preferences · UI built
 As an employee, I want to select preferred shifts for particular weekdays, so that I can indicate which standard shifts best fit my routine.
 
 **Acceptance criteria**
@@ -759,7 +759,7 @@ As an employee, I want to select preferred shifts for particular weekdays, so th
 - Specific date/time ranges cannot be submitted in SHIFT mode.
 - These preferences apply to the relevant dates in the period; preferences remain advisory.
 
-#### EM-04 — State my desired shift count · Backend ready
+#### EM-04 — State my desired shift count · UI built
 As an employee, I want to specify how many shifts I would prefer during an availability period, so that my manager understands my desired workload.
 
 **Acceptance criteria**
@@ -768,7 +768,7 @@ As an employee, I want to specify how many shifts I would prefer during an avail
 - The count can accompany either submission mode.
 - It is not a guaranteed minimum or maximum number of assignments.
 
-#### EM-05 — Review my submitted availability · Backend ready
+#### EM-05 — Review my submitted availability · UI built
 As an employee, I want to see what I previously submitted, so that I can verify the information my manager is using.
 
 **Acceptance criteria**
@@ -777,7 +777,7 @@ As an employee, I want to see what I previously submitted, so that I can verify 
 - I cannot retrieve another employee's private availability through the employee API.
 - A submission remains readable after its period closes.
 
-#### EM-06 — Replace my submitted availability · Backend ready
+#### EM-06 — Replace my submitted availability · UI built
 As an employee, I want to correct availability when my plans change, so that the manager works with the most accurate information.
 
 **Acceptance criteria**
@@ -786,7 +786,7 @@ As an employee, I want to correct availability when my plans change, so that the
 - All normal mode and validation rules apply, and replacement is atomic.
 - A closed period cannot be edited.
 
-#### EM-07 — Withdraw my availability submission · Backend ready
+#### EM-07 — Withdraw my availability submission · UI built
 As an employee, I want to delete a submission I made in error, so that my manager does not rely on it.
 
 **Acceptance criteria**
@@ -1176,11 +1176,22 @@ Each file starts with single-step checks and builds to a full journey. Test name
 | SH-07 View and switch stores | `access`: one store skips the picker; several stores show roles; top-bar switcher |
 | SH-08 Store details and access | `access`: the store name is always in the top bar; a link to someone else's store goes back to your own |
 | SH-09 Create my own store | `access`: name required and trimmed, creator owns it; an employee elsewhere creates and administers their own |
-| AD-03–AD-08 Team | `team`: admin's home shows roles and qualifications; employees can't open it; invite a new person (email normalised, optional name) or an admin; already-a-member refused; set and clear qualifications; make admin and back; the owner can't be demoted or removed; remove after confirming, shown under "Show removed"; a new hire from invite to first sign-in |
+| AD-03–AD-08 Team | `team`: roster shows roles and qualifications; employees can't open it; invite a new person (email normalised, optional name) or an admin; already-a-member refused; set and clear qualifications; make admin and back; the owner can't be demoted or removed; remove after confirming, shown under "Show removed"; a new hire from invite to first sign-in |
 | AD-10–AD-12 Work types | `setup`: add in order, duplicate name refused, reorder, rename, archive and restore |
 | AD-13–AD-15 Shift types | `setup`: hours by weekday; weekday-only shift with "copy Monday", past-midnight refused; change one day; archive |
 | AD-16–AD-20 Weekly templates | `setup`: tiles per day and shift saved as requirement counts; days a shift doesn't run; the first template is the default; switch default; archive; employees can't open Setup; a new store set up from empty |
+| AD-21–AD-25 Availability periods | `availability-periods`: the admin's home; create opens the period and asks everyone but the admin; overlapping dates refused; edit and delete while nobody has answered; dates locked after the first answer; close keeps answers, reopen asks again |
+| AD-26, AD-27, AD-49a Answers, filling in, reminders | `availability-periods`: submitted and not-yet lists with each person's summary; reminder only to people who haven't answered, never the sender; fill in for someone and see them move to Submitted; employees can't open it |
+| EM-01–EM-07 My availability | `availability`: the employee's home; nothing open; closed period read-only with what was sent; shifts by weekday and a weekly count, replaced on change; shifts offered only on days they run; time ranges per date, overlaps refused, withdraw; `?for=` ignored for employees |
 | SH-13 Notifications | `notifications`: bell count; newest first; open marks read and counts down; mark all read; dismiss for good; only my own; per store, following the switcher; catching-up journey |
 | EM-31–EM-33 Alert content | `notifications`: schedule, cover and availability notifications read in the catching-up journey (the backend's alert text is covered by its own tests) |
 
-Next, as each screen is built (see `FRONTEND_PLAN.md`): SH-10–SH-12 (employees' read-only team and setup views, where a screen needs them), AD-21–AD-27 and EM-01–EM-07 (availability), AD-28–AD-43b (schedules, builder, review), EM-08–EM-30a (my shifts, covers), AD-01a and AD-30a (settings), AD-49b (messages).
+### Journeys across screens
+
+`web/src/flows/journeys/` follows one story through several screens and people.
+
+| Journey | Screens | Stories |
+|---|---|---|
+| `availability-request`: Alice opens a period; Bob reads the request on the bell and answers; Alice sees "1 of 4" and reminds the two who haven't answered; Carol gets the reminder and answers; Alice closes the period; Bob's answer is read-only | Availability periods, Notifications, My availability | AD-21, AD-49, SH-13, EM-01, EM-03, EM-04, AD-26, AD-49a, AD-24, EM-05 |
+
+Next, as each screen is built (see `FRONTEND_PLAN.md`): SH-10–SH-12 (employees' read-only team and setup views, where a screen needs them), AD-28–AD-43b (schedules, builder, review), EM-08–EM-30a (my shifts, covers), AD-01a and AD-30a (settings), AD-49b (messages).

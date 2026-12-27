@@ -14,6 +14,8 @@ export type WorkType = ResponseOf<'/stores/{storeId}/work-types', 'get'>[number]
 export type ShiftType = ResponseOf<'/stores/{storeId}/shift-types', 'get'>[number];
 export type DayOfWeek = ShiftType['dayTimes'][number]['dayOfWeek'];
 export type WeeklyTemplate = ResponseOf<'/stores/{storeId}/weekly-templates', 'get'>[number];
+export type AvailabilityPeriod = ResponseOf<'/stores/{storeId}/availability-periods', 'get'>[number];
+export type Submission = ResponseOf<'/stores/{storeId}/availability-periods/{availabilityPeriodId}/submissions', 'get'>[number];
 export type Notification = ResponseOf<'/stores/{storeId}/notifications', 'get'>[number] & { storeId: string; recipientUserId: string };
 
 export interface State {
@@ -24,6 +26,8 @@ export interface State {
   qualifications: Array<{ storeId: string; userId: string; workTypeId: string }>;
   shiftTypes: ShiftType[];
   weeklyTemplates: WeeklyTemplate[];
+  availabilityPeriods: AvailabilityPeriod[];
+  submissions: Submission[];
   notifications: Notification[];
 }
 
@@ -60,6 +64,8 @@ export function seedState(): State {
     shiftTypes: [{ id: IDS.morning, storeId: IDS.teaShop, name: 'Morning', description: null, archived: false,
       dayTimes: DAYS.map((dayOfWeek) => ({ dayOfWeek, startTime: '10:00', endTime: '14:00' })) }],
     weeklyTemplates: [],
+    availabilityPeriods: [],
+    submissions: [],
     notifications: [],
   };
 }

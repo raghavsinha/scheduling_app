@@ -12,6 +12,7 @@ export const storeKeys = {
   workTypes: (storeId: string) => ['work-types', storeId] as const,
   shiftTypes: (storeId: string) => ['shift-types', storeId] as const,
   templates: (storeId: string) => ['weekly-templates', storeId] as const,
+  availability: (storeId: string) => ['availability', storeId] as const,
 };
 
 export function useMembers(includeArchived = false) {
@@ -41,6 +42,29 @@ export function useShiftTypes(includeArchived = false) {
   });
 }
 
+/** Every availability period, newest first. */
+export function usePeriods() {
+  const api = useApi();
+  const { storeId } = useStore();
+  return useQuery({
+    queryKey: [...storeKeys.availability(storeId), 'periods'],
+    queryFn: () => unwrap(api.GET('/stores/{storeId}/availability-periods', { params: { path: { storeId } } })),
+  });
+}
+
+/** A period's submissions: everyone's for admins, only your own for employees (the API filters). */
+export function useSubmissions(availabilityPeriodId: string | undefined) {
+  const api = useApi();
+  const { storeId } = useStore();
+  return useQuery({
+    queryKey: [...storeKeys.availability(storeId), 'submissions', availabilityPeriodId],
+    queryFn: () => unwrap(api.GET('/stores/{storeId}/availability-periods/{availabilityPeriodId}/submissions', { params: { path: { storeId, availabilityPeriodId: availabilityPeriodId! } } })),
+    enabled: !!availabilityPeriodId,
+  });
+}
+
 export type Member = NonNullable<ReturnType<typeof useMembers>['data']>[number];
 export type WorkType = NonNullable<ReturnType<typeof useWorkTypes>['data']>[number];
 export type ShiftType = NonNullable<ReturnType<typeof useShiftTypes>['data']>[number];
+export type Period = NonNullable<ReturnType<typeof usePeriods>['data']>[number];
+export type Submission = NonNullable<ReturnType<typeof useSubmissions>['data']>[number];

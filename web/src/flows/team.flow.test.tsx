@@ -13,8 +13,8 @@ type User = ReturnType<typeof startApp>['user'];
 const edit = async (user: User, name: string) => user.click(await screen.findByRole('button', { name: `Edit ${name}` }));
 
 describe('the roster (AD-05, AD-08)', () => {
-  it("is an admin's home in the store, with everyone's role and qualifications", async () => {
-    startApp({ signedInAs: 'alice@example.com', path: `/stores/${IDS.teaShop}` });
+  it("shows everyone's role and qualifications", async () => {
+    startApp({ signedInAs: 'alice@example.com', path: team });
     expect(await screen.findByRole('heading', { name: 'Team' })).toBeInTheDocument();
     expect(screen.getByText('4 active members')).toBeInTheDocument();
     expect(within(await row('Alice Chen')).getByText(/owner/)).toBeInTheDocument();
@@ -114,7 +114,7 @@ describe('a new hire, start to finish (AD-04, AD-08, SH-02)', () => {
 
     await user.click(screen.getAllByRole('button', { name: 'Sign out' })[0]);
     await signIn(user, 'erin@example.com');
-    await waitFor(() => expect(window.location.pathname).toBe(`/stores/${IDS.teaShop}/notifications`)); // employees' home, for now
+    await waitFor(() => expect(window.location.pathname).toBe(`/stores/${IDS.teaShop}/availability`)); // employees' home until My shifts exists
     expect(screen.queryByRole('link', { name: 'Team' })).not.toBeInTheDocument();
   });
 });

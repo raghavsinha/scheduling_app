@@ -1,0 +1,128 @@
+/**
+ * The admin's Availability periods page: creating, editing, opening and closing periods, seeing who
+ * has answered, reminding the rest and filling in for someone.
+ * Stories: AD-21 to AD-27, AD-49, AD-49a (USER_STORIES.md). Data: the seed (Alice admin; Bob, Carol,
+ * David employees; Morning runs 10:00–14:00 every day).
+ */
+import { screen, waitFor, within } from '@testing-library/react';
+import { startApp } from '@/test/flow';
+import { IDS, seedState } from '@/test/backend/seed';
+import { addPeriod, addSubmission } from '@/test/backend/scenarios';
+
+const page = `/stores/${IDS.teaShop}/availability-periods`;
+type User = ReturnType<typeof startApp>['user'];
+const press = async (user: User, name: string) => user.click(await screen.findByRole('button', { name }));
+const periodRow = async (range: string) => (await screen.findByRole('cell', { name: range })).closest('tr') as HTMLElement;
+async function createPeriod(user: User, from: string, to: string, mode: 'Shifts per weekday' | 'Time ranges per date' = 'Shifts per weekday') {
+  await user.type(await screen.findByLabelText('From'), from);
+  await user.type(screen.getByLabelText('To'), to);
+  await user.click(screen.getByRole('radio', { name: mode }));
+  await press(user, 'Create period');
+}
+
+describe('creating periods (AD-21, AD-22, AD-49)', () => {
+  it("is an admin's home, and opens a new period for everyone straight away", async () => {
+    const { user, state } = startApp({ signedInAs: 'alice@example.com', path: `/stores/${IDS.teaShop}` });
+    expect(await screen.findByRole('heading', { name: 'Availability periods' })).toBeInTheDocument();
+    expect(await screen.findByText('No periods yet.')).toBeInTheDocument();
+
+    await createPeriod(user, '2027-01-04', '2027-01-31');
+    const row = await periodRow('4 Jan – 31 Jan');
+    expect(within(row).getByText('Open')).toBeInTheDocument();
+    expect(within(row).getByText('Shifts per weekday')).toBeInTheDocument();
+    await waitFor(() => expect(within(row).getByText('0 of 4')).toBeInTheDocument());
+    // Everyone but Alice is asked for their availability.
+    expect(state.notifications.map((n) => [n.recipientUserId, n.title]).sort()).toEqual(
+      [IDS.bob, IDS.carol, IDS.david].map((u) => [u, 'Availability requested: 2027-01-04 to 2027-01-31']).sort());
+  });
+
+  it('refuses a period that overlaps another', async () => {
+    const state = seedState();
+    addPeriod(state, IDS.teaShop, '2027-01-04', '2027-01-31');
+    const { user } = startApp({ state, signedInAs: 'alice@example.com', path: page });
+    await createPeriod(user, '2027-01-25', '2027-02-07', 'Time ranges per date');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Availability period overlaps an existing period for this store.');
+  });
+});
+
+describe('changing a period (AD-23, AD-24, AD-25)', () => {
+  it('edits and deletes a period nobody has answered yet', async () => {
+    const state = seedState();
+    addPeriod(state, IDS.teaShop, '2027-01-04', '2027-01-31');
+    const { user } = startApp({ state, signedInAs: 'alice@example.com', path: page });
+    await press(user, 'Edit 4 Jan – 31 Jan');
+    const to = screen.getAllByLabelText('To')[1];
+    await user.clear(to);
+    await user.type(to, '2027-01-17');
+    await user.click(screen.getAllByRole('radio', { name: 'Time ranges per date' })[1]);
+    await press(user, 'Save');
+    expect(within(await periodRow('4 Jan – 17 Jan')).getByText('Time ranges per date')).toBeInTheDocument();
+
+    await press(user, 'Delete 4 Jan – 17 Jan');
+    expect(await screen.findByText('No periods yet.')).toBeInTheDocument();
+  });
+
+  it("locks dates once someone has answered, and closes and reopens (reopening asks everyone again)", async () => {
+    const state = seedState();
+    const p = addPeriod(state, IDS.teaShop, '2027-01-04', '2027-01-31');
+    addSubmission(state, p.id, IDS.bob, { preferredNumShifts: 3 });
+    const { user } = startApp({ state, signedInAs: 'alice@example.com', path: page });
+    const row = await periodRow('4 Jan – 31 Jan');
+    await waitFor(() => expect(within(row).getByText('1 of 4')).toBeInTheDocument());
+    expect(within(row).queryByRole('button', { name: /^Edit/ })).not.toBeInTheDocument();
+    expect(within(row).queryByRole('button', { name: /^Delete/ })).not.toBeInTheDocument();
+
+    await press(user, 'Close 4 Jan – 31 Jan');
+    await waitFor(() => expect(within(row).getByText('Closed')).toBeInTheDocument());
+    expect(state.submissions).toHaveLength(1); // closing keeps answers
+    await press(user, 'Reopen 4 Jan – 31 Jan');
+    await waitFor(() => expect(within(row).getByText('Open')).toBeInTheDocument());
+    expect(state.notifications.filter((n) => n.type === 'AVAILABILITY_REQUESTED')).toHaveLength(3);
+  });
+});
+
+describe('who has answered (AD-26, AD-27, AD-49a)', () => {
+  function bobAnswered() {
+    const state = seedState();
+    const p = addPeriod(state, IDS.teaShop, '2027-01-04', '2027-01-31');
+    addSubmission(state, p.id, IDS.bob, { preferredNumShifts: 3, preferredShifts: [{ dayOfWeek: 'MONDAY', shiftTypeId: IDS.morning }, { dayOfWeek: 'FRIDAY', shiftTypeId: IDS.morning }] });
+    return { state, p };
+  }
+
+  it("lists answers with what each person asked for, and who hasn't answered", async () => {
+    startApp({ state: bobAnswered().state, signedInAs: 'alice@example.com', path: page });
+    const submitted = await screen.findByRole('region', { name: 'Submitted' });
+    expect(await within(submitted).findByText('Bob Martinez')).toBeInTheDocument();
+    expect(within(submitted).getByText(/wants 3 a week · 2 shifts picked/)).toBeInTheDocument();
+    const notYet = screen.getByRole('region', { name: 'Not yet' });
+    expect(within(notYet).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      expect.stringMatching(/^Alice Chen/), expect.stringMatching(/^Carol Patel/), expect.stringMatching(/^David Kim/)]);
+  });
+
+  it("reminds only the people who haven't answered, never the admin sending it", async () => {
+    const { state } = bobAnswered();
+    const { user } = startApp({ state, signedInAs: 'alice@example.com', path: page });
+    await press(user, 'Send a reminder to 2 people');
+    expect(await screen.findByText('Reminder sent to 2 people.')).toBeInTheDocument();
+    expect(state.notifications.filter((n) => n.type === 'AVAILABILITY_REMINDER').map((n) => n.recipientUserId).sort()).toEqual([IDS.carol, IDS.david].sort());
+  });
+
+  it("fills in for someone who hasn't answered", async () => {
+    const { state, p } = bobAnswered();
+    const { user } = startApp({ state, signedInAs: 'alice@example.com', path: page });
+    await user.click(await screen.findByRole('link', { name: 'Fill in for Carol Patel' }));
+    expect(await screen.findByText("You're filling this in for Carol Patel.")).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Morning on Tuesday, 10:00 to 14:00' }));
+    await press(user, 'Save availability');
+    await screen.findByText('Availability saved.');
+    expect(state.submissions.find((s) => s.availabilityPeriodId === p.id && s.userId === IDS.carol)?.preferredShifts).toEqual([{ dayOfWeek: 'TUESDAY', shiftTypeId: IDS.morning }]);
+
+    await user.click(screen.getByRole('link', { name: 'Back to availability periods' }));
+    expect(await within(await screen.findByRole('region', { name: 'Submitted' })).findByText('Carol Patel')).toBeInTheDocument();
+  });
+
+  it("isn't open to employees", async () => {
+    startApp({ signedInAs: 'bob@example.com', path: page });
+    expect(await screen.findByText('Only store admins can open this page.')).toBeInTheDocument();
+  });
+});

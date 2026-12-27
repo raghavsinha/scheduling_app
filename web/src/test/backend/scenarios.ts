@@ -2,7 +2,7 @@
  * Builders for situations on top of the seed (another person, a second store, notifications),
  * so each flow states only what it adds. They write rows the way the real API would.
  */
-import type { Notification, State, User, UserType } from './seed';
+import type { Notification, State, Submission, User, UserType } from './seed';
 
 let n = 0;
 const id = (prefix: string) => `${prefix}-0000-4000-8000-${String(++n).padStart(12, '0')}`;
@@ -28,5 +28,20 @@ export function notify(state: State, storeId: string, recipientUserId: string, t
   { type = 'MESSAGE', minutesAgo = 0, state: readState = 'UNREAD' }: { type?: Notification['type']; minutesAgo?: number; state?: Notification['state'] } = {}) {
   const row: Notification = { id: id('70710000'), storeId, recipientUserId, type, title, body, data: null, state: readState, createdAt: at(minutesAgo), readAt: null };
   state.notifications.push(row);
+  return row;
+}
+
+/** An availability period, open by default. Dates are YYYY-MM-DD. */
+export function addPeriod(state: State, storeId: string, startDate: string, endDate: string, entryMode: 'SHIFT' | 'TIME' = 'SHIFT', isOpen = true) {
+  const row = { id: id('9e710d00'), storeId, startDate, endDate, entryMode, isOpen };
+  state.availabilityPeriods.push(row);
+  return row;
+}
+
+/** Someone's availability for a period, as if they had sent it. */
+export function addSubmission(state: State, periodId: string, userId: string, answer: Partial<Pick<Submission, 'preferredNumShifts' | 'days' | 'preferredShifts'>>) {
+  const p = state.availabilityPeriods.find((x) => x.id === periodId)!;
+  const row: Submission = { id: id('5ab30000'), storeId: p.storeId, availabilityPeriodId: periodId, userId, preferredNumShifts: null, days: [], preferredShifts: [], createdAt: at(), updatedAt: at(), ...answer };
+  state.submissions.push(row);
   return row;
 }

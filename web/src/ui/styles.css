@@ -254,3 +254,22 @@ button.warn-box { cursor: pointer; }
 .store-line.mine { background: var(--accent-soft); }
 .store-line.mine .store-who { color: var(--accent-strong); }
 .store-line.open .store-who { color: var(--muted); font-weight: 400; font-style: italic; }
+a.shift-card { color: var(--text); text-decoration: none; }
+a.shift-card:hover { border-color: var(--accent); }
+
+/* Shift detail (screen 4) */
+.shift-head { display: flex; flex-direction: column; gap: 4px; }
+.shift-head h1 { margin: 0; font-size: 20px; }
+.back-link { font-size: 14px; }
+.shift-summary { border-bottom: 1px solid var(--border); padding-bottom: 14px; }
+.shift-summary p { margin: 4px 0; }
+.shift-hours { font-size: 28px; font-weight: 700; }
+.ask { display: flex; flex-direction: column; gap: 14px; }
+.ask h2 { margin: 0; font-size: 18px; }
+.ask p { margin: 0; }
+.choice { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 8px; }
+.choice legend { font-size: 14px; font-weight: 500; margin-bottom: 8px; }
+.choice label { border: 1px solid var(--border); border-radius: 10px; padding: 12px; display: flex; gap: 10px; align-items: flex-start; cursor: pointer; background: var(--surface); }
+.choice label.picked { border: 2px solid var(--accent); padding: 11px; }
+.choice label > span { display: flex; flex-direction: column; gap: 2px; }
+.heads-up { background: var(--warn-soft); color: var(--warn-text); border-radius: 10px; padding: 12px 14px; font-size: 13px; line-height: 1.5; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }

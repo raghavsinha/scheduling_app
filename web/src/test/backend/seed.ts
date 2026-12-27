@@ -17,6 +17,7 @@ export type WeeklyTemplate = ResponseOf<'/stores/{storeId}/weekly-templates', 'g
 export type Schedule = ResponseOf<'/stores/{storeId}/schedules', 'get'>[number];
 export type AvailabilityPeriod = ResponseOf<'/stores/{storeId}/availability-periods', 'get'>[number];
 export type Submission = ResponseOf<'/stores/{storeId}/availability-periods/{availabilityPeriodId}/submissions', 'get'>[number];
+export type CoverRequest = ResponseOf<'/stores/{storeId}/cover-requests', 'get'>[number];
 export type Notification = ResponseOf<'/stores/{storeId}/notifications', 'get'>[number] & { storeId: string; recipientUserId: string };
 
 export interface State {
@@ -34,6 +35,7 @@ export interface State {
   /** What employees see of each published schedule: its weeks as of the latest revision. */
   released: Record<string, Schedule['weeks']>;
   submissions: Submission[];
+  coverRequests: CoverRequest[];
   notifications: Notification[];
 }
 
@@ -75,6 +77,7 @@ export function seedState(): State {
     revisions: [],
     released: {},
     submissions: [],
+    coverRequests: [],
     notifications: [],
   };
 }

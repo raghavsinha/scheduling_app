@@ -69,7 +69,8 @@ function Mine() {
 function ShiftCard({ shift: s }: { shift: MyShift }) {
   const [dow, day] = formatDay(s.date).split(' ');
   return (
-    <li className="shift-card" aria-label={`${formatLongDay(s.date)}, ${hours(s)}`}>
+    <li aria-label={`${formatLongDay(s.date)}, ${hours(s)}`}>
+      <Link className="shift-card" to={s.assignmentId}>
       <span className="shift-date"><span>{dow.toUpperCase()}</span><strong>{day}</strong></span>
       <span className="shift-what">
         <strong>{hours(s)}</strong>
@@ -77,6 +78,7 @@ function ShiftCard({ shift: s }: { shift: MyShift }) {
         {s.employeeNotes && <span className="muted small">{s.employeeNotes}</span>}
       </span>
       {s.coverRequest && <Badge>Cover asked</Badge>}
+      </Link>
     </li>
   );
 }

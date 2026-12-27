@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useApi } from '@/services/context';
 import { useStore } from '@/app/store';
 import { unwrap } from '@/lib/api';
@@ -28,3 +28,36 @@ export function usePublishedSchedules() {
 }
 export type PublishedSchedule = NonNullable<ReturnType<typeof usePublishedSchedules>['data']>[number];
 export type Week = PublishedSchedule['weeks'][number];
+
+export type CoverDraft = { shiftAssignmentId: string; requestType: 'COVER' | 'SWAP'; coveringUserId?: string; swapAssignmentId?: string };
+
+/** Preflight for a cover or swap: allowed or not, why, warnings, and whether it has to be a swap. Creates nothing. */
+export function useCoverPreflight(draft: CoverDraft | null) {
+  const api = useApi();
+  const { storeId } = useStore();
+  return useQuery({
+    queryKey: ['cover-preflight', storeId, draft],
+    queryFn: () => unwrap(api.POST('/stores/{storeId}/cover-requests/validate', { params: { path: { storeId } }, body: draft! })),
+    enabled: !!draft, retry: false, staleTime: 0, gcTime: 0,
+  });
+}
+
+export function useCoverRequest(coverRequestId: string | undefined) {
+  const api = useApi();
+  const { storeId } = useStore();
+  return useQuery({
+    queryKey: ['cover-requests', storeId, coverRequestId],
+    queryFn: () => unwrap(api.GET('/stores/{storeId}/cover-requests/{coverRequestId}', { params: { path: { storeId, coverRequestId: coverRequestId! } } })),
+    enabled: !!coverRequestId,
+  });
+}
+
+export function useSendCoverRequest() {
+  const api = useApi();
+  const { storeId } = useStore();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CoverDraft) => unwrap(api.POST('/stores/{storeId}/cover-requests', { params: { path: { storeId } }, body })),
+    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: keys(storeId) }), queryClient.invalidateQueries({ queryKey: ['cover-requests', storeId] })]),
+  });
+}

@@ -848,7 +848,7 @@ As an employee, I want to see the published schedule for the rest of the store, 
 - Draft information is not intentionally presented to employees.
 - Any notes shown must follow the note-visibility policy in D-03/D-04.
 
-#### EM-11 — Inspect my shift details · Backend ready
+#### EM-11 — Inspect my shift details · UI built
 As an employee, I want to open an assignment and see the actual working hours and responsibility, so that I arrive on time and know what I will be doing.
 
 **Acceptance criteria**
@@ -868,7 +868,7 @@ As an employee, I want my schedule to reflect accepted coverage and swaps, so th
 
 ### 5.3 Requesting covers and swaps
 
-#### EM-13 — Start a cover request for my shift · Backend ready
+#### EM-13 — Start a cover request for my shift · UI built
 As an employee, I want to ask someone else to work a shift I cannot make, so that the store continues to have coverage.
 
 **Acceptance criteria**
@@ -878,7 +878,7 @@ As an employee, I want to ask someone else to work a shift I cannot make, so tha
 - The person asked (or, for an open request, everyone qualified) and the admins are notified.
 - Starting a request does not immediately remove me from the shift.
 
-#### EM-14 — Check whether a proposed request is valid · Backend ready
+#### EM-14 — Check whether a proposed request is valid · UI built
 As an employee, I want to validate a cover or swap before sending it, so that I understand whether my intended coworker can take the shift.
 
 **Acceptance criteria**
@@ -887,7 +887,7 @@ As an employee, I want to validate a cover or swap before sending it, so that I 
 - A recipient must be an appropriate active, qualified member; rule failures are explained.
 - Preflight does not reserve a shift or guarantee acceptance; creation and acceptance recheck conditions.
 
-#### EM-15 — Open a cover request to the team · Backend ready
+#### EM-15 — Open a cover request to the team · UI built
 As an employee, I want to offer my shift to eligible coworkers without naming a recipient, so that whoever can work it first may claim it.
 
 **Acceptance criteria**
@@ -896,7 +896,7 @@ As an employee, I want to offer my shift to eligible coworkers without naming a 
 - I remain responsible until another member successfully accepts.
 - The first valid claim wins; if the store requires approval, it then waits for an admin (AD-46a).
 
-#### EM-16 — Send a directed cover request · Backend ready
+#### EM-16 — Send a directed cover request · UI built
 As an employee, I want to ask a particular coworker to cover my shift, so that they can directly accept or decline it.
 
 **Acceptance criteria**
@@ -905,7 +905,7 @@ As an employee, I want to ask a particular coworker to cover my shift, so that t
 - Only the intended recipient may accept or decline it.
 - A one-way cover is not allowed if the recipient already has any other published shift on the source date, even when hours do not overlap.
 
-#### EM-17 — Be offered a same-day swap instead of a cover · Backend ready (frontend prompt planned)
+#### EM-17 — Be offered a same-day swap instead of a cover · UI built
 As an employee, I want the app to identify when my intended covering coworker already works that day and offer a swap, so that we can switch shifts without violating the same-day cover rule.
 
 **Acceptance criteria**
@@ -915,7 +915,7 @@ As an employee, I want the app to identify when my intended covering coworker al
 - Both parties must be qualified for their incoming shifts and must not retain conflicting assignments after the exchange.
 - If no valid swap is possible, the one-way request remains blocked; the user can choose a different recipient or abandon it.
 
-#### EM-18 — Propose a swap across different dates · Backend ready
+#### EM-18 — Propose a swap across different dates · UI built
 As an employee, I want to trade one of my published shifts for a coworker's shift on another day, so that we can agree to a two-way exchange in one transaction.
 
 **Acceptance criteria**
@@ -1206,6 +1206,7 @@ Each file starts with single-step checks and builds to a full journey. Test name
 | AD-16–AD-20 Weekly templates | `setup`: tiles per day and shift saved as requirement counts; days a shift doesn't run; the first template is the default; switch default; archive; employees can't open Setup; a new store set up from empty |
 | AD-28–AD-30b, AD-33 Schedules | `schedules`: the admin's home; a draft from the default template (lands on it); only Mondays, defaulting to the Monday after the newest schedule; copy a week with its people, anyone no longer qualified left empty; empty days; newest first with weeks, unfilled slots and live revision; availability answers and unfilled-in-drafts counts; delete a draft after confirming; archive a schedule that has ended and unarchive it; a schedule with no weeks; employees can't open it |
 | AD-21–AD-25 Availability periods | `availability-periods`: create opens the period and asks everyone but the admin; overlapping dates refused; edit and delete while nobody has answered; dates locked after the first answer; close keeps answers, reopen asks again |
+| EM-11, EM-13–EM-18 Shift detail and cover requests | `shift-detail`: a shift opened from My shifts with its hours, length and who else is on; a shift that isn't mine; opening a cover to everyone qualified (then "Cover asked" on My shifts); sending it to one qualified coworker (Carol, unqualified, isn't offered); availability warnings that don't block; a shift with unreleased changes can't be sent; the swap offered when the coworker already works that day; trading for a coworker's shift on another day |
 | EM-08–EM-10 My shifts | `my-shifts`: an employee's home, with each shift's day, hours, shift and role, week by week; only what was published (no drafts, no later edits); nothing coming up; the whole store's week telling my shifts from coworkers' and empty slots, and switching weeks; admins see the published version; the availability nudge while an open period is unanswered, gone once answered. Journey `first-schedule` now ends with Bob finding his new shift on My shifts and the open slot on the store's week |
 | AD-43b Editing the week as text | `builder`: each day its own block by shift and person; adding a person outside the shifts by editing a day as text (with the "Apply will" summary and the Outside template mark); a deleted person's slot stays empty; unknown names flagged and Apply held, rule breaks only warned; editing a single line; adding from a day, hiding a day, switching weeks. `dayText` unit tests: time formats, writing a day, unchanged text, fills, moves, new and removed slots, long-day and role warnings, unclear lines |
 | AD-34–AD-43 Schedule builder | `builder`: who can take a slot and assigning one; stars from availability; assigning an unqualified person anyway (saved, flagged); adding a slot, changing its hours, deleting it; adding a week from the default template; issues shown before Review with links to each slot, never blocking; straight to Review with no issues; publishing anyway with the autosaved revision note; which revision is live while edits wait; read-only when archived |
@@ -1225,4 +1226,4 @@ Each file starts with single-step checks and builds to a full journey. Test name
 | `first-schedule`: Alice asks for availability; Bob answers; Alice sees "1 of 4", lays out a normal week in Setup and starts a one-week draft from it; in the builder Bob is the starred best fit and gets the slot; Alice publishes with one slot still empty (shown, not enforced); Bob gets the publish notification | Schedules, Availability periods, My availability, Setup, builder, Notifications | AD-21, EM-03, AD-16, AD-17, AD-28, AD-29, AD-31, AD-34, AD-35, AD-41, AD-42 |
 | `availability-request`: Alice opens a period; Bob reads the request on the bell and answers; Alice sees "1 of 4" and reminds the two who haven't answered; David gets the reminder and answers; Alice closes the period; Bob's answer is read-only | Availability periods, Notifications, My availability | AD-21, AD-49, SH-13, EM-01, EM-03, EM-04, AD-26, AD-49a, AD-24, EM-05 |
 
-Next, as each screen is built (see `FRONTEND_PLAN.md`): SH-10–SH-12 (employees' read-only team and setup views, where a screen needs them), AD-31, AD-32, EM-11–EM-30a (shift detail, covers), AD-01a and AD-30a (settings), AD-49b (messages).
+Next, as each screen is built (see `FRONTEND_PLAN.md`): SH-10–SH-12 (employees' read-only team and setup views, where a screen needs them), AD-31, AD-32, EM-12, EM-19–EM-30a (covers), AD-01a and AD-30a (settings), AD-49b (messages).

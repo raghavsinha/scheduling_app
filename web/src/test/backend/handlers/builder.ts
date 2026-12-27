@@ -45,7 +45,7 @@ function check(ctx: Context, a: { userId?: string | null; workTypeId: string; sh
 }
 
 /** Mirrors availabilitySignals: no answer is unknown, not unavailable. */
-function signals(state: State, storeId: string, userId: string, date: string, dayOfWeek: string, a: Assignment) {
+export function signals(state: State, storeId: string, userId: string, date: string, dayOfWeek: string, a: Assignment) {
   const period = state.availabilityPeriods.find((p) => p.storeId === storeId && p.startDate <= date && p.endDate >= date);
   const sub = period && state.submissions.find((x) => x.availabilityPeriodId === period.id && x.userId === userId);
   if (!period || !sub) return { available: true, preferred: true, sub: undefined };

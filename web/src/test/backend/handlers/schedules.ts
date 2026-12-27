@@ -1,5 +1,6 @@
 import { HttpError, reply, route, type Context } from '../http';
 import { DAYS, type Schedule, type State } from '../seed';
+import { ACTIVE } from './covers';
 
 type Week = Schedule['weeks'][number];
 type Assignment = Week['days'][number]['assignments'][number];
@@ -68,6 +69,7 @@ export const scheduleHandlers = [
 
   // Mirrors my-shifts.handler.ts: the caller's released shifts from `from` (default today), with any unresolved cover request.
   route('get', '/stores/{storeId}/my-shifts', ({ state, params, query, actor, now }) => {
+    const request = (id: string) => state.coverRequests.find((r) => r.shiftAssignmentId === id && r.requestingUserId === actor.id && ACTIVE.includes(r.status));
     const from = query.get('from') ?? now().slice(0, 10);
     return state.schedules.filter((s) => s.storeId === params.storeId && s.status === 'PUBLISHED').flatMap((s) => released(state, s).weeks
       .flatMap((w) => w.days).filter((d) => d.date >= from)
@@ -75,7 +77,7 @@ export const scheduleHandlers = [
         assignmentId: a.id, scheduleId: s.id, revision: s.revision?.number ?? null, date: d.date, dayOfWeek: d.dayOfWeek,
         startTime: a.startTime, endTime: a.endTime, workType: { id: a.workType.id, name: a.workType.name },
         shiftType: a.shiftType ? { id: a.shiftType.id, name: a.shiftType.name } : null, employeeNotes: d.employeeNotes,
-        coverRequest: null, // shortcut: the fake has no cover requests yet; add them with the Covers screen
+        coverRequest: ((r) => (r ? { id: r.id, status: r.status } : null))(request(a.id)),
       }))))
       .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
   }),

@@ -16,12 +16,13 @@ import { setupHandlers } from './handlers/setup';
 import { availabilityHandlers } from './handlers/availability';
 import { scheduleHandlers } from './handlers/schedules';
 import { builderHandlers } from './handlers/builder';
+import { coverHandlers } from './handlers/covers';
 
 import type { State } from './seed';
 import { HttpError, type Context, type Handler } from './http';
 export { HttpError, reply, type Context, type Handler } from './http';
 
-const handlers: Handler[] = [...meHandlers, ...notificationHandlers, ...teamHandlers, ...setupHandlers, ...availabilityHandlers, ...scheduleHandlers, ...builderHandlers];
+const handlers: Handler[] = [...meHandlers, ...notificationHandlers, ...teamHandlers, ...setupHandlers, ...availabilityHandlers, ...scheduleHandlers, ...builderHandlers, ...coverHandlers];
 
 function match(pattern: string, path: string): Record<string, string> | null {
   const a = pattern.split('/'), b = path.split('/');

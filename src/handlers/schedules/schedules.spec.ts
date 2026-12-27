@@ -66,6 +66,7 @@ describe('Schedule handlers', () => {
       startTime: new Date('1970-01-01T10:00:00.000Z'),
       endTime: new Date('1970-01-01T14:00:00.000Z'),
     } as any]);
+    db.shiftTypeWorkType.findMany.mockResolvedValue([{ shiftTypeId: 'shift-1', workTypeId: 'work-1' }] as any);
     db.scheduleDay.create.mockImplementation(
       (async (args: any) => ({
         ...args.data,

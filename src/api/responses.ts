@@ -44,6 +44,9 @@ export const shiftTypeResponse = s({
   dayTimes: z.array(s({ dayOfWeek: day, startTime: time, endTime: time })),
 });
 
+/** The shift-type endpoints add the allowed work types; schedules embed the plain shape. */
+export const shiftTypeDetailResponse = shiftTypeResponse.extend({ workTypeIds: z.array(uuid) });
+
 export const weeklyTemplateResponse = s({
   id: uuid, storeId: uuid, name: z.string(), isDefault: z.boolean(), archived: z.boolean(),
   requirements: z.array(s({ id: uuid, dayOfWeek: day, shiftTypeId: uuid, workTypeId: uuid, requiredCount: z.number().int() })),
@@ -58,6 +61,7 @@ export const userAvailabilityResponse = s({
   id: uuid, storeId: uuid, availabilityPeriodId: uuid, userId: uuid, preferredNumShifts: z.number().int().nullable(),
   days: z.array(s({ date, ranges: z.array(s({ startTime: time, endTime: time })) })),
   preferredShifts: z.array(s({ dayOfWeek: day, shiftTypeId: uuid })),
+  unavailableDates: z.array(date),
   createdAt: timestamp, updatedAt: timestamp,
 });
 

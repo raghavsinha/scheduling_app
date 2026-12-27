@@ -44,6 +44,32 @@ export function validateDays(days:DayInput[], startDate:Date, endDate:Date) {
   }
   return result;
 }
+/** Whole days off: inside the period, no repeats, and never a date that also has available times. */
+export function validateUnavailableDates(dates:string[], startDate:Date, endDate:Date, ranges:Array<{date:Date}>) {
+  const parsed=dates.map(parseDateOnly);
+  const seen=new Set<number>();
+  for (const date of parsed) {
+    if (date < startDate || date > endDate) throw new ValidationError('Unavailable date is outside period.');
+    if (seen.has(date.getTime())) throw new ValidationError('Duplicate unavailable date.');
+    seen.add(date.getTime());
+  }
+  if (ranges.some(r=>seen.has(r.date.getTime()))) throw new ValidationError("A date can't be both unavailable and have available times.");
+  return parsed.sort((a,b)=>a.getTime()-b.getTime());
+}
+
+/** Shift picks are limited to shifts the person can staff: qualified for one of the shift's allowed work types. */
+export async function validatePreferenceQualifications(db:Db,storeId:string,userId:string,preferences:PreferenceInput[]) {
+  const shiftTypeIds=[...new Set(preferences.map(p=>p.shiftTypeId))];
+  if (!shiftTypeIds.length) return;
+  const [allowed,qualified]=await Promise.all([
+    db.shiftTypeWorkType.findMany({where:{storeId,shiftTypeId:{in:shiftTypeIds},workType:{archived:false}},select:{shiftTypeId:true,workTypeId:true}}),
+    db.storeUserWorkType.findMany({where:{storeId,userId},select:{workTypeId:true}}),
+  ]);
+  const mine=new Set(qualified.map(q=>q.workTypeId));
+  const staffable=new Set(allowed.filter(a=>mine.has(a.workTypeId)).map(a=>a.shiftTypeId));
+  if (shiftTypeIds.some(id=>!staffable.has(id))) throw new ValidationError("One or more chosen shifts need a work type this person isn't qualified for.");
+}
+
 export async function validatePreferences(db:Db,storeId:string,preferences:PreferenceInput[]) {
   const keys = new Set<string>();
   for(const item of preferences) {

@@ -110,15 +110,32 @@ describe('who has answered (AD-26, AD-27, AD-49a)', () => {
   it("fills in for someone who hasn't answered", async () => {
     const { state, p } = bobAnswered();
     const { user } = startApp({ state, signedInAs: 'alice@example.com', path: page });
-    await user.click(await screen.findByRole('link', { name: 'Fill in for Carol Patel' }));
-    expect(await screen.findByText("You're filling this in for Carol Patel.")).toBeInTheDocument();
+    await user.click(await screen.findByRole('link', { name: 'Fill in for David Kim' }));
+    expect(await screen.findByText("You're filling this in for David Kim.")).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Morning on Tuesday, 10:00 to 14:00' }));
     await press(user, 'Save availability');
     await screen.findByText('Availability saved.');
-    expect(state.submissions.find((s) => s.availabilityPeriodId === p.id && s.userId === IDS.carol)?.preferredShifts).toEqual([{ dayOfWeek: 'TUESDAY', shiftTypeId: IDS.morning }]);
+    expect(state.submissions.find((s) => s.availabilityPeriodId === p.id && s.userId === IDS.david)?.preferredShifts).toEqual([{ dayOfWeek: 'TUESDAY', shiftTypeId: IDS.morning }]);
 
     await user.click(screen.getByRole('link', { name: 'Back to availability periods' }));
-    expect(await within(await screen.findByRole('region', { name: 'Submitted' })).findByText('Carol Patel')).toBeInTheDocument();
+    expect(await within(await screen.findByRole('region', { name: 'Submitted' })).findByText('David Kim')).toBeInTheDocument();
+  });
+
+  it("shows another period's answers with View, bringing them into sight", async () => {
+    const state = seedState();
+    addPeriod(state, IDS.teaShop, '2027-02-01', '2027-02-28');
+    const old = addPeriod(state, IDS.teaShop, '2026-12-01', '2026-12-31', 'SHIFT', false);
+    addSubmission(state, old.id, IDS.bob, { preferredNumShifts: 2, unavailableDates: ['2026-12-24', '2026-12-25'] });
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this); };
+    const { user } = startApp({ state, signedInAs: 'alice@example.com', path: page });
+    expect(await screen.findByRole('heading', { name: '1 Feb – 28 Feb · who has answered' })).toBeInTheDocument(); // the open one by default
+
+    await press(user, 'View 1 Dec – 31 Dec');
+    const answers = await screen.findByRole('region', { name: '1 Dec – 31 Dec · who has answered' });
+    expect(answers).toHaveFocus();
+    expect(scrolled).toContain(answers);
+    expect(within(answers).getByText(/wants 2 a week · nothing picked · 2 days off/)).toBeInTheDocument();
   });
 
   it("isn't open to employees", async () => {

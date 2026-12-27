@@ -25,6 +25,8 @@ export interface UserAvailability {
   preferredNumShifts: number | null;
   days: AvailabilityDay[];
   preferredShifts: PreferredShift[];
+  /** Dates (YYYY-MM-DD) the person can't work at all, oldest first. */
+  unavailableDates: string[];
   createdAt: ISOTimestamp;
   updatedAt: ISOTimestamp;
 }

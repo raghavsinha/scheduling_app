@@ -20,7 +20,7 @@ export async function createAssignmentInTx(db: TransactionClient, input: CreateA
   const day = await getEditableScheduleDay(db, input.storeId, input.scheduleDayId);
   await validateAdminActor(db, input.storeId, input.actorUserId);
   await validateWorkType(db, input.storeId, input.workTypeId);
-  await validateShiftType(db, input.storeId, input.shiftTypeId);
+  await validateShiftType(db, input.storeId, input.shiftTypeId, input.workTypeId);
   const start = time(input.startTime), end = time(input.endTime);
   validateTimeRange(start, end);
   if (input.userId) {

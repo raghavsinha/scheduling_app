@@ -102,8 +102,8 @@ model User {
   coverRequestsTaken CoverRequest[]      @relation("CoveringUser")
   coverEvents        CoverRequestEvent[]
 
-  schedulesCreated   Schedule[] @relation("ScheduleCreator")
-  schedulesPublished Schedule[] @relation("SchedulePublisher")
+  schedulesCreated   Schedule[]         @relation("ScheduleCreator")
+  schedulesPublished Schedule[]         @relation("SchedulePublisher")
   revisionsPublished ScheduleRevision[]
 
   notifications Notification[]
@@ -128,11 +128,12 @@ model Store {
 
   owner User @relation("StoreOwner", fields: [ownerUserId], references: [id])
 
-  users             StoreUser[]
-  workTypes         WorkType[]
-  userWorkTypes     StoreUserWorkType[]
-  shiftTypes        ShiftType[]
-  shiftTypeDayTimes ShiftTypeDayTime[]
+  users              StoreUser[]
+  workTypes          WorkType[]
+  userWorkTypes      StoreUserWorkType[]
+  shiftTypes         ShiftType[]
+  shiftTypeDayTimes  ShiftTypeDayTime[]
+  shiftTypeWorkTypes ShiftTypeWorkType[]
 
   weekShiftRequirements WeekShiftRequirement[]
   weeklyTemplates       WeeklyTemplate[]
@@ -196,6 +197,7 @@ model WorkType {
   users        StoreUserWorkType[]
   requirements WeekShiftRequirement[]
   assignments  ShiftAssignment[]
+  shiftTypes   ShiftTypeWorkType[]
 
   @@unique([storeId, name])
   @@index([storeId])
@@ -233,6 +235,7 @@ model ShiftType {
   store Store @relation(fields: [storeId], references: [id])
 
   dayTimes                ShiftTypeDayTime[]
+  workTypes               ShiftTypeWorkType[]
   requirements            WeekShiftRequirement[]
   assignments             ShiftAssignment[]
   availabilityPreferences AvailabilityShiftPreference[]
@@ -257,6 +260,23 @@ model ShiftTypeDayTime {
   @@unique([shiftTypeId, dayOfWeek])
   @@index([storeId])
   @@map("shift_type_day_times")
+}
+
+/// Which work types may staff a shift type (e.g. Opening: Teamaker only). Every shift type lists at least one.
+/// Limits availability picks, template slots and schedule slots. Separate from the weekly template's counts.
+model ShiftTypeWorkType {
+  storeId     String @map("store_id") @db.Uuid
+  shiftTypeId String @map("shift_type_id") @db.Uuid
+  workTypeId  String @map("work_type_id") @db.Uuid
+
+  store     Store     @relation(fields: [storeId], references: [id])
+  shiftType ShiftType @relation(fields: [shiftTypeId], references: [id])
+  workType  WorkType  @relation(fields: [workTypeId], references: [id])
+
+  @@id([shiftTypeId, workTypeId])
+  @@index([storeId])
+  @@index([workTypeId])
+  @@map("shift_type_work_types")
 }
 
 model WeekShiftRequirement {
@@ -504,7 +524,9 @@ model UserAvailability {
   availabilityPeriodId String @map("availability_period_id") @db.Uuid
   userId               String @map("user_id") @db.Uuid
 
-  preferredNumShifts Int? @map("preferred_num_shifts")
+  preferredNumShifts Int?       @map("preferred_num_shifts")
+  /// Dates in the period the person can't work at all, whatever the mode.
+  unavailableDates   DateTime[] @default([]) @map("unavailable_dates") @db.Date
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")

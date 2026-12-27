@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useStore } from '@/app/store';
-import { useMembers, usePeriods, useShiftTypes, useSubmissions, type Period, type ShiftType, type Submission } from '@/app/data';
+import { sortShiftTypes, useMembers, usePeriods, useShiftTypes, useSubmissions, type Period, type ShiftType, type Submission } from '@/app/data';
 import { errorMessage } from '@/lib/api';
 import { datesBetween, formatDay, formatRange } from '@/lib/dates';
 import { Banner, Button, Card, Empty, Field, Loader, PageHeader, Select, TextInput } from '@/ui';
 import { useSubmissionActions, type SubmissionBody } from './api';
+import { DaysOffCalendar } from './DaysOffCalendar';
 
 const WEEKDAYS = [
   ['MONDAY', 'Monday'], ['TUESDAY', 'Tuesday'], ['WEDNESDAY', 'Wednesday'], ['THURSDAY', 'Thursday'],
@@ -54,16 +55,25 @@ function PeriodAnswer({ period, userId }: { period: Period; userId: string }) {
   const submissions = useSubmissions(period.id);
   const shiftTypes = useShiftTypes();
   const members = useMembers();
-  const name = members.data?.find((m) => m.userId === userId)?.user.name;
   return (
     <Loader query={submissions}>
       {(list) => (
         <Loader query={shiftTypes}>
           {(types) => (
-            <>
-              {userId !== me && <Banner tone="warn">You're filling this in for {name ?? 'someone else'}.</Banner>}
-              <AnswerForm period={period} userId={userId} types={types} existing={list.find((s) => s.userId === userId)} />
-            </>
+            <Loader query={members}>
+              {(people) => {
+                const person = people.find((m) => m.userId === userId);
+                // Only shifts this person can staff: qualified for one of the shift's allowed work types.
+                const mine = new Set(person?.workTypes.filter((w) => !w.archived).map((w) => w.id));
+                const canWork = types.filter((t) => t.workTypeIds.some((id) => mine.has(id)));
+                return (
+                  <>
+                    {userId !== me && <Banner tone="warn">You're filling this in for {person?.user.name ?? 'someone else'}.</Banner>}
+                    <AnswerForm period={period} userId={userId} types={canWork} hidden={types.length - canWork.length} existing={list.find((s) => s.userId === userId)} />
+                  </>
+                );
+              }}
+            </Loader>
           )}
         </Loader>
       )}
@@ -71,20 +81,28 @@ function PeriodAnswer({ period, userId }: { period: Period; userId: string }) {
   );
 }
 
-function AnswerForm({ period, userId, types, existing }: { period: Period; userId: string; types: ShiftType[]; existing?: Submission }) {
+function AnswerForm({ period, userId, types, hidden, existing }: { period: Period; userId: string; types: ShiftType[]; hidden: number; existing?: Submission }) {
   const { save, withdraw } = useSubmissionActions(period.id, userId);
   const [count, setCount] = useState<number | null>(existing?.preferredNumShifts ?? null);
   const [picks, setPicks] = useState(() => new Set((existing?.preferredShifts ?? []).map((s) => `${s.dayOfWeek}|${s.shiftTypeId}`)));
   const [days, setDays] = useState<SubmissionBody['days']>(() => existing?.days ?? []);
+  const [off, setOff] = useState(() => new Set(existing?.unavailableDates ?? []));
+  // A day off has no times: marking one clears that date's ranges.
+  const toggleOff = (date: string) => {
+    setOff((o) => { const next = new Set(o); if (next.has(date)) next.delete(date); else next.add(date); return next; });
+    setDays((list) => list.filter((d) => d.date !== date));
+  };
   const [saved, setSaved] = useState('');
   const readOnly = !period.isOpen;
   const error = save.error ?? withdraw.error;
 
   const submit = () => {
     setSaved('');
+    const unavailableDates = [...off].sort();
+    const staffable = new Set(types.map((t) => t.id)); // drop picks for shifts the person can no longer work
     const body: SubmissionBody = period.entryMode === 'SHIFT'
-      ? { preferredNumShifts: count, days: [], preferredShifts: [...picks].map((k) => { const [dayOfWeek, shiftTypeId] = k.split('|'); return { dayOfWeek: dayOfWeek as SubmissionBody['preferredShifts'][number]['dayOfWeek'], shiftTypeId }; }) }
-      : { preferredNumShifts: count, days: days.filter((d) => d.ranges.length), preferredShifts: [] };
+      ? { preferredNumShifts: count, days: [], unavailableDates, preferredShifts: [...picks].map((k) => { const [dayOfWeek, shiftTypeId] = k.split('|'); return { dayOfWeek: dayOfWeek as SubmissionBody['preferredShifts'][number]['dayOfWeek'], shiftTypeId }; }).filter((p) => staffable.has(p.shiftTypeId)) }
+      : { preferredNumShifts: count, days: days.filter((d) => d.ranges.length && !off.has(d.date)), unavailableDates, preferredShifts: [] };
     save.mutate(body, { onSuccess: () => setSaved('Availability saved.') });
   };
 
@@ -95,8 +113,9 @@ function AnswerForm({ period, userId, types, existing }: { period: Period; userI
         {error && <Banner tone="error">{errorMessage(error)}</Banner>}
         {saved && <Banner>{saved}</Banner>}
         {period.entryMode === 'SHIFT'
-          ? <ShiftPicker types={types} picks={picks} setPicks={setPicks} readOnly={readOnly} />
-          : <TimeRanges period={period} days={days} setDays={setDays} readOnly={readOnly} />}
+          ? <ShiftPicker types={types} hidden={hidden} picks={picks} setPicks={setPicks} readOnly={readOnly} />
+          : <TimeRanges period={period} days={days} setDays={setDays} off={off} readOnly={readOnly} />}
+        <DaysOffCalendar start={period.startDate} end={period.endDate} off={off} toggle={toggleOff} readOnly={readOnly} />
         <fieldset className="plain">
           <legend className="field">Shifts I'd like per week</legend>
           <div className="row">
@@ -109,7 +128,7 @@ function AnswerForm({ period, userId, types, existing }: { period: Period; userI
         {!readOnly && (
           <div className="row">
             <Button type="submit" variant="primary" disabled={save.isPending}>Save availability</Button>
-            {existing && <Button variant="danger" disabled={withdraw.isPending} onClick={() => withdraw.mutate(undefined, { onSuccess: () => { setPicks(new Set()); setDays([]); setCount(null); setSaved('Availability withdrawn.'); } })}>Withdraw</Button>}
+            {existing && <Button variant="danger" disabled={withdraw.isPending} onClick={() => withdraw.mutate(undefined, { onSuccess: () => { setPicks(new Set()); setDays([]); setOff(new Set()); setCount(null); setSaved('Availability withdrawn.'); } })}>Withdraw</Button>}
           </div>
         )}
         <p className="muted small">{period.entryMode === 'SHIFT' ? "Tap the shifts you'd like to work. Leaving a day empty means you'd rather not." : 'Add the times you can work on each date. Leave a date empty if you can’t.'} You can change your answer until the period closes.</p>
@@ -118,13 +137,15 @@ function AnswerForm({ period, userId, types, existing }: { period: Period; userI
   );
 }
 
-function ShiftPicker({ types, picks, setPicks, readOnly }: { types: ShiftType[]; picks: Set<string>; setPicks: (f: (s: Set<string>) => Set<string>) => void; readOnly: boolean }) {
-  if (types.length === 0) return <p className="muted">This store has no shift types yet.</p>;
+function ShiftPicker({ types, hidden, picks, setPicks, readOnly }: { types: ShiftType[]; hidden: number; picks: Set<string>; setPicks: (f: (s: Set<string>) => Set<string>) => void; readOnly: boolean }) {
+  if (types.length === 0) return <p className="muted">{hidden ? "There are no shifts you're qualified to work yet. Your manager sets this on the Team page." : 'This store has no shift types yet.'}</p>;
   const toggle = (k: string) => setPicks((s) => { const next = new Set(s); if (next.has(k)) next.delete(k); else next.add(k); return next; });
   return (
+    <div className="stack" style={{ gap: 6 }}>
+    {hidden > 0 && <p className="muted small">Shifts that need a role you're not qualified for aren't shown.</p>}
     <div className="pick-grid">
       {WEEKDAYS.map(([day, long]) => {
-        const running = types.filter((t) => t.dayTimes.some((d) => d.dayOfWeek === day));
+        const running = sortShiftTypes(types.filter((t) => t.dayTimes.some((d) => d.dayOfWeek === day)), day);
         return (
           <div key={day} className="pick-day" role="group" aria-label={long}>
             <strong className="small">{long.slice(0, 3)}</strong>
@@ -143,10 +164,11 @@ function ShiftPicker({ types, picks, setPicks, readOnly }: { types: ShiftType[];
         );
       })}
     </div>
+    </div>
   );
 }
 
-function TimeRanges({ period, days, setDays, readOnly }: { period: Period; days: SubmissionBody['days']; setDays: (f: (d: SubmissionBody['days']) => SubmissionBody['days']) => void; readOnly: boolean }) {
+function TimeRanges({ period, days, setDays, off, readOnly }: { period: Period; days: SubmissionBody['days']; setDays: (f: (d: SubmissionBody['days']) => SubmissionBody['days']) => void; off: Set<string>; readOnly: boolean }) {
   const rangesFor = (date: string) => days.find((d) => d.date === date)?.ranges ?? [];
   const setRanges = (date: string, ranges: SubmissionBody['days'][number]['ranges']) =>
     setDays((list) => [...list.filter((d) => d.date !== date), { date, ranges }].sort((a, b) => a.date.localeCompare(b.date)));
@@ -159,7 +181,7 @@ function TimeRanges({ period, days, setDays, readOnly }: { period: Period; days:
           <li key={date} className="date-row" role="group" aria-label={label}>
             <strong className="small" style={{ minWidth: 90 }}>{label}</strong>
             <div className="stack" style={{ gap: 6, flex: 1 }}>
-              {ranges.length === 0 && <span className="muted small">Not available</span>}
+              {off.has(date) ? <span className="small">Day off</span> : ranges.length === 0 && <span className="muted small">Not available</span>}
               {ranges.map((r, i) => (
                 <div key={i} className="row">
                   <TextInput type="time" aria-label={`${label} from`} disabled={readOnly} required value={r.startTime} style={{ width: 130 }}
@@ -171,7 +193,7 @@ function TimeRanges({ period, days, setDays, readOnly }: { period: Period; days:
                 </div>
               ))}
             </div>
-            {!readOnly && <Button aria-label={`Add a time on ${label}`} onClick={() => setRanges(date, [...ranges, { startTime: '', endTime: '' }])}>+ Add time</Button>}
+            {!readOnly && !off.has(date) && <Button aria-label={`Add a time on ${label}`} onClick={() => setRanges(date, [...ranges, { startTime: '', endTime: '' }])}>+ Add time</Button>}
           </li>
         );
       })}

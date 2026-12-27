@@ -61,6 +61,10 @@ async function main() {
         startTime: new Date('1970-01-01T10:00:00.000Z'), endTime: new Date('1970-01-01T14:00:00.000Z') },
     });
   }
+  await prisma.shiftTypeWorkType.upsert({
+    where: { shiftTypeId_workTypeId: { shiftTypeId: morning.id, workTypeId: tea.id } },
+    update: {}, create: { storeId: store.id, shiftTypeId: morning.id, workTypeId: tea.id },
+  });
   console.log('Seeded Sample Tea Shop:', store.id);
 }
 main().catch(error => { console.error(error); process.exitCode = 1; })

@@ -5,6 +5,7 @@ import { ConflictError } from '../../common/errors/conflict.error';
 import { createAssignment } from './create-assignment.handler';
 import { updateAssignment } from './update-assignment.handler';
 import { deleteAssignment } from './delete-assignment.handler';
+import { validateShiftType } from './assignment-validation.utils';
 
 const at = (h: string) => new Date(`1970-01-01T${h}:00.000Z`);
 const day = { id:'day',storeId:'store',date:new Date('2035-09-03T00:00:00Z'),
@@ -62,5 +63,13 @@ describe('Assignment handlers',()=>{
     expect(db.coverRequest.updateMany).toHaveBeenCalledWith(expect.objectContaining({data:expect.objectContaining({status:'CANCELLED'})}));
     expect((db.notification.createMany.mock.calls[0][0] as any).data[0]).toEqual(expect.objectContaining({recipientUserId:'employee',type:'COVER_REQUEST_CLOSED'}));
     expect(db.coverRequest.updateMany.mock.invocationCallOrder[0]).toBeLessThan(db.shiftAssignment.deleteMany.mock.invocationCallOrder[0]);
+  });
+  it("refuses a slot whose work type the shift type doesn't allow",async()=>{
+    const db=createMockDatabase();
+    db.shiftType.findFirst.mockResolvedValue({id:'opening'} as any);
+    db.shiftTypeWorkType.findUnique.mockResolvedValue(null);
+    await expect(validateShiftType(db,'store','opening','baker')).rejects.toThrow("This work type isn't allowed on this shift type.");
+    db.shiftTypeWorkType.findUnique.mockResolvedValue({shiftTypeId:'opening',workTypeId:'tea'} as any);
+    await expect(validateShiftType(db,'store','opening','tea')).resolves.toEqual({id:'opening'});
   });
 });

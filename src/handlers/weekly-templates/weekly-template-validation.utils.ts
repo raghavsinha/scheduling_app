@@ -35,4 +35,18 @@ export async function validateRequirementReferences(db: DatabaseClient, storeId:
     const count = await db.workType.count({where:{storeId, archived:false, id:{in:workTypeIds}}});
     if (count !== workTypeIds.length) throw new ValidationError('Requirements reference missing, archived, or other-store work types.');
   }
+  // Each slot's work type must be one the shift type allows.
+  const used = requirements.filter(r => r.requiredCount > 0);
+  if (used.length) {
+    const allowed = await db.shiftTypeWorkType.findMany({ where: { storeId, shiftTypeId: { in: shiftTypeIds } }, select: { shiftTypeId: true, workTypeId: true } });
+    const ok = new Set(allowed.map(a => `${a.shiftTypeId}:${a.workTypeId}`));
+    const bad = used.find(r => !ok.has(`${r.shiftTypeId}:${r.workTypeId}`));
+    if (bad) {
+      const [shift, work] = await Promise.all([
+        db.shiftType.findUnique({ where: { id: bad.shiftTypeId }, select: { name: true } }),
+        db.workType.findUnique({ where: { id: bad.workTypeId }, select: { name: true } }),
+      ]);
+      throw new ValidationError(`${work?.name ?? 'That work type'} isn't allowed on ${shift?.name ?? 'that shift type'}.`);
+    }
+  }
 }

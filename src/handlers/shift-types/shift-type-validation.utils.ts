@@ -1,4 +1,5 @@
 import { DayType } from '@prisma/client';
+import { DatabaseExecutor } from '../../database/database-client.type';
 import { ValidationError } from '../../common/errors/validation.error';
 
 export interface ShiftTypeDayTimeInput {
@@ -23,4 +24,17 @@ export function validateDayTimes(times: ShiftTypeDayTimeInput[]): void {
       throw new ValidationError('Shift end time must be after start time.');
     }
   }
+}
+
+/** A shift type's allowed work types: at least one, no repeats, all this store's and not archived. */
+export async function validateAllowedWorkTypes(db: DatabaseExecutor, storeId: string, workTypeIds: string[]): Promise<void> {
+  if (!workTypeIds.length) throw new ValidationError('Choose at least one work type that can work this shift.');
+  if (new Set(workTypeIds).size !== workTypeIds.length) throw new ValidationError('Duplicate work type.');
+  const count = await db.workType.count({ where: { storeId, archived: false, id: { in: workTypeIds } } });
+  if (count !== workTypeIds.length) throw new ValidationError('Work types must belong to this store and not be archived.');
+}
+
+/** Whether a work type may staff a shift type. */
+export async function isAllowedOnShift(db: DatabaseExecutor, shiftTypeId: string, workTypeId: string): Promise<boolean> {
+  return !!(await db.shiftTypeWorkType.findUnique({ where: { shiftTypeId_workTypeId: { shiftTypeId, workTypeId } } }));
 }

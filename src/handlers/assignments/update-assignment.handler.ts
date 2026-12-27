@@ -41,7 +41,7 @@ export async function updateAssignmentInTx(db: TransactionClient, input: UpdateA
   if(changed) await closeCoverRequestsForShifts(db,{storeId:input.storeId,assignmentIds:[prior.id],actorUserId:input.actorUserId});
   await lockMembers(db,input.storeId,[userId]);
   await validateWorkType(db,input.storeId,workTypeId);
-  await validateShiftType(db,input.storeId,shiftTypeId);
+  await validateShiftType(db,input.storeId,shiftTypeId,workTypeId);
   if(userId){
     await validateEmployeeForWorkType(db,input.storeId,userId,workTypeId);
     await validateNoOverlap(db,{storeId:input.storeId,scheduleId:day.scheduleWeek.scheduleId,

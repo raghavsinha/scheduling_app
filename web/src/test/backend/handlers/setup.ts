@@ -21,6 +21,14 @@ function checkDayTimes(dayTimes: ShiftType['dayTimes']) {
 }
 
 /** Mirrors src/handlers/weekly-templates/weekly-template-validation.utils.ts. */
+/** Mirrors validateAllowedWorkTypes: at least one, no repeats, this store's and not archived. */
+function checkAllowed(state: State, storeId: string, workTypeIds: string[]) {
+  if (!workTypeIds.length) throw bad('Choose at least one work type that can work this shift.');
+  if (new Set(workTypeIds).size !== workTypeIds.length) throw bad('Duplicate work type.');
+  if (!workTypeIds.every((id) => state.workTypes.some((w) => w.id === id && w.storeId === storeId && !w.archived))) throw bad('Work types must belong to this store and not be archived.');
+  return [...workTypeIds].sort();
+}
+
 function checkRequirements(state: State, storeId: string, requirements: Array<Omit<WeeklyTemplate['requirements'][number], 'id'>>, newId: () => string) {
   const seen = new Set<string>();
   for (const r of requirements) {
@@ -30,6 +38,11 @@ function checkRequirements(state: State, storeId: string, requirements: Array<Om
     seen.add(key);
     if (!state.shiftTypes.some((s) => s.id === r.shiftTypeId && s.storeId === storeId && !s.archived)) throw bad('Requirements reference missing, archived, or other-store shift types.');
     if (!state.workTypes.some((w) => w.id === r.workTypeId && w.storeId === storeId && !w.archived)) throw bad('Requirements reference missing, archived, or other-store work types.');
+  }
+  // Each slot's work type must be one its shift type allows.
+  for (const r of requirements.filter((x) => x.requiredCount > 0)) {
+    const shift = state.shiftTypes.find((s) => s.id === r.shiftTypeId)!;
+    if (!shift.workTypeIds.includes(r.workTypeId)) throw bad(`${state.workTypes.find((w) => w.id === r.workTypeId)!.name} isn't allowed on ${shift.name}.`);
   }
   return requirements.map((r) => ({ id: newId(), ...r }));
 }
@@ -76,7 +89,9 @@ export const setupHandlers = [
     const name = ctx.body.name.trim();
     if (!name) throw bad('Shift type name is required.');
     if (inStore(ctx.state.shiftTypes, ctx).some((s) => s.name === name)) throw conflict('Shift type name is already used by this store.');
-    const row = { id: ctx.newId(), storeId: ctx.params.storeId, name, description: ctx.body.description?.trim() || null, archived: false, dayTimes: checkDayTimes(ctx.body.dayTimes ?? []) };
+    const dayTimes = checkDayTimes(ctx.body.dayTimes ?? []);
+    const workTypeIds = checkAllowed(ctx.state, ctx.params.storeId, ctx.body.workTypeIds);
+    const row = { id: ctx.newId(), storeId: ctx.params.storeId, name, description: ctx.body.description?.trim() || null, archived: false, dayTimes, workTypeIds };
     ctx.state.shiftTypes.push(row);
     return reply(201, row);
   }, { adminOnly: true }),
@@ -85,7 +100,19 @@ export const setupHandlers = [
     const name = ctx.body.name?.trim();
     if (name !== undefined && !name) throw bad('Shift type name is required.');
     if (name && inStore(ctx.state.shiftTypes, ctx).some((s) => s.name === name && s.id !== row.id)) throw conflict('Shift type name is already used by this store.');
+    const workTypeIds = ctx.body.workTypeIds && checkAllowed(ctx.state, ctx.params.storeId, ctx.body.workTypeIds);
+    if (workTypeIds) {
+      // Narrowing the list must not strand slots in a template that's still in use.
+      const stranded = inStore(ctx.state.weeklyTemplates, ctx).filter((t) => !t.archived)
+        .flatMap((t) => t.requirements.filter((r) => r.shiftTypeId === row.id && r.requiredCount > 0 && !workTypeIds.includes(r.workTypeId)).map((r) => ({ t, r })));
+      if (stranded.length) {
+        const roles = [...new Set(stranded.map(({ r }) => ctx.state.workTypes.find((w) => w.id === r.workTypeId)!.name))].join(', ');
+        const templates = [...new Set(stranded.map(({ t }) => t.name))].join(', ');
+        throw conflict(`Remove the ${roles} slots on this shift from these templates first: ${templates}.`);
+      }
+    }
     Object.assign(row, {
+      ...(workTypeIds ? { workTypeIds } : {}),
       ...(name ? { name } : {}),
       ...(ctx.body.description !== undefined ? { description: ctx.body.description?.trim() || null } : {}),
       ...(ctx.body.archived !== undefined ? { archived: ctx.body.archived } : {}),

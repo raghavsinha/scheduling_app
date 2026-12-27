@@ -142,3 +142,14 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 .stat { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); min-width: 160px; }
 .stat strong { font-size: 20px; }
 .indent { margin-left: 26px; }
+.months { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; }
+.month { border-collapse: collapse; width: 100%; }
+.month caption { text-align: left; padding-bottom: 4px; }
+.month th { font-weight: 500; padding: 2px 0; }
+.month td { padding: 2px; text-align: center; }
+.day { font: inherit; font-size: 13px; width: 100%; min-width: 28px; aspect-ratio: 1; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); cursor: pointer; }
+.day:disabled { background: var(--subtle); color: #b3b9c0; border-color: transparent; cursor: default; }
+.day[aria-pressed='true'] { background: #fde2e1; border-color: #d9534f; color: #8a1c1a; font-weight: 600; text-decoration: line-through; }
+.day[aria-pressed='true']:disabled { opacity: .8; }
+.focus-target:focus { outline: none; }
+.focus-target:focus > .card { box-shadow: 0 0 0 2px var(--accent); }

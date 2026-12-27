@@ -5,6 +5,7 @@ import { ensureReleased } from '../schedules/revision.utils';
 import { NotFoundError } from '../../common/errors/not-found.error';
 import { ValidationError } from '../../common/errors/validation.error';
 import { requireMembership, time } from '../shared';
+import { isAllowedOnShift } from '../shift-types/shift-type-validation.utils';
 
 export type AssignmentDb = DatabaseExecutor;
 export { time };
@@ -44,10 +45,12 @@ export async function validateWorkType(db: AssignmentDb, storeId: string, workTy
   return workType;
 }
 
-export async function validateShiftType(db: AssignmentDb, storeId: string, shiftTypeId: string | null | undefined) {
+/** A slot's shift type: this store's, not archived, and allowing the slot's work type. */
+export async function validateShiftType(db: AssignmentDb, storeId: string, shiftTypeId: string | null | undefined, workTypeId: string) {
   if (!shiftTypeId) return null;
   const shiftType = await db.shiftType.findFirst({ where: { id: shiftTypeId, storeId, archived: false } });
   if (!shiftType) throw new ValidationError('Shift type does not belong to this store or is archived.');
+  if (!(await isAllowedOnShift(db, shiftTypeId, workTypeId))) throw new ValidationError("This work type isn't allowed on this shift type.");
   return shiftType;
 }
 

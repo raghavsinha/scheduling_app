@@ -13,3 +13,7 @@ export interface ShiftType {
   archived: boolean;
   dayTimes: ShiftTypeDayTime[];
 }
+/** A shift type as its own endpoints return it, with the work types allowed to staff it. */
+export interface ShiftTypeDetail extends ShiftType {
+  workTypeIds: UUID[];
+}

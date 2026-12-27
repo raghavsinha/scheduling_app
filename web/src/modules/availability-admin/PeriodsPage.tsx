@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { useStore } from '@/app/store';
 import { useMembers, usePeriods, useSubmissions, type Member, type Period, type Submission } from '@/app/data';
@@ -14,6 +14,7 @@ export function PeriodsPage() {
   const periods = usePeriods();
   const members = useMembers();
   const [selectedId, setSelectedId] = useState<string>();
+  const [viewed, setViewed] = useState(0); // bumps on every View, so the answers scroll into sight even if already shown
   const [editingId, setEditingId] = useState<string>();
   const actions = usePeriodActions();
   const error = actions.open.error ?? actions.close.error ?? actions.remove.error;
@@ -36,12 +37,12 @@ export function PeriodsPage() {
                     <table className="table">
                       <thead><tr><th>Period</th><th>Mode</th><th>Status</th><th>Submitted</th><th><span className="sr-only">Actions</span></th></tr></thead>
                       <tbody>
-                        {list.map((p) => <PeriodRow key={p.id} period={p} people={people} selected={p.id === selected?.id} onView={() => setSelectedId(p.id)} onEdit={() => setEditingId(p.id)} />)}
+                        {list.map((p) => <PeriodRow key={p.id} period={p} people={people} selected={p.id === selected?.id} onView={() => { setSelectedId(p.id); setViewed((n) => n + 1); }} onEdit={() => setEditingId(p.id)} />)}
                       </tbody>
                     </table>
                   </div>
                   {editing && <EditPeriod key={editing.id} period={editing} onDone={() => setEditingId(undefined)} />}
-                  {selected && <Answers key={selected.id} period={selected} people={people} />}
+                  {selected && <Answers key={selected.id} period={selected} people={people} viewed={viewed} />}
                 </>
               );
             }}
@@ -134,13 +135,20 @@ function EditPeriod({ period: p, onDone }: { period: Period; onDone: () => void 
 }
 
 /** Who has answered a period and who hasn't, with reminders and filling in for someone. */
-function Answers({ period: p, people }: { period: Period; people: Member[] }) {
+function Answers({ period: p, people, viewed }: { period: Period; people: Member[]; viewed: number }) {
+  const heading = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!viewed) return;
+    heading.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    heading.current?.focus({ preventScroll: true });
+  }, [viewed]);
   const { storeId, userId: me } = useStore();
   const submissions = useSubmissions(p.id);
   const { remind } = usePeriodActions();
   const range = formatRange(p.startDate, p.endDate);
   const link = (userId: string) => `/stores/${storeId}/availability?period=${p.id}&for=${userId}`;
   return (
+    <div ref={heading} tabIndex={-1} role="region" aria-label={`${range} · who has answered`} className="focus-target">
     <Card title={`${range} · who has answered`}>
       <Loader query={submissions}>
         {(list) => {
@@ -187,6 +195,7 @@ function Answers({ period: p, people }: { period: Period; people: Member[] }) {
         }}
       </Loader>
     </Card>
+    </div>
   );
 }
 
@@ -196,5 +205,6 @@ function summary(s: Submission) {
   if (s.preferredShifts.length) parts.push(`${s.preferredShifts.length} ${s.preferredShifts.length === 1 ? 'shift' : 'shifts'} picked`);
   if (s.days.length) parts.push(`${s.days.length} ${s.days.length === 1 ? 'day' : 'days'} with times`);
   if (!s.preferredShifts.length && !s.days.length) parts.push('nothing picked');
+  if (s.unavailableDates.length) parts.push(`${s.unavailableDates.length} ${s.unavailableDates.length === 1 ? 'day' : 'days'} off`);
   return parts.join(' · ');
 }

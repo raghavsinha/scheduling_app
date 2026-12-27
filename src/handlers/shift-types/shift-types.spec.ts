@@ -21,6 +21,7 @@ describe('Shift Type handlers', () => {
       id:'daytime-1', storeId:'store-1', shiftTypeId:'shift-1', dayOfWeek:DayType.MONDAY,
       startTime:time('10:00'), endTime:time('14:00'),
     }],
+    workTypes: [{ workTypeId:'work-1' }],
   };
   beforeEach(() => {
     db = createMockDatabase();
@@ -29,11 +30,13 @@ describe('Shift Type handlers', () => {
   it('creates a shift type and maps day/time rules', async () => {
     db.store.findUnique.mockResolvedValue(store);
     db.shiftType.findUnique.mockResolvedValue(null);
+    db.workType.count.mockResolvedValue(1);
     db.shiftType.create.mockResolvedValue(row as any);
     const result = await createShiftType(db, {
       storeId:'store-1', name:' Morning ',
-      dayTimes:[{dayOfWeek:DayType.MONDAY,startTime:'10:00',endTime:'14:00'}],
+      dayTimes:[{dayOfWeek:DayType.MONDAY,startTime:'10:00',endTime:'14:00'}], workTypeIds:['work-1'],
     });
+    expect(result.workTypeIds).toEqual(['work-1']);
     expect(result.name).toBe('Morning');
     expect(result.dayTimes[0]).toEqual({dayOfWeek:'MONDAY', startTime:'10:00', endTime:'14:00'});
     expect(db.shiftType.create).toHaveBeenCalledWith(expect.objectContaining({
@@ -45,10 +48,30 @@ describe('Shift Type handlers', () => {
   it('rejects duplicate store-specific shift type names', async () => {
     db.store.findUnique.mockResolvedValue(store);
     db.shiftType.findUnique.mockResolvedValue(row as any);
-    await expect(createShiftType(db,{storeId:'store-1',name:'Morning'})).rejects.toBeInstanceOf(ConflictError);
+    await expect(createShiftType(db,{storeId:'store-1',name:'Morning',workTypeIds:['work-1']})).rejects.toBeInstanceOf(ConflictError);
   });
   it('rejects empty names', async () => {
-    await expect(createShiftType(db,{storeId:'store-1',name:' '})).rejects.toBeInstanceOf(ValidationError);
+    await expect(createShiftType(db,{storeId:'store-1',name:' ',workTypeIds:['work-1']})).rejects.toBeInstanceOf(ValidationError);
+  });
+  it('needs at least one allowed work type, from this store and not archived', async () => {
+    db.store.findUnique.mockResolvedValue(store);
+    db.shiftType.findUnique.mockResolvedValue(null);
+    await expect(createShiftType(db,{storeId:'store-1',name:'Opening',workTypeIds:[]})).rejects.toThrow('Choose at least one work type that can work this shift.');
+    db.workType.count.mockResolvedValue(0);
+    await expect(createShiftType(db,{storeId:'store-1',name:'Opening',workTypeIds:['other-store']})).rejects.toThrow('Work types must belong to this store and not be archived.');
+    expect(db.shiftType.create).not.toHaveBeenCalled();
+  });
+  it('replaces the allowed work types, but not while a template still uses a removed one', async () => {
+    db.shiftType.findFirst.mockResolvedValue(row as any);
+    db.workType.count.mockResolvedValue(1);
+    db.weekShiftRequirement.findMany.mockResolvedValue([{ workType:{name:'Baker'}, weeklyTemplate:{name:'Standard week'} }] as any);
+    await expect(updateShiftType(db,{storeId:'store-1',shiftTypeId:'shift-1',workTypeIds:['work-2']}))
+      .rejects.toThrow('Remove the Baker slots on this shift from these templates first: Standard week.');
+    db.weekShiftRequirement.findMany.mockResolvedValue([]);
+    db.shiftType.update.mockResolvedValue({ ...row, workTypes:[{workTypeId:'work-2'}] } as any);
+    const updated = await updateShiftType(db,{storeId:'store-1',shiftTypeId:'shift-1',workTypeIds:['work-2']});
+    expect(db.shiftTypeWorkType.createMany).toHaveBeenCalledWith({ data:[{ storeId:'store-1', shiftTypeId:'shift-1', workTypeId:'work-2' }] });
+    expect(updated.workTypeIds).toEqual(['work-2']);
   });
   it('rejects duplicate weekdays and invalid time ranges', () => {
     expect(()=>validateDayTimes([

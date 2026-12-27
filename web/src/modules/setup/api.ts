@@ -38,9 +38,9 @@ export function useSetupActions() {
         unwrap(api.PATCH('/stores/{storeId}/work-types/{workTypeId}', { params: { path: { storeId, workTypeId: id } }, body: { displayOrder } })))) }),
 
     createShiftType: useMutation({ onSuccess: shiftTypesChanged,
-      mutationFn: (body: { name: string; description?: string | null; dayTimes: ShiftType['dayTimes'] }) => unwrap(api.POST('/stores/{storeId}/shift-types', { params: store, body })) }),
+      mutationFn: (body: { name: string; description?: string | null; dayTimes: ShiftType['dayTimes']; workTypeIds: string[] }) => unwrap(api.POST('/stores/{storeId}/shift-types', { params: store, body })) }),
     updateShiftType: useMutation({ onSuccess: shiftTypesChanged,
-      mutationFn: ({ id, ...body }: { id: string; name?: string; description?: string | null; dayTimes?: ShiftType['dayTimes']; archived?: boolean }) =>
+      mutationFn: ({ id, ...body }: { id: string; name?: string; description?: string | null; dayTimes?: ShiftType['dayTimes']; workTypeIds?: string[]; archived?: boolean }) =>
         unwrap(api.PATCH('/stores/{storeId}/shift-types/{shiftTypeId}', { params: { path: { storeId, shiftTypeId: id } }, body })) }),
 
     createTemplate: useMutation({ onSuccess: templatesChanged,

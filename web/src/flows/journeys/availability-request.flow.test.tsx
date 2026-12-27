@@ -54,8 +54,8 @@ it('goes from an open period to answers, a reminder and a closed period', async 
   await screen.findByText('Reminder sent to 2 people.');
   await signOut(user);
 
-  // Carol gets the reminder (and the original request) and answers too.
-  await signIn(user, 'carol@example.com');
+  // David gets the reminder (and the original request) and answers too.
+  await signIn(user, 'david@example.com');
   await user.click(await bell(2));
   expect(await screen.findByRole('button', { name: /^Reminder: send your availability for 2027-01-04 to 2027-01-31/ })).toBeInTheDocument();
   await go(user, 'My availability');
@@ -78,5 +78,5 @@ it('goes from an open period to answers, a reminder and a closed period', async 
   expect(await screen.findByText(/This period is closed. Here's what was sent./)).toBeInTheDocument();
   expect(await morning('Monday')).toHaveAttribute('aria-pressed', 'true');
   expect(await morning('Monday')).toBeDisabled();
-  expect(state.submissions.map((s) => s.userId).sort()).toEqual([IDS.bob, IDS.carol].sort());
+  expect(state.submissions.map((s) => s.userId).sort()).toEqual([IDS.bob, IDS.david].sort());
 });

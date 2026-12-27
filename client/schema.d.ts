@@ -871,6 +871,7 @@ export interface paths {
                                 startTime: string;
                                 endTime: string;
                             }[];
+                            workTypeIds: string[];
                         }[];
                     };
                 };
@@ -897,6 +898,7 @@ export interface paths {
                             startTime: string;
                             endTime: string;
                         }[];
+                        workTypeIds: string[];
                     };
                 };
             };
@@ -921,6 +923,7 @@ export interface paths {
                                 startTime: string;
                                 endTime: string;
                             }[];
+                            workTypeIds: string[];
                         };
                     };
                 };
@@ -971,6 +974,7 @@ export interface paths {
                                 startTime: string;
                                 endTime: string;
                             }[];
+                            workTypeIds: string[];
                         };
                     };
                 };
@@ -1025,6 +1029,7 @@ export interface paths {
                             startTime: string;
                             endTime: string;
                         }[];
+                        workTypeIds?: string[];
                     };
                 };
             };
@@ -1049,6 +1054,7 @@ export interface paths {
                                 startTime: string;
                                 endTime: string;
                             }[];
+                            workTypeIds: string[];
                         };
                     };
                 };
@@ -1727,6 +1733,7 @@ export interface paths {
                                 /** Format: uuid */
                                 shiftTypeId: string;
                             }[];
+                            unavailableDates: string[];
                             /** Format: date-time */
                             createdAt: string;
                             /** Format: date-time */
@@ -1794,6 +1801,7 @@ export interface paths {
                                 /** Format: uuid */
                                 shiftTypeId: string;
                             }[];
+                            unavailableDates: string[];
                             /** Format: date-time */
                             createdAt: string;
                             /** Format: date-time */
@@ -1831,6 +1839,7 @@ export interface paths {
                             /** Format: uuid */
                             shiftTypeId: string;
                         }[];
+                        unavailableDates?: string[];
                     };
                 };
             };
@@ -1865,6 +1874,7 @@ export interface paths {
                                 /** Format: uuid */
                                 shiftTypeId: string;
                             }[];
+                            unavailableDates: string[];
                             /** Format: date-time */
                             createdAt: string;
                             /** Format: date-time */

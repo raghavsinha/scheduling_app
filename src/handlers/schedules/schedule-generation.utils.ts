@@ -38,13 +38,15 @@ export async function validateWeekSource(
 /**
  * Copies a week's shifts onto a new week, weekday by weekday. People who are no longer active or
  * qualified for the role become empty slots; shifts in archived roles are skipped, and archived
- * shift types are dropped (the hours stay). Day notes are not copied: they belong to dates.
+ * shift types, or ones that no longer allow the role, are dropped (the hours stay). Day notes are not copied: they belong to dates.
  */
 async function copyWeekAssignments(db: Prisma.TransactionClient, input: { storeId: string; sourceWeekId: string; days: Map<DayType, string> }) {
   const source = await db.scheduleDay.findMany({
     where: { scheduleWeekId: input.sourceWeekId, storeId: input.storeId },
     include: { assignments: { include: { workType: true, shiftType: true } } },
   });
+  const allowed = new Set((await db.shiftTypeWorkType.findMany({ where: { storeId: input.storeId }, select: { shiftTypeId: true, workTypeId: true } }))
+    .map((a) => `${a.shiftTypeId}:${a.workTypeId}`));
   const qualified = new Set((await db.storeUserWorkType.findMany({
     where: { storeId: input.storeId, membership: { archivedAt: null } }, select: { userId: true, workTypeId: true },
   })).map((q) => `${q.userId}:${q.workTypeId}`));
@@ -57,7 +59,7 @@ async function copyWeekAssignments(db: Prisma.TransactionClient, input: { storeI
       slots.push({
         storeId: input.storeId, scheduleDayId: target,
         userId: a.userId && qualified.has(`${a.userId}:${a.workTypeId}`) ? a.userId : null,
-        workTypeId: a.workTypeId, shiftTypeId: a.shiftType && !a.shiftType.archived ? a.shiftTypeId : null,
+        workTypeId: a.workTypeId, shiftTypeId: a.shiftType && !a.shiftType.archived && allowed.has(`${a.shiftTypeId}:${a.workTypeId}`) ? a.shiftTypeId : null,
         startTime: a.startTime, endTime: a.endTime, assignedBy: null,
       });
     }
@@ -111,10 +113,17 @@ export async function createScheduleWeekInternal(
       })
     : [];
 
+  const allowed = requirements.length
+    ? new Set((await db.shiftTypeWorkType.findMany({ where: { storeId: input.storeId, shiftTypeId: { in: shiftTypeIds } }, select: { shiftTypeId: true, workTypeId: true } }))
+      .map((a) => `${a.shiftTypeId}:${a.workTypeId}`))
+    : new Set<string>();
   // Prevalidate the template before creating concrete days or slots.
   for (const requirement of requirements) {
     if (!Number.isInteger(requirement.requiredCount) || requirement.requiredCount < 0) {
       throw new ValidationError('Invalid shift requirement count.');
+    }
+    if (requirement.requiredCount > 0 && !allowed.has(`${requirement.shiftTypeId}:${requirement.workTypeId}`)) {
+      throw new ValidationError('The template has a slot whose work type the shift type no longer allows. Update the template first.');
     }
     if (requirement.requiredCount > 0 && !shiftTimes.some(
       (t) => t.shiftTypeId === requirement.shiftTypeId &&

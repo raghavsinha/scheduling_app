@@ -138,7 +138,9 @@ async function main() {
   await req('list shift types', 200, 'GET', `${S}/shift-types`, bob);
   const allDays = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY']
     .map(dayOfWeek => ({ dayOfWeek, startTime: '09:00', endTime: '13:00' }));
-  const st = await req('admin creates a shift type', 201, 'POST', `${S}/shift-types`, alice, { name: `Early ${RUN}`, dayTimes: allDays });
+  await req('a shift type needs at least one work type', 400, 'POST', `${S}/shift-types`, alice, { name: `Nobody ${RUN}`, dayTimes: allDays, workTypeIds: [] });
+  const st = await req('admin creates a shift type', 201, 'POST', `${S}/shift-types`, alice, { name: `Early ${RUN}`, dayTimes: allDays, workTypeIds: [teamaker.id] });
+  assert(st.workTypeIds.length === 1 && st.workTypeIds[0] === teamaker.id, 'Shift type should list Teamaker as its only work type.');
   created.shiftTypeId = st.id;
   await req('get the shift type', 200, 'GET', `${S}/shift-types/${st.id}`, bob);
   await req('update its description', 200, 'PATCH', `${S}/shift-types/${st.id}`, alice, { description: 'API test' });
@@ -153,6 +155,12 @@ async function main() {
   await req('replace its requirements', 200, 'PATCH', `${S}/weekly-templates/${tpl.id}`, alice, { requirements: [
     { dayOfWeek: 'MONDAY', shiftTypeId: st.id, workTypeId: teamaker.id, requiredCount: 1 },
     { dayOfWeek: 'TUESDAY', shiftTypeId: st.id, workTypeId: teamaker.id, requiredCount: 1 }] });
+  await req('restore the work type for the next checks', 200, 'PATCH', `${S}/work-types/${wt.id}`, alice, { archived: false });
+  const notAllowed = await req('a template slot needs a work type the shift allows', 400, 'PATCH', `${S}/weekly-templates/${tpl.id}`, alice, { requirements: [
+    { dayOfWeek: 'MONDAY', shiftTypeId: st.id, workTypeId: wt.id, requiredCount: 1 }] });
+  assert(/isn't allowed on/.test(notAllowed.message), `Expected the allowed-work-type message, got: ${notAllowed.message}`);
+  await req('narrowing a shift type cannot strand template slots', 409, 'PATCH', `${S}/shift-types/${st.id}`, alice, { workTypeIds: [wt.id] });
+  await req('archive the work type again', 204, 'DELETE', `${S}/work-types/${wt.id}`, alice);
 
   console.log('Availability');
   const W = monday(16);
@@ -166,8 +174,11 @@ async function main() {
   await req('close it', 200, 'POST', `${P}/close`, alice);
   await req('submitting to a closed period fails', 400, 'PUT', `${P}/submissions/${bob}`, bob, { days: [] });
   await req('reopen it', 200, 'POST', `${P}/open`, alice);
-  await req('bob submits availability', 200, 'PUT', `${P}/submissions/${bob}`, bob,
-    { preferredNumShifts: 3, days: [{ date: W, ranges: [{ startTime: '08:00', endTime: '17:00' }] }] });
+  await req('a day off cannot also have times', 400, 'PUT', `${P}/submissions/${bob}`, bob,
+    { days: [{ date: W, ranges: [{ startTime: '08:00', endTime: '17:00' }] }], unavailableDates: [W] });
+  const bobs = await req('bob submits availability with a day off', 200, 'PUT', `${P}/submissions/${bob}`, bob,
+    { preferredNumShifts: 3, days: [{ date: W, ranges: [{ startTime: '08:00', endTime: '17:00' }] }], unavailableDates: [monday(16, 2)] });
+  assert(bobs.unavailableDates.join() === monday(16, 2), 'The day off should be saved.');
   await req('david submits availability', 200, 'PUT', `${P}/submissions/${david}`, david, { days: [] });
   const bobsView = await req('employee lists submissions (own only)', 200, 'GET', `${P}/submissions`, bob);
   assert(bobsView.length === 1 && bobsView[0].userId === bob, 'Employee should only see their own submission.');
@@ -363,6 +374,7 @@ async function cleanup() {
   }
   if (created.shiftTypeId) {
     await prisma.shiftTypeDayTime.deleteMany({ where: { shiftTypeId: created.shiftTypeId } });
+    await prisma.shiftTypeWorkType.deleteMany({ where: { shiftTypeId: created.shiftTypeId } });
     await prisma.shiftType.delete({ where: { id: created.shiftTypeId } });
   }
   if (created.tempUserId) {

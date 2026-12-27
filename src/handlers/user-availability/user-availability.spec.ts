@@ -12,7 +12,7 @@ describe('User Availability handlers',()=>{
  const now=new Date('2026-09-07T00:00:00.000Z');
  const period={id:'p',storeId:'s',startDate:new Date('2026-09-07T00:00:00Z'),endDate:new Date('2026-09-13T00:00:00Z'),entryMode:AvailabilityEntryMode.TIME,isOpen:true,createdAt:now,updatedAt:now};
  const member={storeId:'s',userId:'u',userType:UserType.EMPLOYEE,joinedAt:now,archivedAt:null};
- const parent={id:'a',storeId:'s',availabilityPeriodId:'p',userId:'u',preferredNumShifts:3,createdAt:now,updatedAt:now};
+ const parent={id:'a',storeId:'s',availabilityPeriodId:'p',userId:'u',preferredNumShifts:3,unavailableDates:[] as Date[],createdAt:now,updatedAt:now};
  const complete={...parent,dayAvailability:[{id:'d',storeId:'s',userAvailabilityId:'a',date:new Date('2026-09-07T00:00:00Z'),startTime:new Date('1970-01-01T10:00:00Z'),endTime:new Date('1970-01-01T14:00:00Z')}],shiftPreferences:[]};
  beforeEach(()=>{
   db=createMockDatabase();
@@ -42,6 +42,8 @@ describe('User Availability handlers',()=>{
   db.availabilityPeriod.findFirst.mockResolvedValue({...period,entryMode:AvailabilityEntryMode.SHIFT});
   db.shiftType.findMany.mockResolvedValue([{id:'shift'}] as any);
   db.shiftTypeDayTime.findMany.mockResolvedValue([{shiftTypeId:'shift',dayOfWeek:DayType.MONDAY}] as any);
+  db.shiftTypeWorkType.findMany.mockResolvedValue([{shiftTypeId:'shift',workTypeId:'tea'}] as any);
+  db.storeUserWorkType.findMany.mockResolvedValue([{workTypeId:'tea'}] as any);
   db.userAvailability.upsert.mockResolvedValue(parent);
   db.dayAvailability.deleteMany.mockResolvedValue({count:0});
   db.availabilityShiftPreference.deleteMany.mockResolvedValue({count:0});
@@ -49,6 +51,28 @@ describe('User Availability handlers',()=>{
   db.userAvailability.findUniqueOrThrow.mockResolvedValue({...parent,dayAvailability:[],shiftPreferences:[{dayOfWeek:DayType.MONDAY,shiftTypeId:'shift'}]} as any);
   const result=await submitUserAvailability(db,{storeId:'s',availabilityPeriodId:'p',userId:'u',preferredShifts:[{dayOfWeek:DayType.MONDAY,shiftTypeId:'shift'}]});
   expect(result.preferredShifts).toHaveLength(1);
+ });
+ it("refuses shifts the person isn't qualified to work",async()=>{
+  db.availabilityPeriod.findFirst.mockResolvedValue({...period,entryMode:AvailabilityEntryMode.SHIFT});
+  db.shiftType.findMany.mockResolvedValue([{id:'shift'}] as any);
+  db.shiftTypeDayTime.findMany.mockResolvedValue([{shiftTypeId:'shift',dayOfWeek:DayType.MONDAY}] as any);
+  db.shiftTypeWorkType.findMany.mockResolvedValue([{shiftTypeId:'shift',workTypeId:'baker'}] as any);
+  db.storeUserWorkType.findMany.mockResolvedValue([{workTypeId:'tea'}] as any);
+  await expect(submitUserAvailability(db,{storeId:'s',availabilityPeriodId:'p',userId:'u',preferredShifts:[{dayOfWeek:DayType.MONDAY,shiftTypeId:'shift'}]}))
+   .rejects.toThrow("One or more chosen shifts need a work type this person isn't qualified for.");
+  expect(db.$transaction).not.toHaveBeenCalled();
+ });
+ it('saves days off, sorted, and checks them against the period and the times',async()=>{
+  const base={storeId:'s',availabilityPeriodId:'p',userId:'u'};
+  await expect(submitUserAvailability(db,{...base,unavailableDates:['2026-09-20']})).rejects.toThrow('Unavailable date is outside period.');
+  await expect(submitUserAvailability(db,{...base,unavailableDates:['2026-09-08','2026-09-08']})).rejects.toThrow('Duplicate unavailable date.');
+  await expect(submitUserAvailability(db,{...base,days:[{date:'2026-09-08',ranges:[{startTime:'10:00',endTime:'14:00'}]}],unavailableDates:['2026-09-08']}))
+   .rejects.toThrow("A date can't be both unavailable and have available times.");
+  db.userAvailability.upsert.mockResolvedValue(parent);
+  db.userAvailability.findUniqueOrThrow.mockResolvedValue({...parent,unavailableDates:[new Date('2026-09-12T00:00:00Z'),new Date('2026-09-08T00:00:00Z')],dayAvailability:[],shiftPreferences:[]} as any);
+  const result=await submitUserAvailability(db,{...base,unavailableDates:['2026-09-12','2026-09-08']});
+  expect(db.userAvailability.upsert).toHaveBeenCalledWith(expect.objectContaining({update:expect.objectContaining({unavailableDates:[new Date('2026-09-08T00:00:00Z'),new Date('2026-09-12T00:00:00Z')]})}));
+  expect(result.unavailableDates).toEqual(['2026-09-08','2026-09-12']);
  });
  it('reads an existing submission',async()=>{
   db.userAvailability.findFirst.mockResolvedValue(complete as any);

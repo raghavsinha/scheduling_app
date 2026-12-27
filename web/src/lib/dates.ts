@@ -40,3 +40,28 @@ export function today(): string {
   const d = new Date();
   return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())).toISOString().slice(0, 10);
 }
+
+const monthYear = fmt({ month: 'long', year: 'numeric' });
+
+/** Every month (YYYY-MM) that a date range touches, in order. */
+export function monthsBetween(start: string, end: string): string[] {
+  const out: string[] = [];
+  for (let y = Number(start.slice(0, 4)), m = Number(start.slice(5, 7)); `${y}-${String(m).padStart(2, '0')}` <= end.slice(0, 7); m === 12 ? (y++, m = 1) : m++) {
+    out.push(`${y}-${String(m).padStart(2, '0')}`);
+  }
+  return out;
+}
+
+/** "January 2027". */
+export const formatMonth = (month: string) => monthYear.format(parse(`${month}-01`));
+
+/** A month laid out Monday first: weeks of seven cells, null where the day belongs to another month. */
+export function monthGrid(month: string): Array<Array<string | null>> {
+  const first = `${month}-01`;
+  const lead = (parse(first).getUTCDay() + 6) % 7;
+  const last = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10); // day 0 of next month
+  const days = datesBetween(first, last);
+  const cells: Array<string | null> = [...Array(lead).fill(null), ...days];
+  while (cells.length % 7) cells.push(null);
+  return Array.from({ length: cells.length / 7 }, (_, i) => cells.slice(i * 7, i * 7 + 7));
+}

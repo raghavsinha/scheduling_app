@@ -110,3 +110,92 @@ describe('privacy (EM-05)', () => {
     expect(state.submissions.find((s) => s.userId === IDS.carol)?.preferredShifts).toEqual([{ dayOfWeek: 'MONDAY', shiftTypeId: IDS.morning }]);
   });
 });
+
+describe("days I can't work (EM-02a)", () => {
+  it('marks days off on month calendars, greying out days outside the period', async () => {
+    const state = seedState();
+    addPeriod(state, IDS.teaShop, '2027-01-25', '2027-02-07');
+    const { user } = startApp({ state, signedInAs: 'bob@example.com', path: page });
+    const january = await screen.findByRole('table', { name: 'January 2027' });
+    expect(screen.getByRole('table', { name: 'February 2027' })).toBeInTheDocument();
+    expect(within(january).getByRole('button', { name: "Can't work Sun 24 Jan" })).toBeDisabled(); // before the period
+    expect(within(january).getByRole('button', { name: "Can't work Mon 25 Jan" })).toBeEnabled();
+
+    await user.click(within(january).getByRole('button', { name: "Can't work Fri 29 Jan" }));
+    await user.click(screen.getByRole('button', { name: "Can't work Tue 2 Feb" }));
+    await user.click(screen.getByRole('button', { name: "Can't work Wed 3 Feb" }));
+    await user.click(screen.getByRole('button', { name: "Can't work Wed 3 Feb" })); // changed my mind
+    expect(screen.getByRole('button', { name: "Can't work Fri 29 Jan" })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(/2 days marked/)).toBeInTheDocument();
+    await press(user, 'Save availability');
+    await screen.findByText('Availability saved.');
+    expect(mine(state)?.unavailableDates).toEqual(['2027-01-29', '2027-02-02']);
+  });
+
+  it('pages through the months of a long period', async () => {
+    const state = seedState();
+    addPeriod(state, IDS.teaShop, '2027-01-01', '2027-12-31');
+    const { user } = startApp({ state, signedInAs: 'bob@example.com', path: page });
+    expect(await screen.findByText('January 2027 – March 2027 · 12 months')).toBeInTheDocument();
+    expect(screen.getAllByRole('table')).toHaveLength(3);
+    expect(screen.getByRole('button', { name: '← Earlier months' })).toBeDisabled();
+    for (let i = 0; i < 3; i++) await press(user, 'Later months →');
+    expect(screen.getByRole('table', { name: 'December 2027' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Later months →' })).toBeDisabled();
+  });
+
+  it("clears a date's times when it's marked as a day off", async () => {
+    const state = seedState();
+    addPeriod(state, IDS.teaShop, '2027-01-04', '2027-01-10', 'TIME');
+    const { user } = startApp({ state, signedInAs: 'bob@example.com', path: page });
+    const monday = await screen.findByRole('group', { name: 'Mon 4 Jan' });
+    await user.click(within(monday).getByRole('button', { name: 'Add a time on Mon 4 Jan' }));
+    await user.type(within(monday).getByLabelText('Mon 4 Jan from'), '09:00');
+    await user.type(within(monday).getByLabelText('Mon 4 Jan to'), '15:00');
+    await user.click(screen.getByRole('button', { name: "Can't work Mon 4 Jan" }));
+    expect(within(monday).getByText('Day off')).toBeInTheDocument();
+    expect(within(monday).queryByRole('button', { name: 'Add a time on Mon 4 Jan' })).not.toBeInTheDocument();
+    await press(user, 'Save availability');
+    await screen.findByText('Availability saved.');
+    expect(mine(state)).toMatchObject({ days: [], unavailableDates: ['2027-01-04'] });
+  });
+});
+
+describe('only shifts I can work, earliest first (AD-13a)', () => {
+  function withOpening() {
+    const state = seedState();
+    const cashier = 'ca5e0000-0000-4000-8000-000000000001';
+    state.workTypes.push({ id: cashier, storeId: IDS.teaShop, name: 'Cashier', description: null, displayOrder: 1, archived: false });
+    state.qualifications.push({ storeId: IDS.teaShop, userId: IDS.carol, workTypeId: cashier });
+    // Opening runs before Morning and takes Teamakers or Cashiers; Morning is Teamakers only.
+    state.shiftTypes.push({ id: '0be00000-0000-4000-8000-000000000001', storeId: IDS.teaShop, name: 'Opening', description: null, archived: false,
+      dayTimes: [{ dayOfWeek: 'MONDAY', startTime: '07:00', endTime: '10:00' }], workTypeIds: [IDS.teamaker, cashier] });
+    addPeriod(state, IDS.teaShop, '2027-01-04', '2027-01-31');
+    return state;
+  }
+
+  it("lists each day's shifts by start time", async () => {
+    startApp({ state: withOpening(), signedInAs: 'bob@example.com', path: page });
+    const monday = await screen.findByRole('group', { name: 'Monday' });
+    expect(within(monday).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Opening on Monday, 07:00 to 10:00', 'Morning on Monday, 10:00 to 14:00']);
+  });
+
+  it("hides shifts that need a role I'm not qualified for", async () => {
+    const state = withOpening();
+    const { user } = startApp({ state, signedInAs: 'carol@example.com', path: page });
+    expect(await screen.findByRole('button', { name: 'Opening on Monday, 07:00 to 10:00' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Morning/ })).not.toBeInTheDocument();
+    expect(screen.getByText("Shifts that need a role you're not qualified for aren't shown.")).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Opening on Monday, 07:00 to 10:00' }));
+    await press(user, 'Save availability');
+    await screen.findByText('Availability saved.');
+  });
+
+  it("says so when there's nothing I'm qualified to work", async () => {
+    const state = seedState();
+    addPeriod(state, IDS.teaShop, '2027-01-04', '2027-01-31');
+    startApp({ state, signedInAs: 'carol@example.com', path: page }); // Carol isn't a Teamaker
+    expect(await screen.findByText(/There are no shifts you're qualified to work yet/)).toBeInTheDocument();
+  });
+});

@@ -46,7 +46,7 @@ function selfOrAdmin(ctx: Context) {
 }
 
 /** Mirrors submit-user-availability.handler.ts and user-availability.utils.ts. */
-function validateSubmission(ctx: Context, p: AvailabilityPeriod, body: { preferredNumShifts?: number | null; days?: Submission['days']; preferredShifts?: Submission['preferredShifts'] }) {
+function validateSubmission(ctx: Context, p: AvailabilityPeriod, body: { preferredNumShifts?: number | null; days?: Submission['days']; preferredShifts?: Submission['preferredShifts']; unavailableDates?: string[] }) {
   if (!activeMembers(ctx.state, p.storeId).includes(ctx.params.userId)) throw bad('User is not an active store member.');
   if (!p.isOpen) throw bad('Availability period is closed.');
   const n = body.preferredNumShifts;
@@ -62,6 +62,13 @@ function validateSubmission(ctx: Context, p: AvailabilityPeriod, body: { preferr
       if (i > 0 && r.startTime < ranges[i - 1].endTime) throw bad('Availability ranges cannot overlap on the same date.');
     }
   }
+  const off = new Set<string>();
+  for (const d of body.unavailableDates ?? []) {
+    if (d < p.startDate || d > p.endDate) throw bad('Unavailable date is outside period.');
+    if (off.has(d)) throw bad('Duplicate unavailable date.');
+    off.add(d);
+  }
+  if ((body.days ?? []).some((d) => d.ranges.length && off.has(d.date))) throw bad("A date can't be both unavailable and have available times.");
   const seen = new Set<string>();
   for (const s of body.preferredShifts ?? []) {
     const key = `${s.dayOfWeek}|${s.shiftTypeId}`;
@@ -71,6 +78,11 @@ function validateSubmission(ctx: Context, p: AvailabilityPeriod, body: { preferr
     if (!type) throw bad('Shift preference references an invalid or archived shift type.');
     if (!type.dayTimes.some((d) => d.dayOfWeek === s.dayOfWeek)) throw bad('Shift type is not configured on one or more chosen days.');
   }
+  // Only shifts the person can staff: qualified for one of the shift's allowed (unarchived) work types.
+  const mine = ctx.state.qualifications.filter((q) => q.storeId === p.storeId && q.userId === ctx.params.userId).map((q) => q.workTypeId);
+  const staffable = (shiftTypeId: string) => ctx.state.shiftTypes.find((t) => t.id === shiftTypeId)!.workTypeIds
+    .some((w) => mine.includes(w) && !ctx.state.workTypes.find((x) => x.id === w)?.archived);
+  if ((body.preferredShifts ?? []).some((s) => !staffable(s.shiftTypeId))) throw bad("One or more chosen shifts need a work type this person isn't qualified for.");
 }
 
 /** Mirrors /availability-periods and their submissions (src/handlers/availability-periods, user-availability). */
@@ -148,6 +160,7 @@ export const availabilityHandlers = [
       preferredNumShifts: ctx.body.preferredNumShifts ?? null,
       days: (ctx.body.days ?? []).filter((d) => d.ranges.length).sort((a, b) => a.date.localeCompare(b.date))
         .map((d) => ({ date: d.date, ranges: [...d.ranges].sort((a, b) => a.startTime.localeCompare(b.startTime)) })),
+      unavailableDates: [...(ctx.body.unavailableDates ?? [])].sort(),
       preferredShifts: [...(ctx.body.preferredShifts ?? [])].sort((a, b) => DAYS.indexOf(a.dayOfWeek) - DAYS.indexOf(b.dayOfWeek) || a.shiftTypeId.localeCompare(b.shiftTypeId)),
       createdAt: existing?.createdAt ?? ctx.now(), updatedAt: ctx.now(),
     };

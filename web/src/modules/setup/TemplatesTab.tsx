@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { useShiftTypes, useWorkTypes, type ShiftType, type WorkType } from '@/app/data';
+import { useShiftTypes, useWorkTypes, type ShiftType, type WorkType, sortShiftTypes } from '@/app/data';
 import { errorMessage } from '@/lib/api';
 import { Badge, Banner, Button, Card, Field, Loader, Select, TextInput } from '@/ui';
 import { DAYS, useSetupActions, useTemplates, type DayOfWeek, type Requirement, type Template } from './api';
@@ -38,7 +38,7 @@ export function TemplatesTab() {
                       <NewTemplate onCreated={setSelectedId} first={list.length === 0} />
                     </div>
                     {selected
-                      ? <TemplateEditor key={selected.id} template={selected} shifts={shifts} roles={roles} />
+                      ? <TemplateEditor key={selected.id} template={selected} shifts={sortShiftTypes(shifts)} roles={roles} />
                       : <p className="muted">No templates yet. A template is a normal week: how many people each shift needs, by role.</p>}
                   </div>
                 );
@@ -146,7 +146,7 @@ function Slot({ day, dayName, shift, roles, activeRoles, counts, change, hours }
       <select className="add-slot" aria-label={`Add a role to ${dayName} ${shift.name}`} value=""
         onChange={(e) => e.target.value && change({ dayOfWeek: day, shiftTypeId: shift.id, workTypeId: e.target.value }, 1)}>
         <option value="">+ add slot</option>
-        {activeRoles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+        {activeRoles.filter((r) => shift.workTypeIds.includes(r.id)).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
       </select>
     </>
   );

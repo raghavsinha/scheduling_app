@@ -78,3 +78,15 @@ export type ShiftType = NonNullable<ReturnType<typeof useShiftTypes>['data']>[nu
 export type Template = NonNullable<ReturnType<typeof useTemplates>['data']>[number];
 export type Period = NonNullable<ReturnType<typeof usePeriods>['data']>[number];
 export type Submission = NonNullable<ReturnType<typeof useSubmissions>['data']>[number];
+
+type DayName = ShiftType['dayTimes'][number]['dayOfWeek'];
+const startOn = (s: Pick<ShiftType, 'dayTimes'>, day?: DayName) =>
+  (day ? s.dayTimes.find((d) => d.dayOfWeek === day)?.startTime : s.dayTimes.map((d) => d.startTime).sort()[0]) ?? '99:99';
+
+/**
+ * Shift types earliest first, everywhere they're shown: by that day's start when a day is given,
+ * otherwise by the earliest start in the week; then by name.
+ */
+export function sortShiftTypes<T extends Pick<ShiftType, 'dayTimes' | 'name'>>(list: readonly T[], day?: DayName): T[] {
+  return [...list].sort((a, b) => startOn(a, day).localeCompare(startOn(b, day)) || a.name.localeCompare(b.name));
+}

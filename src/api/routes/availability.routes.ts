@@ -76,6 +76,7 @@ export const availabilityRoutes: FastifyPluginAsyncZod<RouteOptions> = async (ap
       preferredNumShifts: z.number().nullable().optional(),
       days: z.array(z.object({ date: isoDate, ranges: z.array(z.object({ startTime: localTime, endTime: localTime })) })).optional(),
       preferredShifts: z.array(z.object({ dayOfWeek: dayType, shiftTypeId: id })).optional(),
+      unavailableDates: z.array(isoDate).optional(),
     }) } },
   async (request) => {
     assertSelfOrAdmin(request, request.params.userId);

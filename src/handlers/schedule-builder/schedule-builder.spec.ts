@@ -3,6 +3,7 @@ import { getScheduleBuilder } from './get-schedule-builder.handler';
 import { getAssignmentEligibility } from './get-assignment-eligibility.handler';
 import { validateSchedule } from './validate-schedule.handler';
 import { NotFoundError } from '../../common/errors/not-found.error';
+import { availabilitySignals } from './schedule-builder.utils';
 
 describe('Schedule builder',()=>{
  let db:MockDatabaseClient;
@@ -37,9 +38,15 @@ describe('Schedule builder',()=>{
    db.schedule.findFirst.mockResolvedValue({id:'schedule',storeId:'store',weeks:[{days:[{...day,assignments:[assignment]}]}]} as any);
    db.storeUser.findMany.mockResolvedValue([{userId:'bob'}] as any);
    db.storeUserWorkType.findMany.mockResolvedValue([{userId:'bob',workTypeId:'tea'}] as any);
-   db.userAvailability.findFirst.mockResolvedValue({dayAvailability:[],shiftPreferences:[]} as any);
+   db.userAvailability.findFirst.mockResolvedValue({dayAvailability:[],shiftPreferences:[],unavailableDates:[],availabilityPeriod:{entryMode:'TIME'}} as any);
    const result=await validateSchedule(db,{storeId:'store',scheduleId:'schedule'});
    expect(result.valid).toBe(true);
    expect(result.warnings.map(w=>w.code)).toContain('OUTSIDE_AVAILABILITY');
+ });
+ it("treats a shift-mode answer as available except on a day off",async()=>{
+   const signal=(unavailableDates:Date[])=>availabilitySignals({dayAvailability:[],shiftPreferences:[],unavailableDates,availabilityPeriod:{entryMode:'SHIFT'}} as any,
+     new Date('2026-09-07T00:00:00Z'),new Date('1970-01-01T10:00:00Z'),new Date('1970-01-01T14:00:00Z'),'MONDAY',null);
+   expect(signal([]).available).toBe(true);
+   expect(signal([new Date('2026-09-07T00:00:00Z')]).available).toBe(false);
  });
 });

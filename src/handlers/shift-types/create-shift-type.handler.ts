@@ -1,18 +1,20 @@
 import { DatabaseClient } from '../../database/database-client.type';
-import { ShiftType } from '../../domain/shift-type.model';
+import { ShiftTypeDetail } from '../../domain/shift-type.model';
 import { ConflictError } from '../../common/errors/conflict.error';
 import { NotFoundError } from '../../common/errors/not-found.error';
 import { ValidationError } from '../../common/errors/validation.error';
-import { mapShiftType, shiftTypeInclude } from './shift-type.mapper';
-import { ShiftTypeDayTimeInput, parseTime, validateDayTimes } from './shift-type-validation.utils';
+import { mapShiftTypeDetail, shiftTypeDetailInclude } from './shift-type.mapper';
+import { ShiftTypeDayTimeInput, parseTime, validateAllowedWorkTypes, validateDayTimes } from './shift-type-validation.utils';
 
 export interface CreateShiftTypeInput {
   storeId: string;
   name: string;
   description?: string | null;
   dayTimes?: ShiftTypeDayTimeInput[];
+  /** Work types allowed to staff this shift; at least one. */
+  workTypeIds: string[];
 }
-export async function createShiftType(db: DatabaseClient, input: CreateShiftTypeInput): Promise<ShiftType> {
+export async function createShiftType(db: DatabaseClient, input: CreateShiftTypeInput): Promise<ShiftTypeDetail> {
   const name = input.name.trim();
   if (!name) throw new ValidationError('Shift type name is required.');
   validateDayTimes(input.dayTimes ?? []);
@@ -22,6 +24,7 @@ export async function createShiftType(db: DatabaseClient, input: CreateShiftType
     where: { storeId_name: { storeId: input.storeId, name } },
   });
   if (duplicate) throw new ConflictError('Shift type name is already used by this store.');
+  await validateAllowedWorkTypes(db, input.storeId, input.workTypeIds);
   const created = await db.shiftType.create({
     data: {
       storeId: input.storeId, name, description: input.description?.trim() || null,
@@ -31,8 +34,9 @@ export async function createShiftType(db: DatabaseClient, input: CreateShiftType
           startTime: parseTime(t.startTime), endTime: parseTime(t.endTime),
         })),
       },
+      workTypes: { create: input.workTypeIds.map(workTypeId => ({ storeId: input.storeId, workTypeId })) },
     },
-    include: shiftTypeInclude,
+    include: shiftTypeDetailInclude,
   });
-  return mapShiftType(created);
+  return mapShiftTypeDetail(created);
 }

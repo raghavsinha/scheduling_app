@@ -24,6 +24,7 @@ describe('Weekly templates',()=>{
    db.weeklyTemplate.findUnique.mockResolvedValue(null);
    db.shiftType.count.mockResolvedValue(1);
    db.workType.count.mockResolvedValue(1);
+   db.shiftTypeWorkType.findMany.mockResolvedValue([{shiftTypeId:'shift-1',workTypeId:'work-1'}] as any);
    db.weeklyTemplate.updateMany.mockResolvedValue({count:1});
    db.weeklyTemplate.create.mockResolvedValue({...template,isDefault:true,requirements:[{id:'requirement-1',storeId:'store-1',weeklyTemplateId:'template-1',...requirement}]} as any);
    const result=await createWeeklyTemplate(db,{storeId:'store-1',name:' Standard ',isDefault:true,requirements:[requirement]});
@@ -52,10 +53,21 @@ describe('Weekly templates',()=>{
    expect(await listWeeklyTemplates(db,{storeId:'store-1'})).toHaveLength(1);
    expect(db.weeklyTemplate.findMany).toHaveBeenCalledWith(expect.objectContaining({where:{storeId:'store-1',archived:false}}));
  });
+ it("refuses a slot whose work type the shift type doesn't allow",async()=>{
+   db.weeklyTemplate.findFirst.mockResolvedValue(template);
+   db.shiftType.count.mockResolvedValue(1);
+   db.workType.count.mockResolvedValue(1);
+   db.shiftTypeWorkType.findMany.mockResolvedValue([{shiftTypeId:'shift-1',workTypeId:'work-2'}] as any);
+   db.shiftType.findUnique.mockResolvedValue({name:'Opening'} as any);
+   db.workType.findUnique.mockResolvedValue({name:'Baker'} as any);
+   await expect(updateWeeklyTemplate(db,{storeId:'store-1',weeklyTemplateId:template.id,requirements:[requirement]})).rejects.toThrow("Baker isn't allowed on Opening.");
+   expect(db.weekShiftRequirement.createMany).not.toHaveBeenCalled();
+ });
  it('updates requirements by replacement',async()=>{
    db.weeklyTemplate.findFirst.mockResolvedValue(template);
    db.shiftType.count.mockResolvedValue(1);
    db.workType.count.mockResolvedValue(1);
+   db.shiftTypeWorkType.findMany.mockResolvedValue([{shiftTypeId:'shift-1',workTypeId:'work-1'}] as any);
    db.weekShiftRequirement.deleteMany.mockResolvedValue({count:0});
    db.weekShiftRequirement.createMany.mockResolvedValue({count:1});
    db.weeklyTemplate.update.mockResolvedValue({...template,requirements:[{id:'r-1',weeklyTemplateId:template.id,storeId:'store-1',...requirement}]} as any);

@@ -1,11 +1,11 @@
 import { DatabaseClient } from '../../database/database-client.type';
-import { ShiftType } from '../../domain/shift-type.model';
-import { mapShiftType, shiftTypeInclude } from './shift-type.mapper';
+import { ShiftTypeDetail } from '../../domain/shift-type.model';
+import { mapShiftTypeDetail, shiftTypeDetailInclude } from './shift-type.mapper';
 export interface ListShiftTypesInput { storeId: string; includeArchived?: boolean; }
-export async function listShiftTypes(db: DatabaseClient, input: ListShiftTypesInput): Promise<ShiftType[]> {
+export async function listShiftTypes(db: DatabaseClient, input: ListShiftTypesInput): Promise<ShiftTypeDetail[]> {
   const rows = await db.shiftType.findMany({
     where: { storeId: input.storeId, ...(!input.includeArchived ? { archived: false } : {}) },
-    include: shiftTypeInclude, orderBy: { name: 'asc' },
+    include: shiftTypeDetailInclude, orderBy: { name: 'asc' },
   });
-  return rows.map(mapShiftType);
+  return rows.map(mapShiftTypeDetail);
 }

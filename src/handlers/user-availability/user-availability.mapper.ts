@@ -33,6 +33,7 @@ export function mapUserAvailability(row: AvailabilityRecord): UserAvailability {
     preferredShifts: row.shiftPreferences.map(({ dayOfWeek, shiftTypeId }) => ({
       dayOfWeek: dayOfWeek as DayType, shiftTypeId,
     })),
+    unavailableDates: row.unavailableDates.map((d) => d.toISOString().slice(0, 10)).sort(),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

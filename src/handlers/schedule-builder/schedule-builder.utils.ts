@@ -14,13 +14,15 @@ export async function loadBuilderSchedule(db:DatabaseClient,storeId:string,sched
 }
 export async function loadAvailability(db:DatabaseExecutor,storeId:string,userId:string,date:Date) {
   // Prefer the period covering this date; don't misrepresent a past or future period as current.
-  return db.userAvailability.findFirst({where:{storeId,userId,availabilityPeriod:{startDate:{lte:date},endDate:{gte:date}}},include:{dayAvailability:true,shiftPreferences:true}});
+  return db.userAvailability.findFirst({where:{storeId,userId,availabilityPeriod:{startDate:{lte:date},endDate:{gte:date}}},include:{dayAvailability:true,shiftPreferences:true,availabilityPeriod:{select:{entryMode:true}}}});
 }
 export function availabilitySignals(availability:Awaited<ReturnType<typeof loadAvailability>>,date:Date,start:Date,end:Date,dayOfWeek:string,shiftTypeId:string|null) {
   // A missing submission is unknown, not an explicit "unavailable" declaration.
   if(!availability) return {available:true,preferred:true,hasSubmission:false};
+  const dayOff=availability.unavailableDates.some(d=>isoDay(d)===isoDay(date));
   const ranges=availability.dayAvailability.filter(x=>isoDay(x.date)===isoDay(date));
-  const available=ranges.some(x=>minute(x.startTime)<=minute(start)&&minute(x.endTime)>=minute(end));
+  // Shift-mode answers have no time ranges: there, anything but a day off counts as available.
+  const available=!dayOff&&(availability.availabilityPeriod.entryMode==='SHIFT'||ranges.some(x=>minute(x.startTime)<=minute(start)&&minute(x.endTime)>=minute(end)));
   const prefs=availability.shiftPreferences;
   const preferred=!shiftTypeId || prefs.length===0 || prefs.some(x=>x.dayOfWeek===dayOfWeek && x.shiftTypeId===shiftTypeId);
   return {available,preferred,hasSubmission:true};

@@ -344,6 +344,16 @@ As an admin, I want to update a shift type's name, description or weekday hours,
 - Duplicate names, repeated weekdays and invalid hours are rejected.
 - Concrete hours on already-generated assignments remain authoritative; edits do not regenerate them.
 
+#### AD-13a — Choose who can work a shift type · UI built
+As an admin, I want to say which work types may staff each shift type (for example, only Teamakers open), so that nobody picks or is put on a shift they can't do.
+
+**Acceptance criteria**
+- Every shift type lists at least one allowed work type from this store that isn't archived. Existing shift types started with all of their store's work types.
+- Employees can only pick a shift in their availability if they're qualified for one of its allowed work types; other shifts aren't shown to them.
+- Template slots and schedule slots must use a work type the shift type allows.
+- Removing an allowed work type is refused while an unarchived template still has slots for it on that shift.
+- Shift types are always listed earliest start first (by that day's start where a day is shown).
+
 #### AD-15 — Archive or restore a shift type · UI built
 As an admin, I want to retire recurring shifts without losing references from older schedules, so that only relevant shift types are offered.
 
@@ -749,6 +759,15 @@ As an employee, I want to enter the times I am available to work on specific dat
 - Each range has valid hours with end later than start; overnight ranges and overlapping ranges are rejected.
 - SHIFT-mode preference data cannot be submitted in a TIME period.
 
+#### EM-02a — Mark days I can't work · UI built
+As an employee, I want to mark whole days in the period when I can't work, so that I'm never scheduled on them.
+
+**Acceptance criteria**
+- Every month the period touches is shown in full; days outside the period are greyed out and can't be chosen. Long periods page through three months at a time.
+- Tapping a day marks it; tapping again clears it. Works in both modes; in TIME mode a day off has no times.
+- Days off must be inside the period, can't repeat, and can't also have available times.
+- The builder treats a day off as unavailable; admins see how many days off each person marked.
+
 #### EM-03 — Submit recurring shift preferences · UI built
 As an employee, I want to select preferred shifts for particular weekdays, so that I can indicate which standard shifts best fit my routine.
 
@@ -756,6 +775,7 @@ As an employee, I want to select preferred shifts for particular weekdays, so th
 - The period must be open and use SHIFT mode.
 - Each selection identifies a weekday and an active shift type in my store.
 - A shift type must have hours configured for the chosen weekday; duplicate weekday/shift pairs are rejected.
+- I can only pick shifts I'm qualified for (AD-13a).
 - Specific date/time ranges cannot be submitted in SHIFT mode.
 - These preferences apply to the relevant dates in the period; preferences remain advisory.
 
@@ -1178,11 +1198,13 @@ Each file starts with single-step checks and builds to a full journey. Test name
 | SH-09 Create my own store | `access`: name required and trimmed, creator owns it; an employee elsewhere creates and administers their own |
 | AD-03–AD-08 Team | `team`: roster shows roles and qualifications; employees can't open it; invite a new person (email normalised, optional name) or an admin; already-a-member refused; set and clear qualifications; make admin and back; the owner can't be demoted or removed; remove after confirming, shown under "Show removed"; a new hire from invite to first sign-in |
 | AD-10–AD-12 Work types | `setup`: add in order, duplicate name refused, reorder, rename, archive and restore |
-| AD-13–AD-15 Shift types | `setup`: hours by weekday; weekday-only shift with "copy Monday", past-midnight refused; change one day; archive |
+| AD-13–AD-15 Shift types | `setup`: hours by weekday; weekday-only shift with "copy Monday", past-midnight refused; at least one work type required; change one day; archive |
+| AD-13a Who can work a shift | `setup`: shifts listed earliest first with who can work each; widen a shift's list; narrowing refused while a template uses the role; a template only offers allowed roles. `availability`: each day's shifts by start time; shifts needing a role I'm not qualified for are hidden; nothing to pick when unqualified |
 | AD-16–AD-20 Weekly templates | `setup`: tiles per day and shift saved as requirement counts; days a shift doesn't run; the first template is the default; switch default; archive; employees can't open Setup; a new store set up from empty |
 | AD-28–AD-30b, AD-33 Schedules | `schedules`: the admin's home; a draft from the default template (lands on it); only Mondays, defaulting to the Monday after the newest schedule; copy a week with its people, anyone no longer qualified left empty; empty days; newest first with weeks, unfilled slots and live revision; availability answers and unfilled-in-drafts counts; delete a draft after confirming; archive a schedule that has ended and unarchive it; a schedule with no weeks; employees can't open it |
 | AD-21–AD-25 Availability periods | `availability-periods`: create opens the period and asks everyone but the admin; overlapping dates refused; edit and delete while nobody has answered; dates locked after the first answer; close keeps answers, reopen asks again |
-| AD-26, AD-27, AD-49a Answers, filling in, reminders | `availability-periods`: submitted and not-yet lists with each person's summary; reminder only to people who haven't answered, never the sender; fill in for someone and see them move to Submitted; employees can't open it |
+| AD-26, AD-27, AD-49a Answers, filling in, reminders | `availability-periods`: View brings another period's answers into sight; submitted and not-yet lists with each person's summary; reminder only to people who haven't answered, never the sender; fill in for someone and see them move to Submitted; employees can't open it |
+| EM-02a Days I can't work | `availability`: month calendars with days outside the period greyed out; mark and clear days off, saved; long periods page through months; a day off clears that date's times. `availability-periods`: days off in each person's summary |
 | EM-01–EM-07 My availability | `availability`: the employee's home; nothing open; closed period read-only with what was sent; shifts by weekday and a weekly count, replaced on change; shifts offered only on days they run; time ranges per date, overlaps refused, withdraw; `?for=` ignored for employees |
 | SH-13 Notifications | `notifications`: bell count; newest first; open marks read and counts down; mark all read; dismiss for good; only my own; per store, following the switcher; catching-up journey |
 | EM-31–EM-33 Alert content | `notifications`: schedule, cover and availability notifications read in the catching-up journey (the backend's alert text is covered by its own tests) |
@@ -1193,7 +1215,8 @@ Each file starts with single-step checks and builds to a full journey. Test name
 
 | Journey | Screens | Stories |
 |---|---|---|
+| `shift-roles-and-days-off`: Alice adds a Cashier-only Opening shift and makes Carol a Cashier; Carol sees only Opening, picks it and marks a day off; Bob (a Teamaker) never sees Opening; Alice reads Carol's answer | Setup, Team, Availability periods, My availability | AD-10, AD-13, AD-13a, AD-08, AD-21, EM-03, EM-02a, AD-26 |
 | `first-schedule`: Alice asks for availability; Bob answers; Alice sees "1 of 4", lays out a normal week in Setup and starts a one-week draft from it | Schedules, Availability periods, My availability, Setup | AD-21, EM-03, AD-16, AD-17, AD-28, AD-29, AD-31 |
-| `availability-request`: Alice opens a period; Bob reads the request on the bell and answers; Alice sees "1 of 4" and reminds the two who haven't answered; Carol gets the reminder and answers; Alice closes the period; Bob's answer is read-only | Availability periods, Notifications, My availability | AD-21, AD-49, SH-13, EM-01, EM-03, EM-04, AD-26, AD-49a, AD-24, EM-05 |
+| `availability-request`: Alice opens a period; Bob reads the request on the bell and answers; Alice sees "1 of 4" and reminds the two who haven't answered; David gets the reminder and answers; Alice closes the period; Bob's answer is read-only | Availability periods, Notifications, My availability | AD-21, AD-49, SH-13, EM-01, EM-03, EM-04, AD-26, AD-49a, AD-24, EM-05 |
 
 Next, as each screen is built (see `FRONTEND_PLAN.md`): SH-10–SH-12 (employees' read-only team and setup views, where a screen needs them), AD-31, AD-32 and AD-34–AD-43b (builder, review), EM-08–EM-30a (my shifts, covers), AD-01a and AD-30a (settings), AD-49b (messages).

@@ -64,7 +64,7 @@ export function seedState(): State {
     // Carol is the only member not qualified as a Teamaker.
     qualifications: [IDS.alice, IDS.bob, IDS.david].map((userId) => ({ storeId: IDS.teaShop, userId, workTypeId: IDS.teamaker })),
     shiftTypes: [{ id: IDS.morning, storeId: IDS.teaShop, name: 'Morning', description: null, archived: false,
-      dayTimes: DAYS.map((dayOfWeek) => ({ dayOfWeek, startTime: '10:00', endTime: '14:00' })) }],
+      dayTimes: DAYS.map((dayOfWeek) => ({ dayOfWeek, startTime: '10:00', endTime: '14:00' })), workTypeIds: [IDS.teamaker] }],
     weeklyTemplates: [],
     availabilityPeriods: [],
     schedules: [],

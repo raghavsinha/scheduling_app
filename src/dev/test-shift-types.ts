@@ -17,18 +17,23 @@ async function main() {
   try {
     const store=await db.store.create({data:{name:`Shift Test ${suffix}`,ownerUserId:user.id}});
     storeId=store.id;
+    const baker=await db.workType.create({data:{storeId,name:'Baker'}});
+    const cashier=await db.workType.create({data:{storeId,name:'Cashier'}});
     console.log('--- CREATE SHIFT TYPE ---');
     const created=await createShiftType(db,{
       storeId,name:' Morning ',description:'Morning service',
-      dayTimes:[{dayOfWeek:DayType.MONDAY,startTime:'10:00',endTime:'14:00'}],
+      dayTimes:[{dayOfWeek:DayType.MONDAY,startTime:'10:00',endTime:'14:00'}],workTypeIds:[baker.id],
     });
     if(created.name!=='Morning'||created.dayTimes[0].startTime!=='10:00') throw new Error('Create/map mismatch');
+    if(created.workTypeIds.join()!==baker.id) throw new Error('Allowed work types not saved');
+    if(!(await createShiftType(db,{storeId,name:'Nobody',workTypeIds:[]}).then(()=>false,e=>/at least one work type/.test(e.message)))) throw new Error('Empty work type list accepted');
     if((await getShiftType(db,{storeId,shiftTypeId:created.id})).id!==created.id) throw new Error('Get mismatch');
     console.log('--- UPDATE DAY TIMES ---');
     const updated=await updateShiftType(db,{
       storeId,shiftTypeId:created.id,name:'Early',
-      dayTimes:[{dayOfWeek:DayType.TUESDAY,startTime:'09:00',endTime:'13:00'}],
+      dayTimes:[{dayOfWeek:DayType.TUESDAY,startTime:'09:00',endTime:'13:00'}],workTypeIds:[cashier.id,baker.id],
     });
+    if(updated.workTypeIds.length!==2) throw new Error('Allowed work types not replaced');
     if(updated.dayTimes.length!==1||updated.dayTimes[0].dayOfWeek!=='TUESDAY') throw new Error('Replacement failed');
     if(!(await listShiftTypes(db,{storeId})).some(s=>s.id===created.id)) throw new Error('Not listed');
     console.log('--- ARCHIVE SHIFT TYPE ---');
@@ -39,7 +44,9 @@ async function main() {
   } finally {
     if(storeId){
       await db.shiftTypeDayTime.deleteMany({where:{storeId}});
+      await db.shiftTypeWorkType.deleteMany({where:{storeId}});
       await db.shiftType.deleteMany({where:{storeId}});
+      await db.workType.deleteMany({where:{storeId}});
       await db.store.delete({where:{id:storeId}});
     }
     await db.user.delete({where:{id:user.id}});

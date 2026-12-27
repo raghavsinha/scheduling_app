@@ -818,7 +818,7 @@ As an employee, I want to delete a submission I made in error, so that my manage
 
 ### 5.2 Published schedules and shifts
 
-#### EM-08 — Browse published schedules · Backend ready
+#### EM-08 — Browse published schedules · UI built
 As an employee, I want to see my store's published schedules, so that I know when I am expected to work.
 
 **Acceptance criteria**
@@ -827,8 +827,9 @@ As an employee, I want to see my store's published schedules, so that I know whe
 - Schedules can contain one or multiple weeks, with dates in chronological order.
 - Published data includes concrete assignments and staff IDs; the frontend associates these with readable staff names.
 - I cannot create, publish or directly modify schedules.
+- Admins see the released version too on this screen (`?released=true`), not their unpublished edits.
 
-#### EM-09 — See my upcoming shifts · Backend ready
+#### EM-09 — See my upcoming shifts · UI built
 As an employee, I want a personal view of my assigned shifts, so that I can see my own working hours without searching the entire roster.
 
 **Acceptance criteria**
@@ -838,7 +839,7 @@ As an employee, I want a personal view of my assigned shifts, so that I can see 
 - Multiple weeks can be navigated together; custom shifts work without a shift-type label.
 - Only released shifts appear; unpublished admin edits do not.
 
-#### EM-10 — View the published store roster · Backend ready
+#### EM-10 — View the published store roster · UI built
 As an employee, I want to see the published schedule for the rest of the store, so that I can coordinate with coworkers and identify possible shift-swap partners.
 
 **Acceptance criteria**
@@ -1205,6 +1206,7 @@ Each file starts with single-step checks and builds to a full journey. Test name
 | AD-16–AD-20 Weekly templates | `setup`: tiles per day and shift saved as requirement counts; days a shift doesn't run; the first template is the default; switch default; archive; employees can't open Setup; a new store set up from empty |
 | AD-28–AD-30b, AD-33 Schedules | `schedules`: the admin's home; a draft from the default template (lands on it); only Mondays, defaulting to the Monday after the newest schedule; copy a week with its people, anyone no longer qualified left empty; empty days; newest first with weeks, unfilled slots and live revision; availability answers and unfilled-in-drafts counts; delete a draft after confirming; archive a schedule that has ended and unarchive it; a schedule with no weeks; employees can't open it |
 | AD-21–AD-25 Availability periods | `availability-periods`: create opens the period and asks everyone but the admin; overlapping dates refused; edit and delete while nobody has answered; dates locked after the first answer; close keeps answers, reopen asks again |
+| EM-08–EM-10 My shifts | `my-shifts`: an employee's home, with each shift's day, hours, shift and role, week by week; only what was published (no drafts, no later edits); nothing coming up; the whole store's week telling my shifts from coworkers' and empty slots, and switching weeks; admins see the published version; the availability nudge while an open period is unanswered, gone once answered. Journey `first-schedule` now ends with Bob finding his new shift on My shifts and the open slot on the store's week |
 | AD-43b Editing the week as text | `builder`: each day its own block by shift and person; adding a person outside the shifts by editing a day as text (with the "Apply will" summary and the Outside template mark); a deleted person's slot stays empty; unknown names flagged and Apply held, rule breaks only warned; editing a single line; adding from a day, hiding a day, switching weeks. `dayText` unit tests: time formats, writing a day, unchanged text, fills, moves, new and removed slots, long-day and role warnings, unclear lines |
 | AD-34–AD-43 Schedule builder | `builder`: who can take a slot and assigning one; stars from availability; assigning an unqualified person anyway (saved, flagged); adding a slot, changing its hours, deleting it; adding a week from the default template; issues shown before Review with links to each slot, never blocking; straight to Review with no issues; publishing anyway with the autosaved revision note; which revision is live while edits wait; read-only when archived |
 | AD-26, AD-27, AD-49a Answers, filling in, reminders | `availability-periods`: View brings another period's answers into sight; submitted and not-yet lists with each person's summary; reminder only to people who haven't answered, never the sender; fill in for someone and see them move to Submitted; employees can't open it |
@@ -1223,4 +1225,4 @@ Each file starts with single-step checks and builds to a full journey. Test name
 | `first-schedule`: Alice asks for availability; Bob answers; Alice sees "1 of 4", lays out a normal week in Setup and starts a one-week draft from it; in the builder Bob is the starred best fit and gets the slot; Alice publishes with one slot still empty (shown, not enforced); Bob gets the publish notification | Schedules, Availability periods, My availability, Setup, builder, Notifications | AD-21, EM-03, AD-16, AD-17, AD-28, AD-29, AD-31, AD-34, AD-35, AD-41, AD-42 |
 | `availability-request`: Alice opens a period; Bob reads the request on the bell and answers; Alice sees "1 of 4" and reminds the two who haven't answered; David gets the reminder and answers; Alice closes the period; Bob's answer is read-only | Availability periods, Notifications, My availability | AD-21, AD-49, SH-13, EM-01, EM-03, EM-04, AD-26, AD-49a, AD-24, EM-05 |
 
-Next, as each screen is built (see `FRONTEND_PLAN.md`): SH-10–SH-12 (employees' read-only team and setup views, where a screen needs them), AD-31, AD-32, EM-08–EM-30a (my shifts, covers), AD-01a and AD-30a (settings), AD-49b (messages).
+Next, as each screen is built (see `FRONTEND_PLAN.md`): SH-10–SH-12 (employees' read-only team and setup views, where a screen needs them), AD-31, AD-32, EM-11–EM-30a (shift detail, covers), AD-01a and AD-30a (settings), AD-49b (messages).

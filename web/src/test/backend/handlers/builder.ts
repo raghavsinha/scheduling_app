@@ -167,6 +167,7 @@ export const builderHandlers = [
     if (s.status === 'ARCHIVED') throw bad('Archived schedules cannot be published.');
     const revision = { number: (s.revision?.number ?? 0) + 1, note: ctx.body?.note === undefined ? s.draftNote : ctx.body.note, publishedBy: ctx.actor.id, publishedAt: ctx.now() };
     ctx.state.revisions.push({ scheduleId: s.id, ...revision });
+    ctx.state.released[s.id] = structuredClone(s.weeks);
     Object.assign(s, { status: 'PUBLISHED', revision, publishedBy: ctx.actor.id, publishedAt: revision.publishedAt, draftNote: null, hasUnpublishedChanges: false });
     // Mirrors schedulePublishedAlert: everyone but the publisher hears about it (bodies simplified).
     const title = `Schedule published: revision ${revision.number}${s.weeks[0] ? ` (week of ${s.weeks[0].weekStartDate})` : ''}`;

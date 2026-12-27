@@ -31,6 +31,7 @@ it('goes from asking for availability to a first draft built from a template', a
 
   // Bob answers.
   await signIn(user, 'bob@example.com');
+  await user.click(await screen.findByRole('link', { name: /Availability is open/ })); // from My shifts, their home
   await user.click(await screen.findByRole('button', { name: 'Morning on Monday, 10:00 to 14:00' }));
   await press(user, 'Save availability');
   await screen.findByText('Availability saved.');
@@ -79,12 +80,17 @@ it('goes from asking for availability to a first draft built from a template', a
   const gate = await screen.findByRole('alertdialog', { name: 'Before you go on' });
   expect(gate).toHaveTextContent('Mon 7 Jan · Morning · Teamaker Nobody is assigned.');
   await user.click(within(gate).getByRole('button', { name: 'Publish anyway' }));
-  (await screen.findByText('Revision 1 published.')).parentElement;
+  await screen.findByText('Revision 1 published.');
   expect(state.schedules[0]).toMatchObject({ status: 'PUBLISHED', revision: { note: 'First week. One Monday slot still open.' } });
   await signOut(user);
 
-  // Bob hears about it.
+  // Bob hears about it, finds the shift on his home screen, and sees the open slot beside it.
   await signIn(user, 'bob@example.com');
+  const week = await screen.findByRole('region', { name: '7 Jan – 13 Jan' });
+  expect(within(week).getByRole('listitem')).toHaveAccessibleName('Monday 7 Jan, 10:00 – 14:00');
+  await user.click(screen.getByRole('tab', { name: 'Whole store' }));
+  const mondayLines = within(await screen.findByRole('region', { name: 'Monday 7 Jan' })).getAllByRole('listitem');
+  expect(mondayLines.map((l) => l.textContent)).toEqual(['10:00 – 14:00YouMorning · Teamaker', '10:00 – 14:00Empty slotMorning · Teamaker']);
   await user.click((await topBar()).getByRole('link', { name: /Notifications/ }));
   expect(await screen.findByText('Schedule published: revision 1 (week of 2030-01-07)')).toBeInTheDocument();
-}, 15_000); // the longest journey: four sign-ins across six screens
+}, 15_000); // the longest journey: four sign-ins across seven screens

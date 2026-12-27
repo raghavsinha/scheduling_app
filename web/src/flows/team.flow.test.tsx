@@ -114,7 +114,7 @@ describe('a new hire, start to finish (AD-04, AD-08, SH-02)', () => {
 
     await user.click(screen.getAllByRole('button', { name: 'Sign out' })[0]);
     await signIn(user, 'erin@example.com');
-    await waitFor(() => expect(window.location.pathname).toBe(`/stores/${IDS.teaShop}/availability`)); // employees' home until My shifts exists
+    await waitFor(() => expect(window.location.pathname).toBe(`/stores/${IDS.teaShop}/shifts`)); // employees' home
     expect(screen.queryByRole('link', { name: 'Team' })).not.toBeInTheDocument();
   });
 });

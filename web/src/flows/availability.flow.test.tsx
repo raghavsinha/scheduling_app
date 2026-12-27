@@ -16,8 +16,8 @@ const morning = (day: string) => screen.findByRole('button', { name: `Morning on
 const mine = (state: ReturnType<typeof seedState>) => state.submissions.find((s) => s.userId === IDS.bob);
 
 describe('seeing periods (EM-01)', () => {
-  it("is an employee's home, and says when nothing is open", async () => {
-    startApp({ signedInAs: 'bob@example.com', path: `/stores/${IDS.teaShop}` });
+  it('says when nothing is open', async () => {
+    startApp({ signedInAs: 'bob@example.com', path: page });
     expect(await screen.findByText(/No availability period is open right now/)).toBeInTheDocument();
   });
 

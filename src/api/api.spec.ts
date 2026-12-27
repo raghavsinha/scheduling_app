@@ -217,6 +217,12 @@ describe('HTTP API', () => {
       expect(asAdmin.statusCode).toBe(200);
     });
 
+    it('gives admins the released view when they ask for it', async () => {
+      db.schedule.findFirst.mockResolvedValue(schedule('66666666-6666-4666-8666-666666666666', ScheduleStatus.DRAFT) as any);
+      const released = await app.inject({ method: 'GET', url: `/stores/${STORE}/schedules/66666666-6666-4666-8666-666666666666?released=true`, headers: as(ADMIN) });
+      expect(released.statusCode).toBe(404); // a draft has nothing released
+    });
+
     it("stops employees from touching someone else's availability", async () => {
       const PERIOD = '88888888-8888-4888-8888-888888888888';
       const res = await app.inject({ method: 'PUT', url: `/stores/${STORE}/availability-periods/${PERIOD}/submissions/${ADMIN}`,

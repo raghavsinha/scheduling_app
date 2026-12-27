@@ -13,6 +13,12 @@ export function schedule(ctx: Context) {
   return s;
 }
 
+/** Mirrors releasedSchedule (schedule.mapper.ts): the latest revision's weeks, without admin notes or the draft note. */
+export function released(state: State, s: Schedule): Schedule {
+  const weeks = (state.released[s.id] ?? s.weeks).map((w) => ({ ...w, days: w.days.map((d) => ({ ...d, adminNotes: null })) }));
+  return { ...s, weeks, draftNote: null, hasUnpublishedChanges: false };
+}
+
 /** Mirrors schedule-generation.utils.ts: seven days, slots from a template or a copied week. */
 export function buildWeek(ctx: Context, state: State, storeId: string, weekStartDate: string, source: { weeklyTemplateId?: string | null; copyFromWeekId?: string | null }): Week {
   const copy = source.copyFromWeekId ? state.schedules.flatMap((s) => s.weeks).find((w) => w.id === source.copyFromWeekId) : undefined;
@@ -47,12 +53,32 @@ export function buildWeek(ctx: Context, state: State, storeId: string, weekStart
 export const scheduleHandlers = [
   route('get', '/stores/{storeId}/schedules', ({ state, params, query, membership }) => {
     const status = query.get('status');
-    const admin = membership?.userType === 'ADMIN';
+    const admin = membership?.userType === 'ADMIN' && query.get('released') !== 'true';
     return state.schedules
       .filter((s) => s.storeId === params.storeId && (admin ? (status ? s.status === status : s.status !== 'ARCHIVED') : s.status === 'PUBLISHED' && (!status || status === 'PUBLISHED')))
-      .sort((a, b) => firstWeek(b).localeCompare(firstWeek(a)) || b.createdAt.localeCompare(a.createdAt));
+      .sort((a, b) => firstWeek(b).localeCompare(firstWeek(a)) || b.createdAt.localeCompare(a.createdAt))
+      .map((s) => (admin ? s : released(state, s)));
   }),
-  route('get', '/stores/{storeId}/schedules/{scheduleId}', schedule),
+  route('get', '/stores/{storeId}/schedules/{scheduleId}', (ctx) => {
+    const s = schedule(ctx);
+    if (ctx.membership?.userType === 'ADMIN' && ctx.query.get('released') !== 'true') return s;
+    if (s.status !== 'PUBLISHED') throw new HttpError(404, 'NOT_FOUND', 'Schedule not found.');
+    return released(ctx.state, s);
+  }),
+
+  // Mirrors my-shifts.handler.ts: the caller's released shifts from `from` (default today), with any unresolved cover request.
+  route('get', '/stores/{storeId}/my-shifts', ({ state, params, query, actor, now }) => {
+    const from = query.get('from') ?? now().slice(0, 10);
+    return state.schedules.filter((s) => s.storeId === params.storeId && s.status === 'PUBLISHED').flatMap((s) => released(state, s).weeks
+      .flatMap((w) => w.days).filter((d) => d.date >= from)
+      .flatMap((d) => d.assignments.filter((a) => a.userId === actor.id).map((a) => ({
+        assignmentId: a.id, scheduleId: s.id, revision: s.revision?.number ?? null, date: d.date, dayOfWeek: d.dayOfWeek,
+        startTime: a.startTime, endTime: a.endTime, workType: { id: a.workType.id, name: a.workType.name },
+        shiftType: a.shiftType ? { id: a.shiftType.id, name: a.shiftType.name } : null, employeeNotes: d.employeeNotes,
+        coverRequest: null, // shortcut: the fake has no cover requests yet; add them with the Covers screen
+      }))))
+      .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
+  }),
 
   route('post', '/stores/{storeId}/schedules', (ctx) => {
     const { weeks } = ctx.body;

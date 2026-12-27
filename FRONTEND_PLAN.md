@@ -24,7 +24,7 @@ Status: **Built** (with flow tests) · **Next** (being built) · **Planned**.
 | 10 | Schedules | `schedules` | `schedules` | Manage · admin (admin home) | `/schedules`, `/archive`, `/unarchive`, `POST /schedules` (template, copy or empty) | AD-28–AD-33, AD-30a/b | Built |
 | 11 | Schedule builder | `schedules` | `schedules/:scheduleId` (Build tab) | — | `/builder`, `/assignments…`, `/eligibility`, `/validation`, `/publish`, `/revisions`, `/weeks` | AD-34–AD-43a | Built |
 | 12 | Schedule review | `schedules` | `schedules/:scheduleId/review` | — | `/assignments/batch`, `/publish` | AD-43b | Built |
-| 3 | My shifts | `shifts` | `shifts` | Me · everyone (employee home) | `/my-shifts`, `/schedules/{id}` (whole store) | EM-08–EM-12 | Planned |
+| 3 | My shifts | `shifts` | `shifts` | Me · everyone (employee home) | `/my-shifts`, `/schedules?released=true` (whole store) | EM-08–EM-12 | Built (EM-11 and EM-12 with screens 4 and 5) |
 | 4 | Shift detail and cover request | `shifts` | `shifts/:assignmentId` | — | `/assignments/{id}`, `/cover-requests/validate`, `POST /cover-requests` | EM-11, EM-13–EM-18 | Planned |
 | 5 | Covers | `covers` | `covers` | Me · everyone | `/cover-requests…` (accept, decline, redirect, open, cancel; admins approve, reject) | EM-19–EM-30a, AD-46–AD-47, AD-46a | Planned |
 | 13 | Store settings | `settings` | `settings` | Manage · admin | `PATCH /stores/{id}`, `/schedules/archive`, `DELETE /stores/{id}` | AD-01, AD-01a, AD-02, AD-30a | Planned |
@@ -37,7 +37,7 @@ Status: **Built** (with flow tests) · **Next** (being built) · **Planned**.
 2. **Admin setup** (7, 8, then 9): a store can be configured from the web app. Team, Setup and availability periods built.
 3. **Employee availability** (6): real data for the builder. Built, with the first cross-screen journey (`web/src/flows/journeys/`).
 4. **Schedules** (10, 11, 12): the biggest piece. The list (10), the builder (11) and the Review tab (12, with editing as text) are built.
-5. **My shifts, shift detail, covers** (3, 4, 5).
+5. **My shifts, shift detail, covers** (3, 4, 5). My shifts (3) is built.
 6. **Settings and messages** (13, 15).
 
 Each module ships with its fake-backend routes (`web/src/test/backend/handlers/`), mirroring the real handlers' rules, and a flow test file named after its stories. A phase is pushed when its flow tests pass.
@@ -51,3 +51,4 @@ Decided since the wireframe, or simplified for now; each can be revisited.
 - **Setup: template tiles** are added with a role picker per day and shift, and removed with ×; dragging tiles between days comes later. Saving is explicit (Save), not autosave.
 - **Builder: click to assign** (a slot, then a person in the panel); drag and drop comes later. Slot tiles show only the person and role; hours are in the panel. The panel's warnings list every issue in the schedule (validation), each a link to its slot. Scheduling rules never block: anyone on the team can be put on any slot, and the issues show before Review and before publishing, where the admin can carry on anyway.
 - **Builder: not yet built** from the wireframe: the "Tom is on 5 shifts but asked for 4" warning (validation has no per-person issues yet), removing a week, and the past-schedules star in the web tests' fake backend (the real API has it).
+- **My shifts:** the "cover waiting on you" banner comes with Covers (5), and shift cards open the shift detail once screen 4 exists. The store's week is a list of days (phone first), not a grid. Availability has no deadline in the API, so the banner shows the period's dates instead of "open until Fri 9 Jan". The home screen is My shifts for employees; admins keep Schedules.

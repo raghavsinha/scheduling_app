@@ -75,6 +75,7 @@ it('goes from an open period to answers, a reminder and a closed period', async 
 
   // Bob can still read what he sent, but can't change it.
   await signIn(user, 'bob@example.com');
+  await go(user, 'My availability');
   expect(await screen.findByText(/This period is closed. Here's what was sent./)).toBeInTheDocument();
   expect(await morning('Monday')).toHaveAttribute('aria-pressed', 'true');
   expect(await morning('Monday')).toBeDisabled();

@@ -31,6 +31,8 @@ export interface State {
   schedules: Schedule[];
   /** Every published revision of each schedule (the schedule itself carries only the latest). */
   revisions: Array<NonNullable<Schedule['revision']> & { scheduleId: string }>;
+  /** What employees see of each published schedule: its weeks as of the latest revision. */
+  released: Record<string, Schedule['weeks']>;
   submissions: Submission[];
   notifications: Notification[];
 }
@@ -71,6 +73,7 @@ export function seedState(): State {
     availabilityPeriods: [],
     schedules: [],
     revisions: [],
+    released: {},
     submissions: [],
     notifications: [],
   };

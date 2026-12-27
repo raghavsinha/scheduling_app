@@ -231,3 +231,26 @@ button.warn-box { cursor: pointer; }
 .apply-box { background: var(--subtle); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 1.5; }
 .gate { border-color: #d4a72c; }
 @media (max-width: 760px) { .builder-page { margin: -16px -12px; } .bside { max-width: none; border-left: 0; border-top: 1px solid var(--border); } .review-page { padding: 16px 12px; } }
+
+/* My shifts (screen 3): a phone-first list */
+.shifts-page { max-width: 560px; display: flex; flex-direction: column; gap: 12px; }
+.shifts-tabs [role='tab'] { flex: 1; height: 36px; }
+.nudge { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 10px; background: var(--accent-soft); color: var(--text); text-decoration: none; }
+.nudge span { font-size: 13px; color: var(--accent-strong); }
+.eyebrow { margin: 8px 0; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.shift-cards, .store-day ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.shift-card { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.shift-date { width: 48px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; }
+.shift-date span { font-size: 12px; font-weight: 600; color: var(--muted); }
+.shift-date strong { font-size: 22px; }
+.shift-what { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.shift-what strong { font-size: 15px; }
+.store-day { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; background: var(--surface); }
+.store-day h2 { margin: 0 0 8px; font-size: 15px; }
+.store-line { display: grid; grid-template-columns: 110px 1fr; column-gap: 10px; padding: 6px 8px; border-radius: 8px; }
+.store-line .small { grid-column: 2; }
+.store-hours { font-variant-numeric: tabular-nums; }
+.store-who { font-weight: 600; }
+.store-line.mine { background: var(--accent-soft); }
+.store-line.mine .store-who { color: var(--accent-strong); }
+.store-line.open .store-who { color: var(--muted); font-weight: 400; font-style: italic; }

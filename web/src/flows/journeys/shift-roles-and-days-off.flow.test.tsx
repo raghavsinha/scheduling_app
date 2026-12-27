@@ -47,6 +47,7 @@ it('limits a shift to Cashiers, so only Cashiers can pick it, and shows days off
 
   // Carol sees only Opening, picks it, and can't work on the Friday.
   await signIn(user, 'carol@example.com');
+  await user.click(await screen.findByRole('link', { name: /Availability is open/ })); // from My shifts, their home
   await user.click(await screen.findByRole('button', { name: 'Opening on Monday, 07:00 to 10:00' }));
   expect(screen.queryByRole('button', { name: /^Morning/ })).not.toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: "Can't work Fri 11 Jan" }));
@@ -56,6 +57,7 @@ it('limits a shift to Cashiers, so only Cashiers can pick it, and shows days off
 
   // Bob, a Teamaker, sees Morning but never Opening.
   await signIn(user, 'bob@example.com');
+  await go(user, 'My availability'); // already answered, so no nudge
   expect(await screen.findByRole('button', { name: 'Morning on Monday, 10:00 to 14:00' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /^Opening/ })).not.toBeInTheDocument();
   await signOut(user);

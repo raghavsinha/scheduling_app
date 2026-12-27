@@ -4,7 +4,7 @@ import { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { RouteOptions } from '../app';
 import { myShiftResponse, noContent, revisionResponse, scheduleBuilderResponse, scheduleResponse, scheduleValidationResponse } from '../responses';
 import { adminOnly, isAdmin } from '../auth';
-import { id, isoDate, localTime, storeParams } from '../schemas';
+import { id, isoDate, localTime, queryFlag, storeParams } from '../schemas';
 import { listSchedules } from '../../handlers/schedules/list-schedules.handler';
 import { getSchedule, getScheduleRevision, listScheduleRevisions } from '../../handlers/schedules/get-schedule.handler';
 import { createSchedule } from '../../handlers/schedules/create-schedule.handler';
@@ -29,11 +29,12 @@ const slot = { userId: id.nullable().optional(), shiftTypeId: id.nullable().opti
  * Everyone else sees only published schedules, as released (the latest revision), never drafts or archived ones.
  */
 export const scheduleRoutes: FastifyPluginAsyncZod<RouteOptions> = async (app, { db }) => {
-  app.get('/schedules', { schema: { response: { 200: z.array(scheduleResponse) }, params: storeParams, querystring: z.object({ status: z.enum(ScheduleStatus).optional() }) } },
-    async (request) => listSchedules(db, { storeId: request.params.storeId, status: request.query.status, view: isAdmin(request) ? 'admin' : 'released' }));
+  app.get('/schedules', { schema: { response: { 200: z.array(scheduleResponse) }, params: storeParams, querystring: z.object({ status: z.enum(ScheduleStatus).optional(), released: queryFlag }) } },
+    async (request) => listSchedules(db, { storeId: request.params.storeId, status: request.query.status, view: isAdmin(request) && !request.query.released ? 'admin' : 'released' }));
 
-  app.get('/schedules/:scheduleId', { schema: { response: { 200: scheduleResponse }, params } },
-    async (request) => getSchedule(db, { ...request.params, view: isAdmin(request) ? 'admin' : 'released' }));
+  // ?released=true gives admins what employees see (their own "whole store" view).
+  app.get('/schedules/:scheduleId', { schema: { response: { 200: scheduleResponse }, params, querystring: z.object({ released: queryFlag }) } },
+    async (request) => getSchedule(db, { ...request.params, view: isAdmin(request) && !request.query.released ? 'admin' : 'released' }));
 
   // The caller's own upcoming released shifts (the phone's home screen).
   app.get('/my-shifts', { schema: { response: { 200: z.array(myShiftResponse) }, params: storeParams, querystring: z.object({ from: isoDate.optional() }) } },

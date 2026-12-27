@@ -80,5 +80,6 @@ export function addSchedule(state: State, storeId: string, mondays: string[], op
     })),
   };
   state.schedules.push(row);
+  if (published) state.released[row.id] = structuredClone(row.weeks);
   return row;
 }

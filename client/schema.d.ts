@@ -1925,6 +1925,7 @@ export interface paths {
             parameters: {
                 query?: {
                     status?: "DRAFT" | "PUBLISHED" | "ARCHIVED";
+                    released?: string;
                 };
                 header?: never;
                 path: {
@@ -2151,7 +2152,9 @@ export interface paths {
         };
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    released?: string;
+                };
                 header?: never;
                 path: {
                     storeId: string;

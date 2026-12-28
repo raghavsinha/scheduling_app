@@ -91,12 +91,15 @@ async function main() {
   await call('and list its members', 200, 'GET', `/stores/${store.id}/members`, tokens.id);
   await call('bad body is a 400', 400, 'POST', '/stores', tokens.id, { nope: 1 });
 
-  console.log('Profile sync');
+  console.log('Your name');
+  const renamed = await call('the person changes their own name in the app', 200, 'PATCH', '/me', tokens.id, { name: 'Smoke Renamed' });
+  assert(renamed.user.name === 'Smoke Renamed', 'PATCH /me should save the name in Neon.');
+  // The app owns the name after first sign-in: a different name in a fresh ID token must not undo it.
   await cognito.send(new AdminUpdateUserAttributesCommand({ UserPoolId: outputs.UserPoolId, Username: email,
-    UserAttributes: [{ Name: 'name', Value: 'Smoke Renamed' }] }));
+    UserAttributes: [{ Name: 'name', Value: 'Smoke From Cognito' }] }));
   tokens = await signIn();
-  const renamed = await call('a Cognito name change reaches Neon on the next request', 200, 'GET', '/me', tokens.id);
-  assert(renamed.user.name === 'Smoke Renamed', 'Name should sync from the new ID token.');
+  const kept = await call("a new token's name doesn't overwrite it", 200, 'GET', '/me', tokens.id);
+  assert(kept.user.name === 'Smoke Renamed', 'The name changed in the app should stay.');
   await call('owner deletes the store', 204, 'DELETE', `/stores/${store.id}`, tokens.id);
 
   console.log('Backup');

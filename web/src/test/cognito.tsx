@@ -36,6 +36,8 @@ export function createFakeCognito(state: State, storage: Storage) {
     if (!state.users.some((u) => u.email === user.email)) {
       state.users.push({ id: crypto.randomUUID(), name: user.name, email: user.email, phoneNumber: null, createdAt: new Date().toISOString() });
     }
+    const id = state.users.find((u) => u.email === user.email)!.id;
+    state.invited = state.invited.filter((u) => u !== id);
     storage.setItem('cognito-email', user.email);
     return 'DONE' as const;
   };

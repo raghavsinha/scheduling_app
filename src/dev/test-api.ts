@@ -113,6 +113,12 @@ async function main() {
   created.tempUserId = tempUser.id;
   assert(added.user.email === `api-${RUN}@example.test`, 'Invited email should be stored lowercase.');
   await req('inviting them again conflicts', 409, 'POST', `${S}/members`, alice, invite);
+  assert(added.signedUp === false, 'An invited person has not signed up yet.');
+  await req('employee cannot resend an invite', 403, 'POST', `${S}/members/${tempUser.id}/invite`, bob);
+  await req('resending right after inviting is refused', 409, 'POST', `${S}/members/${tempUser.id}/invite`, alice);
+  await prisma.notification.updateMany({ where: { recipientUserId: tempUser.id }, data: { createdAt: new Date(Date.now() - 10 * 60_000) } });
+  await req('admin resends the invite later', 204, 'POST', `${S}/members/${tempUser.id}/invite`, alice);
+  assert(await prisma.notification.count({ where: { recipientUserId: tempUser.id, type: 'MEMBER_ADDED' } }) === 2, 'A second invite.');
   const existing = await req('adding an existing user by email reuses their row', 409, 'POST', `${S}/members`, alice,
     { email: 'BOB@example.com', userType: 'EMPLOYEE' });
   assert(existing.error === 'CONFLICT', 'Bob is already a member.');
@@ -133,6 +139,14 @@ async function main() {
   await req('admin removes (archives) the member', 204, 'DELETE', `${S}/members/${tempUser.id}`, alice);
   const archivedRoster = await req('roster including archived', 200, 'GET', `${S}/members?includeArchived=true`, alice);
   assert(archivedRoster.find((m: any) => m.userId === tempUser.id)?.archivedAt, 'Removed member should be archived.');
+  await req('employee cannot restore a member', 403, 'POST', `${S}/members/${tempUser.id}/restore`, bob);
+  const restored = await req('admin restores them', 200, 'POST', `${S}/members/${tempUser.id}/restore`, alice);
+  assert(restored.archivedAt === null && restored.userType === 'ADMIN' && restored.workTypes.length === 2, 'Restored with old role and qualifications.');
+  await req('restoring an active member conflicts', 409, 'POST', `${S}/members/${tempUser.id}/restore`, alice);
+  await req('removed again', 204, 'DELETE', `${S}/members/${tempUser.id}`, alice);
+  const back = await req('inviting a removed email brings back the same person', 201, 'POST', `${S}/members`, alice, { ...invite, userType: 'EMPLOYEE' });
+  assert(back.userId === tempUser.id && back.archivedAt === null && back.userType === 'EMPLOYEE', 'Same membership, new role.');
+  assert(await prisma.notification.count({ where: { recipientUserId: tempUser.id, title: { startsWith: 'Welcome back' } } }) === 2, 'Told both times.');
 
   console.log('Shift types');
   await req('list shift types', 200, 'GET', `${S}/shift-types`, bob);

@@ -22,6 +22,7 @@ interface StoreUserRecord {
     email: string;
     phoneNumber: string | null;
     createdAt: Date;
+    cognitoSub: string | null;
   };
 
   workTypes: Array<{
@@ -61,6 +62,8 @@ export function mapStoreUser(
       record.archivedAt
         ? record.archivedAt.toISOString()
         : null,
+
+    signedUp: Boolean(record.user.cognitoSub),
 
     workTypes:
       record.workTypes.map(

@@ -36,7 +36,7 @@ export const notificationRoutes: FastifyPluginAsyncZod<RouteOptions> = async (ap
   });
 
   app.post('/messages', { preHandler: adminOnly, schema: { response: { 201: messageResponse }, params: storeParams,
-    body: z.object({ subject: z.string(), body: z.string(), audience: messageAudience, userIds: z.array(id).optional(), workTypeIds: z.array(id).optional() }) } },
+    body: z.object({ subject: z.string(), body: z.string(), audience: messageAudience, userIds: z.array(id).optional(), workTypeIds: z.array(id).optional(), copyToSender: z.boolean().optional() }) } },
   async (request, reply) => reply.code(201).send(await sendMessage(db, { storeId: request.params.storeId, senderUserId: request.actor.userId, ...request.body })));
 
   app.get('/messages', { preHandler: adminOnly, schema: { response: { 200: z.array(messageResponse) }, params: storeParams, querystring: z.object({ limit }) } },

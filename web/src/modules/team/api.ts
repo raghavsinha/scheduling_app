@@ -22,6 +22,14 @@ export function useTeamActions() {
         unwrap(api.POST('/stores/{storeId}/members', { params: { path: { storeId } }, body })),
       onSuccess,
     }),
+    restore: useMutation({
+      mutationFn: (userId: string) => unwrap(api.POST('/stores/{storeId}/members/{userId}/restore', { params: member(userId) })),
+      onSuccess,
+    }),
+    resendInvite: useMutation({
+      mutationFn: (userId: string) => unwrap(api.POST('/stores/{storeId}/members/{userId}/invite', { params: member(userId) })),
+      onSuccess,
+    }),
     setRole: useMutation({
       mutationFn: ({ userId, userType }: { userId: string; userType: Role }) =>
         unwrap(api.PATCH('/stores/{storeId}/members/{userId}', { params: member(userId), body: { userType } })),

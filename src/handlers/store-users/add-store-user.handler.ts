@@ -1,4 +1,4 @@
-import { UserType } from '@prisma/client';
+import { NotificationType, UserType } from '@prisma/client';
 
 import { DatabaseClient } from '../../database/database-client.type';
 import { StoreUser } from '../../domain/store-user.model';
@@ -8,6 +8,7 @@ import { NotFoundError } from '../../common/errors/not-found.error';
 
 import { mapStoreUser, storeUserInclude } from './store-user.mapper';
 import { normalizeEmail } from '../users/user.utils';
+import { notify } from '../../notifications/notify';
 
 export interface AddStoreUserInput {
   storeId: string;
@@ -16,6 +17,8 @@ export interface AddStoreUserInput {
   /** Display name for a newly created user. Ignored when the email already belongs to someone. */
   name?: string;
   userType: UserType;
+  /** The admin doing it, named in the invite. */
+  invitedByUserId?: string;
 }
 
 export async function addStoreUser(
@@ -49,19 +52,27 @@ export async function addStoreUser(
     },
   });
 
-  if (existing) {
+  if (existing && !existing.archivedAt) {
     throw new ConflictError(
       'User is already a member of this store.',
     );
   }
 
-  await db.storeUser.create({
-    data: {
-      storeId: input.storeId,
-      userId: user.id,
-      userType: input.userType,
-    },
-  });
+  if (existing) {
+    // Someone removed earlier: bring back the same membership, so their history and qualifications carry on.
+    await db.storeUser.update({
+      where: { storeId_userId: { storeId: input.storeId, userId: user.id } },
+      data: { archivedAt: null, userType: input.userType },
+    });
+  } else {
+    await db.storeUser.create({
+      data: {
+        storeId: input.storeId,
+        userId: user.id,
+        userType: input.userType,
+      },
+    });
+  }
 
   const created = await db.storeUser.findUniqueOrThrow({
     where: {
@@ -73,5 +84,19 @@ export async function addStoreUser(
     include: storeUserInclude,
   });
 
+  await sendInvite(db, { storeId: input.storeId, storeName: store.name, userId: user.id, userType: input.userType, invitedByUserId: input.invitedByUserId, back: !!existing });
+
   return mapStoreUser(created as any);
+}
+
+/** The invite: a notification, so also an email with a button to accept it (see notifications/outbox.ts). */
+export async function sendInvite(db: DatabaseClient, input: { storeId: string; storeName: string; userId: string; userType: UserType; invitedByUserId?: string; back?: boolean }) {
+  const inviter = input.invitedByUserId ? await db.user.findUnique({ where: { id: input.invitedByUserId }, select: { name: true } }) : null;
+  const role = input.userType === UserType.ADMIN ? 'an admin' : 'a team member';
+  await notify(db, {
+    storeId: input.storeId, type: NotificationType.MEMBER_ADDED, recipientUserIds: [input.userId],
+    title: input.back ? `Welcome back to ${input.storeName}` : `You're invited to ${input.storeName}`,
+    body: `${inviter?.name ?? 'An admin'} added you ${input.back ? 'back ' : ''}to ${input.storeName} as ${role}. Your schedule, shift trades and messages from the team will be here.`,
+    data: { storeId: input.storeId },
+  });
 }

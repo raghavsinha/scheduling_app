@@ -38,13 +38,17 @@ function Compose() {
   const [workTypeIds, setWorkTypeIds] = useState<string[]>([]);
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
-  const [sent, setSent] = useState<number>();
+  const [copy, setCopy] = useState(false);
+  const [sent, setSent] = useState<{ count: number; copy: boolean }>();
   const to = reach(members, userId, audience, userIds, workTypeIds);
   const toggle = (id: string) => setWorkTypeIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
   const submit = () => send.mutate(
-    { subject, body, audience, ...(audience === 'USERS' ? { userIds } : {}), ...(audience === 'WORK_TYPES' ? { workTypeIds } : {}) },
-    { onSuccess: (m) => { setSent(m.recipients); setSubject(''); setBody(''); } },
+    { subject, body, audience, copyToSender: copy, ...(audience === 'USERS' ? { userIds } : {}), ...(audience === 'WORK_TYPES' ? { workTypeIds } : {}) },
+    { onSuccess: (m) => { setSent({ count: m.recipients, copy }); setSubject(''); setBody(''); } },
   );
+  // People and work types still have to be picked; a copy alone is enough for the whole-store choices.
+  const picked = audience === 'USERS' ? userIds.length > 0 : audience === 'WORK_TYPES' ? workTypeIds.length > 0 : true;
+  const label = !to.length && copy ? 'Send to just me' : `Send to ${people(to.length)}${copy ? ' and me' : ''}`;
   const touch = () => { setSent(undefined); send.reset(); };
   return (
     <Card title="New message">
@@ -98,12 +102,13 @@ function Compose() {
         )}
         <Field label="Subject"><TextInput value={subject} onChange={(e) => { setSubject(e.target.value); touch(); }} /></Field>
         <Field label="Message"><TextArea rows={5} value={body} onChange={(e) => { setBody(e.target.value); touch(); }} /></Field>
+        <label className="row small"><input type="checkbox" checked={copy} onChange={(e) => { setCopy(e.target.checked); touch(); }} /> Send me a copy</label>
         {send.error && <Banner tone="error">{errorMessage(send.error)}</Banner>}
         <div className="row">
-          <Button variant="primary" disabled={!to.length || !subject.trim() || !body.trim() || send.isPending} onClick={submit}>Send to {people(to.length)}</Button>
+          <Button variant="primary" disabled={!picked || (!to.length && !copy) || !subject.trim() || !body.trim() || send.isPending} onClick={submit}>{label}</Button>
           <span className="muted small">Replies go to your email address.</span>
         </div>
-        {sent !== undefined && <p role="status" className="small">Sent to {people(sent)}.</p>}
+        {sent && <p role="status" className="small">{sent.count ? `Sent to ${people(sent.count)}${sent.copy ? ', and a copy to you' : ''}.` : 'Sent to you.'}</p>}
       </div>
     </Card>
   );

@@ -37,6 +37,20 @@ describe('sendMessage', () => {
     await expect(sendMessage(db, { ...base, audience: 'WORK_TYPES', workTypeIds: ['teamaker'] })).rejects.toThrow('Nobody else is qualified for those work types.');
   });
 
+  it('sends the sender a copy when asked, without counting it', async () => {
+    db.storeUser.findMany.mockResolvedValueOnce([{ userId: 'alice' }, { userId: 'bob' }] as any);
+    const sent = await sendMessage(db, { ...base, audience: 'ALL', copyToSender: true });
+    expect(((db.notification.createMany as jest.Mock).mock.calls[0][0].data as any[]).map((n) => n.recipientUserId).sort()).toEqual(['alice', 'bob']);
+    expect(sent.recipients).toBe(1);
+  });
+
+  it('lets an admin send only to themselves with a copy, and refuses nobody at all', async () => {
+    db.storeUser.findMany.mockResolvedValueOnce([{ userId: 'alice' }] as any); // the admins: just the sender
+    expect(await sendMessage(db, { ...base, audience: 'ADMINS', copyToSender: true })).toMatchObject({ recipients: 0 });
+    db.storeUser.findMany.mockResolvedValueOnce([{ userId: 'alice' }] as any);
+    await expect(sendMessage(db, { ...base, audience: 'ADMINS' })).rejects.toThrow(ValidationError);
+  });
+
   it('keeps the chosen people for USERS and nothing for the whole-store audiences', async () => {
     expect(await sendMessage(db, { ...base, audience: 'USERS', userIds: ['bob'] })).toMatchObject({ audienceIds: ['bob'], recipients: 1 });
     db.storeUser.findMany.mockResolvedValueOnce([{ userId: 'bob' }, { userId: 'carol' }] as any);

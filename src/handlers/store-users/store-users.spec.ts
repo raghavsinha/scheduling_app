@@ -11,6 +11,8 @@ import { listStoreUsers } from './list-store-users.handler';
 import { updateStoreUser } from './update-store-user.handler';
 import { removeStoreUser } from './remove-store-user.handler';
 import { setStoreUserWorkTypes } from './set-store-user-work-types.handler';
+import { resendInvite } from './resend-invite.handler';
+import { restoreStoreUser } from './restore-store-user.handler';
 
 import { ConflictError } from '../../common/errors/conflict.error';
 import { NotFoundError } from '../../common/errors/not-found.error';
@@ -90,6 +92,7 @@ describe('Store User handlers', () => {
       db.storeUser.findUnique.mockResolvedValue(null);
       db.storeUser.create.mockResolvedValue(membershipRecord);
       db.storeUser.findUniqueOrThrow.mockResolvedValue(full);
+      db.storeUser.findMany.mockResolvedValue([{ userId: 'user-1' }] as any);
 
       const result = await addStoreUser(db, { storeId: 'store-1', email: ' Bob@Example.com ', userType: UserType.EMPLOYEE });
 
@@ -105,12 +108,85 @@ describe('Store User handlers', () => {
       db.storeUser.findUnique.mockResolvedValue(null);
       db.storeUser.create.mockResolvedValue(membershipRecord);
       db.storeUser.findUniqueOrThrow.mockResolvedValue(full);
+      db.storeUser.findMany.mockResolvedValue([{ userId: 'user-1' }] as any);
 
       await addStoreUser(db, { storeId: 'store-1', email: 'new.hire@example.com', userType: UserType.EMPLOYEE });
       expect(db.user.upsert.mock.calls[0][0].create).toEqual({ email: 'new.hire@example.com', name: 'new.hire' });
 
       await addStoreUser(db, { storeId: 'store-1', email: 'new.hire@example.com', name: '  New Hire ', userType: UserType.EMPLOYEE });
       expect(db.user.upsert.mock.calls[1][0].create).toEqual({ email: 'new.hire@example.com', name: 'New Hire' });
+    });
+
+    it('invites them with a notification (and so an email) naming who added them', async () => {
+      db.store.findUnique.mockResolvedValue(storeRecord);
+      db.user.upsert.mockResolvedValue(userRecord);
+      db.storeUser.findUnique.mockResolvedValue(null);
+      db.storeUser.create.mockResolvedValue(membershipRecord);
+      db.storeUser.findUniqueOrThrow.mockResolvedValue(full);
+      db.storeUser.findMany.mockResolvedValue([{ userId: 'user-1' }] as any);
+      db.user.findUnique.mockResolvedValue({ name: 'Alice Chen' } as any);
+      await addStoreUser(db, { storeId: 'store-1', email: 'bob@example.com', userType: UserType.ADMIN, invitedByUserId: 'alice' });
+      expect(db.notification.createMany).toHaveBeenCalledWith({ data: [expect.objectContaining({
+        recipientUserId: 'user-1', type: 'MEMBER_ADDED', title: `You're invited to ${storeRecord.name}`,
+        body: expect.stringMatching(/^Alice Chen added you to .* as an admin\./), data: { storeId: 'store-1' } })] });
+    });
+
+    it('brings back a removed member when they are invited again: same membership, new role, a welcome-back invite', async () => {
+      db.store.findUnique.mockResolvedValue(storeRecord);
+      db.user.upsert.mockResolvedValue(userRecord);
+      db.storeUser.findUnique.mockResolvedValue({ ...membershipRecord, archivedAt: joinedAt });
+      db.storeUser.findUniqueOrThrow.mockResolvedValue(full);
+      db.storeUser.findMany.mockResolvedValue([{ userId: 'user-1' }] as any);
+      await addStoreUser(db, { storeId: 'store-1', email: 'bob@example.com', userType: UserType.ADMIN });
+      expect(db.storeUser.create).not.toHaveBeenCalled();
+      expect(db.storeUser.update).toHaveBeenCalledWith({ where: { storeId_userId: { storeId: 'store-1', userId: 'user-1' } }, data: { archivedAt: null, userType: UserType.ADMIN } });
+      expect(db.notification.createMany).toHaveBeenCalledWith({ data: [expect.objectContaining({
+        title: `Welcome back to ${storeRecord.name}`, body: expect.stringMatching(/^An admin added you back to .* as an admin\./) })] });
+    });
+
+    describe('restoreStoreUser', () => {
+      it('reactivates a removed member with their old role and tells them', async () => {
+        db.storeUser.findUnique.mockResolvedValue({ ...membershipRecord, archivedAt: joinedAt, store: storeRecord } as any);
+        db.storeUser.update.mockResolvedValue(full as any);
+        db.storeUser.findMany.mockResolvedValue([{ userId: 'user-1' }] as any);
+        const restored = await restoreStoreUser(db, { storeId: 'store-1', userId: 'user-1' });
+        expect(restored.archivedAt).toBeNull();
+        expect(db.storeUser.update).toHaveBeenCalledWith(expect.objectContaining({ data: { archivedAt: null } }));
+        expect(db.notification.createMany).toHaveBeenCalledWith({ data: [expect.objectContaining({ type: 'MEMBER_ADDED', title: `Welcome back to ${storeRecord.name}` })] });
+      });
+
+      it('refuses an active member and an unknown one', async () => {
+        db.storeUser.findUnique.mockResolvedValueOnce({ ...membershipRecord, store: storeRecord } as any);
+        await expect(restoreStoreUser(db, { storeId: 'store-1', userId: 'user-1' })).rejects.toBeInstanceOf(ConflictError);
+        db.storeUser.findUnique.mockResolvedValueOnce(null);
+        await expect(restoreStoreUser(db, { storeId: 'store-1', userId: 'nobody' })).rejects.toBeInstanceOf(NotFoundError);
+        expect(db.storeUser.update).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('resendInvite', () => {
+      const pending = { ...membershipRecord, user: userRecord, store: storeRecord };
+      const input = { storeId: 'store-1', userId: 'user-1', actorUserId: 'alice' };
+
+      it('sends the invite again to someone who has not signed up', async () => {
+        db.storeUser.findUnique.mockResolvedValue(pending as any);
+        db.notification.findFirst.mockResolvedValue(null);
+        db.storeUser.findMany.mockResolvedValue([{ userId: 'user-1' }] as any);
+        db.user.findUnique.mockResolvedValue({ name: 'Alice Chen' } as any);
+        await resendInvite(db, input);
+        expect(db.notification.createMany).toHaveBeenCalledWith({ data: [expect.objectContaining({ recipientUserId: 'user-1', type: 'MEMBER_ADDED' })] });
+      });
+
+      it('refuses someone who already joined, a removed member, and a second invite within minutes', async () => {
+        db.storeUser.findUnique.mockResolvedValueOnce({ ...pending, user: { ...userRecord, cognitoSub: 'sub-1' } } as any);
+        await expect(resendInvite(db, input)).rejects.toBeInstanceOf(ConflictError);
+        db.storeUser.findUnique.mockResolvedValueOnce({ ...pending, archivedAt: joinedAt } as any);
+        await expect(resendInvite(db, input)).rejects.toBeInstanceOf(NotFoundError);
+        db.storeUser.findUnique.mockResolvedValueOnce(pending as any);
+        db.notification.findFirst.mockResolvedValueOnce({ id: 'n1' } as any);
+        await expect(resendInvite(db, input)).rejects.toThrow(/last 5 minutes/);
+        expect(db.notification.createMany).not.toHaveBeenCalled();
+      });
     });
 
     it('rejects duplicate membership', async () => {

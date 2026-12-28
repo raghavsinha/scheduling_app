@@ -6,6 +6,8 @@ export interface EmailJob {
   to: string;
   subject: string;
   text: string;
+  /** An HTML version, for emails with a button. The text stays for clients that don't show HTML. */
+  html?: string;
   replyTo?: string;
 }
 

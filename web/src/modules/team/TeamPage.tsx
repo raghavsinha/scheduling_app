@@ -35,11 +35,35 @@ export function TeamPage() {
               <label className="row small"><input type="checkbox" checked={showRemoved} onChange={(e) => setShowRemoved(e.target.checked)} /> Show removed members</label>
             )}
             {selected && <Loader query={workTypes}>{(types) => <EditPanel key={selected.userId} member={selected} workTypes={types} onDone={() => setEditing(undefined)} />}</Loader>}
-            <p className="muted small">Removing keeps their past shifts and history. Invites are by email: the person signs up with that address and lands in this store.</p>
+            <p className="muted small">Removing keeps their past shifts and history, and you can restore them later (or invite their email again). Invites are by email: we send them a link to join, and they sign up with that address to land in this store. Until they do, they show as Invited, and you can resend it.</p>
           </>
         );
       }}
     </Loader>
+  );
+}
+
+/** For someone who hasn't signed up yet: sends the invite email again (lost, or in spam). */
+function ResendInvite({ member: m }: { member: Member }) {
+  const { resendInvite } = useTeamActions();
+  const result = resendInvite.isSuccess ? <span role="status" className="small">Invite sent</span>
+    : resendInvite.error ? <span role="alert" className="small">{errorMessage(resendInvite.error)}</span> : null;
+  return (
+    <>
+      {result}
+      <Button aria-label={`Resend invite to ${m.user.name}`} disabled={resendInvite.isPending || resendInvite.isSuccess} onClick={() => resendInvite.mutate(m.userId)}>Resend invite</Button>
+    </>
+  );
+}
+
+/** Brings a removed member back with their old role and qualifications; they're emailed like an invite. */
+function Restore({ member: m }: { member: Member }) {
+  const { restore } = useTeamActions();
+  return (
+    <div className="row">
+      {restore.error && <span role="alert" className="small">{errorMessage(restore.error)}</span>}
+      <Button aria-label={`Restore ${m.user.name}`} disabled={restore.isPending} onClick={() => restore.mutate(m.userId)}>Restore</Button>
+    </div>
   );
 }
 
@@ -52,9 +76,15 @@ function MemberRow({ member: m, editing, onEdit }: { member: Member; editing: bo
         <div>{m.user.name}</div>
         <div className="muted small">{m.user.email}{owner && ' · owner'}</div>
       </td>
-      <td>{m.archivedAt ? <Badge>Removed</Badge> : <Badge tone={m.userType === 'ADMIN' ? 'accent' : undefined}>{m.userType === 'ADMIN' ? 'Admin' : 'Employee'}</Badge>}</td>
+      <td><div className="row">
+        {m.archivedAt ? <Badge>Removed</Badge> : <Badge tone={m.userType === 'ADMIN' ? 'accent' : undefined}>{m.userType === 'ADMIN' ? 'Admin' : 'Employee'}</Badge>}
+        {!m.archivedAt && !m.signedUp && <Badge>Invited</Badge>}
+      </div></td>
       <td><div className="row">{m.workTypes.length ? m.workTypes.map((w) => <Badge key={w.id}>{w.name}</Badge>) : <span className="muted small">None yet</span>}</div></td>
-      <td className="actions">{!m.archivedAt && <Button aria-label={`Edit ${m.user.name}`} aria-expanded={editing} onClick={onEdit}>Edit</Button>}</td>
+      <td className="actions">{m.archivedAt ? <Restore member={m} /> : <div className="row">
+        {!m.signedUp && <ResendInvite member={m} />}
+        <Button aria-label={`Edit ${m.user.name}`} aria-expanded={editing} onClick={onEdit}>Edit</Button>
+      </div>}</td>
     </tr>
   );
 }
@@ -69,7 +99,7 @@ function InviteForm() {
     e.preventDefault();
     setAdded('');
     invite.mutate({ email: email.trim(), name: name.trim() || undefined, userType }, {
-      onSuccess: (m) => { setAdded(`${m.user.email} was added. They'll land in this store when they sign up or sign in with that email.`); setEmail(''); setName(''); },
+      onSuccess: (m) => { setAdded(`${m.user.email} was added, and we've emailed them an invite. They'll land in this store when they sign up or sign in with that email.`); setEmail(''); setName(''); },
     });
   };
   return (

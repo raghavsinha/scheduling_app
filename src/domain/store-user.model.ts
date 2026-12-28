@@ -8,6 +8,8 @@ export interface StoreUser {
   userType: UserType;
   joinedAt: ISOTimestamp;
   archivedAt: ISOTimestamp | null;
+  /** Whether they've created their account yet (an invited person hasn't until they sign up). */
+  signedUp: boolean;
   user: User;
   workTypes: WorkType[];
 }

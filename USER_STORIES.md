@@ -242,8 +242,9 @@ As an admin, I want to add staff by email and select their role, so that I do no
 **Acceptance criteria**
 - The email is normalized; an existing account with the same email is reused.
 - The membership is created as ADMIN or EMPLOYEE as selected.
-- An existing membership cannot be duplicated, even if archived.
+- An existing membership cannot be duplicated. Adding the email of someone removed brings back their old membership (same person, history and qualifications) with the role chosen, and tells them "Welcome back".
 - The account retains its memberships and roles in any other stores.
+- They are told by an invite email with a button into the store (see AD-04).
 
 #### AD-04 — Add a person who has not registered · UI built
 As an admin, I want to add a future employee using their email and an optional name, so that I can prepare the staff roster before they sign in.
@@ -252,7 +253,8 @@ As an admin, I want to add a future employee using their email and an optional n
 - A user record is created if no account matches the email.
 - The supplied name, or a fallback based on the email, identifies the invited person until first sign-in.
 - The member can be configured and qualified before claiming the account.
-- Adding by email does not currently send an invitation email; that is a separate planned capability.
+- Adding someone sends them an invite: a MEMBER_ADDED notification and an email naming who added them. Its button, for someone without an account, is **Accept invite**, opening Create an account with their email filled in; for someone with an account it's **Open {store}**. Signing up with that email lands them in the store.
+- Until they sign up, Team marks them **Invited** with a **Resend invite** button (lost email, spam). It's refused within 5 minutes of the last invite, and once they've joined.
 
 #### AD-05 — Change a member's role · UI built
 As an admin, I want to promote an employee to admin or change an admin back to employee, so that store management responsibilities can change.
@@ -271,6 +273,8 @@ As an admin, I want to remove staff who no longer work at my store without delet
 - Archived people are excluded from default membership lists and from active scheduling candidates.
 - Archived people cannot perform store operations as active members.
 - The store owner cannot be archived.
+- Their account stays: removal only ends the membership, and they can still sign in (to other stores, or none).
+- **Restore** on a removed member brings them back with their old role and qualifications, emailed like an invite (Accept invite if they never signed up, otherwise Open {store}).
 
 #### AD-07 — View historical memberships · UI built
 As an admin, I want to include archived staff when reviewing the roster, so that I can understand past schedules and transactions.
@@ -739,6 +743,7 @@ As an admin, I want to write a message to everyone, the admins, the employees, w
 
 **Acceptance criteria**
 - The message is a notification and an email for each recipient; replies go to me.
+- **Send me a copy** sends the admin their own copy too; it isn't counted in the recipients or read numbers. With a copy, an admin can send to just themselves (for example, to try the email).
 - A work-type message reaches every active member qualified for any of the chosen work types (the store's own, not archived), once each; the sender gets no copy.
 - The sent list shows each message with who it went to (the audience, the work types or the people), how many got it, and how many have read it.
 

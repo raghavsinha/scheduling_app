@@ -38,6 +38,8 @@ export interface State {
   submissions: Submission[];
   coverRequests: CoverRequest[];
   notifications: Notification[];
+  /** People an admin added who haven't created their account yet. */
+  invited: string[];
   messages: Message[];
 }
 
@@ -82,5 +84,6 @@ export function seedState(): State {
     coverRequests: [],
     notifications: [],
     messages: [],
+    invited: [],
   };
 }

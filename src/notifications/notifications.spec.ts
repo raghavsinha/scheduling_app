@@ -63,6 +63,23 @@ describe('email outbox', () => {
     await flushEmails(db, queue);
     expect(queue.enqueue.mock.calls[0][0][0].text).toBe('Please\n\n--\nTea, via the scheduling app. This is also in your notifications in the app: https://app.example.test/stores/s1/notifications');
   });
+  it('turns an invite into an email with a button: sign-up for someone new, the store for someone with an account', async () => {
+    process.env.APP_URL = 'https://app.example.test';
+    const db = createMockDatabase();
+    db.$transaction.mockImplementation((async (cb: any) => cb(db)) as any);
+    const invite = { id: 'n2', type: 'MEMBER_ADDED', title: "You're invited to Tea & Co", body: 'Alice added you to Tea & Co as a team member.', email: 'new+hire@example.test', store_id: 's1', store_name: 'Tea & Co', reply_to: null };
+    db.$queryRaw.mockResolvedValue([{ ...invite, needs_account: true }, { ...invite, id: 'n3', needs_account: false }] as any);
+    const queue = { enqueue: jest.fn().mockResolvedValue(undefined) };
+    await flushEmails(db, queue);
+    const [fresh, member] = queue.enqueue.mock.calls[0][0];
+    const signUp = 'https://app.example.test/stores/s1?invite=1&amp;email=new%2Bhire%40example.test';
+    expect(fresh).toMatchObject({ subject: "You're invited to Tea & Co", text: expect.stringContaining('Accept invite: https://app.example.test/stores/s1?invite=1&email=new%2Bhire%40example.test') });
+    expect(fresh.html).toContain(`<a href="${signUp}"`);
+    expect(fresh.html).toContain('>Accept invite</a>');
+    expect(fresh.html).toContain('Tea &amp; Co'); // escaped
+    expect(member.html).toContain('<a href="https://app.example.test/stores/s1"');
+    expect(member.html).toContain('>Open Tea &amp; Co</a>');
+  });
   it('fails the transaction (rows stay PENDING) when the queue refuses', async () => {
     const db = createMockDatabase();
     db.$transaction.mockImplementation((async (cb: any) => cb(db)) as any);

@@ -55,6 +55,27 @@ describe('writing to the team (AD-49b)', () => {
     expect(state.messages[0]).toMatchObject({ audience: 'USERS', audienceIds: [IDS.carol] });
   });
 
+  it('sends the admin a copy when asked, without counting it', async () => {
+    const { user, state } = startApp({ signedInAs: 'alice@example.com', path: messages });
+    await write(user, 'Holiday hours', 'Closed on the 1st.');
+    await user.click(screen.getByRole('checkbox', { name: 'Send me a copy' }));
+    await user.click(screen.getByRole('button', { name: 'Send to 3 people and me' }));
+    expect(await screen.findByText('Sent to 3 people, and a copy to you.')).toBeInTheDocument();
+    expect(state.notifications.some((n) => n.type === 'MESSAGE' && n.recipientUserId === IDS.alice)).toBe(true);
+    expect(within(await sentRow('Holiday hours')).getByRole('cell', { name: '0 of 3' })).toBeInTheDocument();
+  });
+
+  it('lets an admin send only to themselves, to try the email', async () => {
+    const { user, state } = startApp({ signedInAs: 'alice@example.com', path: messages });
+    await user.click(await screen.findByRole('radio', { name: 'Admins' }));
+    await write(user, 'Test', 'Does this arrive?');
+    expect(screen.getByRole('button', { name: 'Send to 0 people' })).toBeDisabled();
+    await user.click(screen.getByRole('checkbox', { name: 'Send me a copy' }));
+    await user.click(screen.getByRole('button', { name: 'Send to just me' }));
+    expect(await screen.findByText('Sent to you.')).toBeInTheDocument();
+    expect(state.notifications.filter((n) => n.type === 'MESSAGE').map((n) => n.recipientUserId)).toEqual([IDS.alice]);
+  });
+
   it('needs a subject and a message', async () => {
     const { user } = startApp({ signedInAs: 'alice@example.com', path: messages });
     const send = await screen.findByRole('button', { name: 'Send to 3 people' });

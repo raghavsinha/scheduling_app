@@ -35,7 +35,7 @@ export const workTypeResponse = s({
 });
 
 export const storeUserResponse = s({
-  storeId: uuid, userId: uuid, userType: z.enum(UserType), joinedAt: timestamp, archivedAt: timestamp.nullable(),
+  storeId: uuid, userId: uuid, userType: z.enum(UserType), joinedAt: timestamp, archivedAt: timestamp.nullable(), signedUp: z.boolean(),
   user: userResponse, workTypes: z.array(workTypeResponse),
 });
 

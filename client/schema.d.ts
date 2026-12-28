@@ -324,6 +324,7 @@ export interface paths {
                             /** Format: date-time */
                             joinedAt: string;
                             archivedAt: string | null;
+                            signedUp: boolean;
                             user: {
                                 /** Format: uuid */
                                 id: string;
@@ -386,6 +387,7 @@ export interface paths {
                             /** Format: date-time */
                             joinedAt: string;
                             archivedAt: string | null;
+                            signedUp: boolean;
                             user: {
                                 /** Format: uuid */
                                 id: string;
@@ -451,6 +453,7 @@ export interface paths {
                             /** Format: date-time */
                             joinedAt: string;
                             archivedAt: string | null;
+                            signedUp: boolean;
                             user: {
                                 /** Format: uuid */
                                 id: string;
@@ -537,6 +540,7 @@ export interface paths {
                             /** Format: date-time */
                             joinedAt: string;
                             archivedAt: string | null;
+                            signedUp: boolean;
                             user: {
                                 /** Format: uuid */
                                 id: string;
@@ -561,6 +565,112 @@ export interface paths {
                 };
             };
         };
+        trace?: never;
+    };
+    "/stores/{storeId}/members/{userId}/invite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    storeId: string;
+                    userId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": unknown;
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/members/{userId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    storeId: string;
+                    userId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            storeId: string;
+                            /** Format: uuid */
+                            userId: string;
+                            /** @enum {string} */
+                            userType: "ADMIN" | "EMPLOYEE";
+                            /** Format: date-time */
+                            joinedAt: string;
+                            archivedAt: string | null;
+                            signedUp: boolean;
+                            user: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                email: string;
+                                phoneNumber: string | null;
+                                /** Format: date-time */
+                                createdAt: string;
+                            };
+                            workTypes: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                storeId: string;
+                                name: string;
+                                description: string | null;
+                                displayOrder: number;
+                                archived: boolean;
+                            }[];
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/stores/{storeId}/members/{userId}/work-types": {
@@ -605,6 +715,7 @@ export interface paths {
                             /** Format: date-time */
                             joinedAt: string;
                             archivedAt: string | null;
+                            signedUp: boolean;
                             user: {
                                 /** Format: uuid */
                                 id: string;
@@ -4805,7 +4916,7 @@ export interface paths {
                             /** Format: uuid */
                             id: string;
                             /** @enum {string} */
-                            type: "SCHEDULE_PUBLISHED" | "COVER_REQUEST_SENT" | "COVER_REQUEST_ACCEPTED" | "COVER_REQUEST_APPROVED" | "COVER_REQUEST_DECLINED" | "COVER_REQUEST_CLOSED" | "AVAILABILITY_REQUESTED" | "AVAILABILITY_REMINDER" | "MESSAGE";
+                            type: "SCHEDULE_PUBLISHED" | "COVER_REQUEST_SENT" | "COVER_REQUEST_ACCEPTED" | "COVER_REQUEST_APPROVED" | "COVER_REQUEST_DECLINED" | "COVER_REQUEST_CLOSED" | "AVAILABILITY_REQUESTED" | "AVAILABILITY_REMINDER" | "MESSAGE" | "MEMBER_ADDED";
                             title: string;
                             body: string;
                             data: unknown;
@@ -4936,7 +5047,7 @@ export interface paths {
                             /** Format: uuid */
                             id: string;
                             /** @enum {string} */
-                            type: "SCHEDULE_PUBLISHED" | "COVER_REQUEST_SENT" | "COVER_REQUEST_ACCEPTED" | "COVER_REQUEST_APPROVED" | "COVER_REQUEST_DECLINED" | "COVER_REQUEST_CLOSED" | "AVAILABILITY_REQUESTED" | "AVAILABILITY_REMINDER" | "MESSAGE";
+                            type: "SCHEDULE_PUBLISHED" | "COVER_REQUEST_SENT" | "COVER_REQUEST_ACCEPTED" | "COVER_REQUEST_APPROVED" | "COVER_REQUEST_DECLINED" | "COVER_REQUEST_CLOSED" | "AVAILABILITY_REQUESTED" | "AVAILABILITY_REMINDER" | "MESSAGE" | "MEMBER_ADDED";
                             title: string;
                             body: string;
                             data: unknown;
@@ -5059,6 +5170,7 @@ export interface paths {
                         audience: "ALL" | "ADMINS" | "EMPLOYEES" | "USERS" | "WORK_TYPES";
                         userIds?: string[];
                         workTypeIds?: string[];
+                        copyToSender?: boolean;
                     };
                 };
             };

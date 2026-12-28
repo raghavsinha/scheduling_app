@@ -16,7 +16,7 @@ export class SesEmailSender implements EmailSender {
       FromEmailAddress: this.from,
       Destination: { ToAddresses: [job.to] },
       ...(job.replyTo ? { ReplyToAddresses: [job.replyTo] } : {}),
-      Content: { Simple: { Subject: { Data: job.subject }, Body: { Text: { Data: job.text } } } },
+      Content: { Simple: { Subject: { Data: job.subject }, Body: { Text: { Data: job.text }, ...(job.html ? { Html: { Data: job.html } } : {}) } } },
     }));
     return result.MessageId;
   }

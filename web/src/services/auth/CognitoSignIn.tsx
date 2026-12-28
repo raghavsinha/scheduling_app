@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type FormEvent, type ReactNode, useEffect } from 'react';
 import { Banner, Button, Card, Field, TextInput } from '@/ui';
 
 /** What sign-in needs next. Anything else Cognito could ask for (MFA etc.) is not enabled on the pool. */
@@ -22,13 +22,17 @@ const PASSWORD_HINT = 'At least 10 characters, with a lowercase letter and a num
 
 /** Sign in, create an account, confirm the emailed code and reset a forgotten password, in the app's own style. */
 export function CognitoSignIn({ client, onSignedIn }: { client: CognitoClient; onSignedIn: () => void }) {
-  const [mode, setMode] = useState<Mode>('signIn');
-  const [email, setEmail] = useState('');
+  // An invite email's button opens ?invite=1&email=…: start on "Create an account" with that email filled in.
+  const [invite] = useState(() => { const q = new URLSearchParams(window.location.search); return q.get('invite') ? q.get('email') ?? '' : null; });
+  // Read once, then dropped from the address bar, so signing out later doesn't reopen this.
+  useEffect(() => { if (invite !== null) window.history.replaceState(null, '', window.location.pathname); }, [invite]);
+  const [mode, setMode] = useState<Mode>(invite === null ? 'signIn' : 'signUp');
+  const [email, setEmail] = useState(invite ?? '');
   const [password, setPassword] = useState('');
   const [repeat, setRepeat] = useState('');
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState(invite === null ? '' : 'You\'ve been invited. Create your account with the email the invite went to, and you\'ll land in the store. Already have one? Sign in instead.');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 

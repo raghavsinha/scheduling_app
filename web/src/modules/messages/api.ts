@@ -13,7 +13,7 @@ export function useMessages() {
 }
 export type Message = NonNullable<ReturnType<typeof useMessages>['data']>[number];
 export type Audience = Message['audience'];
-export type NewMessage = { subject: string; body: string; audience: Audience; userIds?: string[]; workTypeIds?: string[] };
+export type NewMessage = { subject: string; body: string; audience: Audience; userIds?: string[]; workTypeIds?: string[]; copyToSender?: boolean };
 
 export function useSendMessage() {
   const api = useApi();

@@ -111,6 +111,24 @@ describe('creating an account (SH-03, SH-02)', () => {
     expect(state.users.filter((u) => u.email === 'erin@example.com')).toHaveLength(1); // no duplicate person
   });
 
+  it("opens the invite email's Accept button on Create an account, with the email filled in, and lands in the store (SH-02)", async () => {
+    const state = seedState();
+    const erin = addUser(state, 'Erin', 'erin+shifts@example.com');
+    state.memberships.push({ storeId: IDS.teaShop, userId: erin.id, userType: 'EMPLOYEE', joinedAt: new Date().toISOString(), archivedAt: null });
+    const { user, cognito } = startApp({ state, cognito: true, path: `/stores/${IDS.teaShop}?invite=1&email=${encodeURIComponent('erin+shifts@example.com')}` });
+
+    expect(await screen.findByRole('heading', { name: 'Create an account' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Email')).toHaveValue('erin+shifts@example.com');
+    expect(screen.getByRole('status')).toHaveTextContent("You've been invited.");
+    expect(window.location.search).toBe(''); // read, then dropped from the address bar
+    await fill(user, 'Name', 'Erin Walsh');
+    await newPassword(user, /^Password/, 'erinspassword1');
+    await press(user, 'Create account');
+    await fill(user, /^Code/, cognito.lastCode('erin+shifts@example.com'));
+    await press(user, 'Confirm');
+    await inStore(IDS.teaShop);
+  });
+
   it("sends someone who never confirmed their email to the code step, with a fresh code", async () => {
     const { user, cognito } = startApp({ cognito: true });
     await cognito.client.signUp('erin@example.com', 'erinspassword1', 'Erin Walsh'); // signed up earlier, never confirmed

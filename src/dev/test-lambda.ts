@@ -110,11 +110,19 @@ async function main() {
   await call('alice signs in (links seeded row)', 200, 'GET', '/me', claims(subs.alice, 'alice@example.com'));
   const invited = await call('alice invites a new hire by email', 201, 'POST', `/stores/${shop.id}/members`, idToken(subs.alice),
     { body: { email: emails.invitee.toUpperCase(), name: 'New Hire', userType: 'EMPLOYEE' } });
+  const invite = await prisma.notification.findFirst({ where: { recipientUserId: invited.userId, storeId: shop.id, type: 'MEMBER_ADDED' } });
+  assert(invite?.title === "You're invited to Sample Tea Shop", 'The invite should be a notification (and so an email).');
+  assert(invited.signedUp === false, 'Not signed up until they create their account.');
+  await call('resending straight away is refused', 409, 'POST', `/stores/${shop.id}/members/${invited.userId}/invite`, idToken(subs.alice));
   const inviteeMe = await call('the new hire signs in for the first time', 200, 'GET', '/me',
     { ...claims(subs.invitee, emails.invitee), name: 'Nadia Hire' });
   assert(inviteeMe.user.id === invited.userId, 'Sign-in should link to the invited row.');
   assert(inviteeMe.user.name === 'Nadia Hire', "Cognito's name should replace the one the admin typed.");
   assert(inviteeMe.memberships.some((m: any) => m.store.id === shop.id && m.userType === 'EMPLOYEE'), 'Invitee should already be a member.');
+  const joined = await call('the roster now shows them signed up', 200, 'GET', `/stores/${shop.id}/members/${invited.userId}`, idToken(subs.alice));
+  assert(joined.signedUp === true, 'Signed up after first sign-in.');
+  await call('no invite to resend once they joined', 409, 'POST', `/stores/${shop.id}/members/${invited.userId}/invite`, idToken(subs.alice));
+  await call('employees cannot resend invites', 403, 'POST', `/stores/${shop.id}/members/${invited.userId}/invite`, idToken(subs.bob));
 
   console.log('Parallel first sign-in');
   const results = await Promise.all(Array.from({ length: 6 }, () => call('racer, concurrent first request', 200, 'GET', '/me', claims(subs.racer, emails.racer))));
@@ -125,15 +133,19 @@ async function main() {
 }
 
 async function cleanup() {
+  // Seed rows first, so a failure below can't leave Bob renamed or the seed people linked to test subs.
+  for (const { id, cognitoSub, email, name } of seedRows) await prisma.user.update({ where: { id }, data: { cognitoSub, email, name } });
   for (const storeId of createdStoreIds) {
+    await prisma.notification.deleteMany({ where: { storeId } });
     await prisma.storeUser.deleteMany({ where: { storeId } });
     await prisma.store.delete({ where: { id: storeId } });
   }
   const temp = await prisma.user.findMany({ where: { email: { in: Object.values(emails) } }, select: { id: true } });
-  await prisma.storeUserWorkType.deleteMany({ where: { userId: { in: temp.map(u => u.id) } } });
-  await prisma.storeUser.deleteMany({ where: { userId: { in: temp.map(u => u.id) } } });
-  await prisma.user.deleteMany({ where: { id: { in: temp.map(u => u.id) } } });
-  for (const { id, cognitoSub, email, name } of seedRows) await prisma.user.update({ where: { id }, data: { cognitoSub, email, name } });
+  const tempIds = temp.map(u => u.id);
+  await prisma.notification.deleteMany({ where: { recipientUserId: { in: tempIds } } }); // the invite
+  await prisma.storeUserWorkType.deleteMany({ where: { userId: { in: tempIds } } });
+  await prisma.storeUser.deleteMany({ where: { userId: { in: tempIds } } });
+  await prisma.user.deleteMany({ where: { id: { in: tempIds } } });
   console.log('Cleaned up and restored seed rows.');
 }
 

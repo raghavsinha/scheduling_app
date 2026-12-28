@@ -54,24 +54,26 @@ export const settingsHandlers = [
     if (body.audience === 'WORK_TYPES' && !audienceIds.every((id) => state.workTypes.some((w) => w.id === id && w.storeId === params.storeId && !w.archived)))
       throw bad('Work types must belong to this store and not be archived.');
     const active = state.memberships.filter((m) => m.storeId === params.storeId && !m.archivedAt && m.userId !== actor.id);
+    const self = body.copyToSender ? state.memberships.filter((m) => m.storeId === params.storeId && m.userId === actor.id) : [];
     const to = active.filter((m) => body.audience === 'ALL' || (body.audience === 'ADMINS' && m.userType === 'ADMIN') || (body.audience === 'EMPLOYEES' && m.userType === 'EMPLOYEE')
       || (body.audience === 'USERS' && audienceIds.includes(m.userId))
       || (body.audience === 'WORK_TYPES' && state.qualifications.some((q) => q.storeId === params.storeId && q.userId === m.userId && audienceIds.includes(q.workTypeId))));
-    if (!to.length) throw bad(body.audience === 'WORK_TYPES' ? 'Nobody else is qualified for those work types.' : 'None of the chosen people are active members of this store.');
+    if (!to.length && !self.length) throw bad(body.audience === 'WORK_TYPES' ? 'Nobody else is qualified for those work types.' : 'None of the chosen people are active members of this store.');
     const message = { id: newId(), storeId: params.storeId, senderUserId: actor.id, subject, body: text, audience: body.audience, audienceIds, createdAt: now() };
     state.messages.push(message);
-    for (const m of to) state.notifications.push({ id: newId(), storeId: params.storeId, recipientUserId: m.userId, type: 'MESSAGE', title: subject, body: text,
+    for (const m of [...to, ...self]) state.notifications.push({ id: newId(), storeId: params.storeId, recipientUserId: m.userId, type: 'MESSAGE', title: subject, body: text,
       data: { messageId: message.id }, state: 'UNREAD', createdAt: message.createdAt, readAt: null });
-    return reply(201, { ...counts(state.notifications, message.id), ...view(message) });
+    return reply(201, { ...counts(state.notifications, message.id, actor.id), ...view(message) });
   }, { adminOnly: true }),
 
   route('get', '/stores/{storeId}/messages', ({ state, params }) =>
     state.messages.filter((m) => m.storeId === params.storeId).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .map((m) => ({ ...view(m), ...counts(state.notifications, m.id) })), { adminOnly: true }),
+      .map((m) => ({ ...view(m), ...counts(state.notifications, m.id, m.senderUserId) })), { adminOnly: true }),
 ];
 
 const view = ({ storeId: _s, ...m }: { storeId: string } & Record<string, any>) => m as any;
-function counts(notifications: Array<{ data: unknown; state: string }>, messageId: string) {
-  const mine = notifications.filter((n) => (n.data as { messageId?: string } | null)?.messageId === messageId);
+function counts(notifications: Array<{ data: unknown; state: string; recipientUserId: string }>, messageId: string, senderId: string) {
+  // The sender's own copy isn't counted.
+  const mine = notifications.filter((n) => (n.data as { messageId?: string } | null)?.messageId === messageId && n.recipientUserId !== senderId);
   return { recipients: mine.length, read: mine.filter((n) => n.state !== 'UNREAD').length, dismissed: mine.filter((n) => n.state === 'DISMISSED').length };
 }

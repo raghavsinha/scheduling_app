@@ -11,6 +11,8 @@ import { addStoreUser } from '../../handlers/store-users/add-store-user.handler'
 import { updateStoreUser } from '../../handlers/store-users/update-store-user.handler';
 import { removeStoreUser } from '../../handlers/store-users/remove-store-user.handler';
 import { setStoreUserWorkTypes } from '../../handlers/store-users/set-store-user-work-types.handler';
+import { resendInvite } from '../../handlers/store-users/resend-invite.handler';
+import { restoreStoreUser } from '../../handlers/store-users/restore-store-user.handler';
 
 const memberParams = storeParams.extend({ userId: id });
 
@@ -23,7 +25,17 @@ export const storeUserRoutes: FastifyPluginAsyncZod<RouteOptions> = async (app, 
 
   app.post('/members', { preHandler: adminOnly, schema: { response: { 201: storeUserResponse }, params: storeParams,
     body: z.object({ email: z.email(), name: z.string().trim().min(1).max(200).optional(), userType: z.enum(UserType) }) } },
-  async (request, reply) => reply.code(201).send(await addStoreUser(db, { storeId: request.params.storeId, ...request.body })));
+  async (request, reply) => reply.code(201).send(await addStoreUser(db, { storeId: request.params.storeId, ...request.body, invitedByUserId: request.actor.userId })));
+
+  // Sends the invite email again to someone who hasn't signed up yet.
+  app.post('/members/:userId/invite', { preHandler: adminOnly, schema: { response: { 204: noContent }, params: memberParams } }, async (request, reply) => {
+    await resendInvite(db, { ...request.params, actorUserId: request.actor.userId });
+    return reply.code(204).send();
+  });
+
+  // Brings back a removed member, with their old role and qualifications.
+  app.post('/members/:userId/restore', { preHandler: adminOnly, schema: { response: { 200: storeUserResponse }, params: memberParams } },
+    async (request) => restoreStoreUser(db, { ...request.params, actorUserId: request.actor.userId }));
 
   app.patch('/members/:userId', { preHandler: adminOnly, schema: { response: { 200: storeUserResponse }, params: memberParams,
     body: z.object({ userType: z.enum(UserType) }) } },

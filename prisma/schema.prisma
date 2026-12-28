@@ -62,6 +62,7 @@ enum NotificationType {
   AVAILABILITY_REQUESTED
   AVAILABILITY_REMINDER
   MESSAGE
+  MEMBER_ADDED
 }
 
 enum NotificationState {

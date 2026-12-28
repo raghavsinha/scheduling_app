@@ -2,9 +2,18 @@ import { HttpError, reply, route, type Context } from '../http';
 import type { Membership, State } from '../seed';
 
 /** A member as the API returns it (src/handlers/store-users/store-user.mapper.ts). */
+/** The invite (mirrors addStoreUser/sendInvite): a notification, which the real backend also emails with an "Accept invite" button. */
+function invite(state: State, storeId: string, userId: string, userType: string, inviter: string, at: string, id: string, back = false) {
+  const store = state.stores.find((s) => s.id === storeId)!;
+  state.notifications.push({ id, storeId, recipientUserId: userId, type: 'MEMBER_ADDED', title: back ? `Welcome back to ${store.name}` : `You're invited to ${store.name}`,
+    body: `${inviter} added you ${back ? 'back ' : ''}to ${store.name} as ${userType === 'ADMIN' ? 'an admin' : 'a team member'}. Your schedule, shift trades and messages from the team will be here.`,
+    data: { storeId }, state: 'UNREAD', createdAt: at, readAt: null });
+}
+
 export function memberView(state: State, m: Membership) {
   return {
     storeId: m.storeId, userId: m.userId, userType: m.userType, joinedAt: m.joinedAt, archivedAt: m.archivedAt,
+    signedUp: !state.invited.includes(m.userId),
     user: state.users.find((u) => u.id === m.userId)!,
     workTypes: state.qualifications
       .filter((q) => q.storeId === m.storeId && q.userId === m.userId)
@@ -29,19 +38,43 @@ export const teamHandlers = [
 
   route('get', '/stores/{storeId}/members/{userId}', (ctx) => memberView(ctx.state, findMember(ctx))),
 
-  route('post', '/stores/{storeId}/members', ({ state, params, body, now, newId }) => {
+  // Mirrors resendInvite: active members who haven't signed up, at most once every 5 minutes.
+  route('post', '/stores/{storeId}/members/{userId}/invite', ({ state, actor, params, now, newId }) => {
+    const m = state.memberships.find((x) => x.storeId === params.storeId && x.userId === params.userId && !x.archivedAt);
+    if (!m) throw new HttpError(404, 'NOT_FOUND', 'Member not found.');
+    if (!state.invited.includes(m.userId)) throw new HttpError(409, 'CONFLICT', 'They have already joined, so there is no invite to resend.');
+    const recent = state.notifications.some((n) => n.storeId === m.storeId && n.recipientUserId === m.userId && n.type === 'MEMBER_ADDED'
+      && Date.parse(now()) - Date.parse(n.createdAt) < 5 * 60_000);
+    if (recent) throw new HttpError(409, 'CONFLICT', 'An invite went to them in the last 5 minutes. Give it a few minutes, and ask them to check spam.');
+    invite(state, m.storeId, m.userId, m.userType, actor.name, now(), newId());
+    return reply(204, undefined);
+  }, { adminOnly: true }),
+
+  // Mirrors restoreStoreUser.
+  route('post', '/stores/{storeId}/members/{userId}/restore', (ctx) => {
+    const m = findMember(ctx);
+    if (!m.archivedAt) throw new HttpError(409, 'CONFLICT', 'They are already an active member.');
+    m.archivedAt = null;
+    invite(ctx.state, m.storeId, m.userId, m.userType, ctx.actor.name, ctx.now(), ctx.newId(), true);
+    return memberView(ctx.state, m);
+  }, { adminOnly: true }),
+
+  route('post', '/stores/{storeId}/members', ({ state, actor, params, body, now, newId }) => {
     const email = body.email.trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new HttpError(400, 'VALIDATION_ERROR', 'Invalid email.');
     let user = state.users.find((u) => u.email === email);
     if (!user) {
       user = { id: newId(), name: body.name?.trim() || email.split('@')[0], email, phoneNumber: null, createdAt: now() };
       state.users.push(user);
+      state.invited.push(user.id);
     }
-    if (state.memberships.some((m) => m.storeId === params.storeId && m.userId === user.id)) {
-      throw new HttpError(409, 'CONFLICT', 'User is already a member of this store.');
-    }
-    const membership = { storeId: params.storeId, userId: user.id, userType: body.userType, joinedAt: now(), archivedAt: null };
-    state.memberships.push(membership);
+    const removed = state.memberships.find((m) => m.storeId === params.storeId && m.userId === user.id);
+    if (removed && !removed.archivedAt) throw new HttpError(409, 'CONFLICT', 'User is already a member of this store.');
+    // Mirrors addStoreUser: someone removed earlier gets their old membership back.
+    const membership = removed ?? { storeId: params.storeId, userId: user.id, userType: body.userType, joinedAt: now(), archivedAt: null };
+    if (removed) Object.assign(removed, { archivedAt: null, userType: body.userType });
+    else state.memberships.push(membership);
+    invite(state, params.storeId, user.id, body.userType, actor.name, now(), newId(), !!removed);
     return reply(201, memberView(state, membership));
   }, { adminOnly: true }),
 

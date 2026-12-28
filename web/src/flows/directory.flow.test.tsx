@@ -25,14 +25,12 @@ describe('the staff directory (SH-10)', () => {
     expect(screen.queryByText('bob@example.com')).not.toBeInTheDocument(); // names, roles and work types only
   });
 
-  it('is in the menu for employees, and on phones behind More', async () => {
+  it('is in the menu for employees, and a tab of its own on phones', async () => {
     const { user } = startApp({ signedInAs: 'carol@example.com', path: `/stores/${IDS.teaShop}/shifts` });
     expect(within(await screen.findByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Staff' })).toBeInTheDocument();
     const tabs = within(screen.getByRole('navigation', { name: 'Tabs' }));
-    await user.click(tabs.getByRole('button', { name: 'More' }));
-    const more = within(screen.getByRole('navigation', { name: 'More' }));
-    expect(more.getAllByRole('link').map((l) => l.textContent)).toEqual(['Staff', 'Settings']);
-    await user.click(more.getByRole('link', { name: 'Staff' }));
+    expect(tabs.queryByRole('button', { name: 'More' })).not.toBeInTheDocument();
+    await user.click(tabs.getByRole('link', { name: 'Staff' }));
     expect(await screen.findByRole('heading', { name: 'Staff' })).toBeInTheDocument();
   });
 });

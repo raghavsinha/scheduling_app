@@ -112,9 +112,11 @@
 .theme-fade, .theme-fade * { transition: background-color 500ms ease, color 500ms ease, border-color 500ms ease !important; }
 
 /* The toggle: a sun whose rays fold away as a shadow bites it into a moon. */
-.theme-toggle { display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid var(--border);
+.theme-toggle { display: inline-grid; place-items: center; width: 36px; height: 36px; flex: none; padding: 0; border: 1px solid var(--border);
   border-radius: 999px; background: var(--surface); color: var(--text); cursor: pointer; }
 .theme-toggle:hover { background: var(--subtle); }
+.settings-link { display: none; }
+.settings-link.active { color: var(--accent); border-color: var(--accent); }
 .theme-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .theme-toggle[aria-disabled='true'] { cursor: progress; }
 .theme-icon * { transform-box: fill-box; transform-origin: center; transition: transform 500ms cubic-bezier(.5, 1.4, .6, 1), opacity 300ms ease; }
@@ -193,6 +195,7 @@ p { margin: 0; }
   .shell { grid-template-columns: 1fr; padding-bottom: 64px; }
   .sidebar { display: none; }
   .main { padding: 16px 12px; }
+  .topbar .settings-link { display: inline-grid; }
   .tabbar { display: flex; position: fixed; bottom: 0; left: 0; right: 0; background: var(--surface); border-top: 1px solid var(--border); z-index: 10; }
   .tabbar a { flex: 1; text-align: center; padding: 8px 4px 10px; font-size: 12px; color: var(--muted); }
   .tabbar a span.icon { display: block; font-size: 18px; }
@@ -468,3 +471,5 @@ a.shift-card:hover { border-color: var(--accent); }
 .messages-page table th[scope="row"] { text-align: left; font-weight: normal; }
 .settings-page .card, .messages-page .card { max-width: 760px; }
 .nowrap { white-space: nowrap; }
+/* Narrow phones: the store picker needs the room more than the title does (its "Create a store…" reaches the same list). */
+@media (max-width: 420px) { .topbar .brand { display: none; } }

@@ -24,9 +24,12 @@ export function Shell({ modules }: { modules: AppModule[] }) {
   const nav = visibleNav(modules, isAdmin);
   const admin = nav.filter((n) => n.audience === 'admin');
   const everyone = nav.filter((n) => n.audience !== 'admin');
-  // Phones: four tabs, then the rest behind one more (admins' Manage, or More).
-  const tabs = nav.filter((n) => n.audience === 'everyone').slice(0, 4);
-  const more = admin.length ? admin : everyone.filter((n) => !tabs.includes(n));
+  // Phones: everyone's pages as tabs (Settings is the gear in the top bar). Admins' fifth tab is Manage;
+  // anyone else gets five tabs, with More only if there are ever more pages than that.
+  const phone = everyone.filter((n) => n.to !== 'settings');
+  const room = admin.length || phone.length > 5 ? 4 : 5;
+  const tabs = phone.slice(0, room);
+  const more = [...admin, ...phone.slice(room)];
   const link = (item: NavItem) => (
     <NavLink key={item.to} to={`/stores/${storeId}/${item.to}`} className={({ isActive }) => `navlink ${isActive ? 'active' : ''}`}>{item.label}</NavLink>
   );
@@ -124,6 +127,8 @@ function TopBar({ modules }: { modules: AppModule[] }) {
       </Select>
       {modules.flatMap((m) => m.topBar ?? []).map((Widget, i) => <Widget key={i} />)}
       <ThemeToggle />
+      {/* Phones have no sidebar and no room for a Settings tab, so it's a gear here. */}
+      <NavLink to={`/stores/${storeId}/settings`} className="theme-toggle settings-link" aria-label="Settings" title="Settings"><TabIcon name="settings" play={0} /></NavLink>
       <Button variant="link" onClick={signOut}>Sign out</Button>
     </header>
   );

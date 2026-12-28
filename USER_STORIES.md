@@ -161,7 +161,7 @@ As a signed-in person, I want to create a store, so that I can organize staff an
 As a store member, I want to see the people working in my store, so that I can identify coworkers, administrators and potential shift-trade partners.
 
 **Acceptance criteria**
-- Employees open Staff (on phones under More); admins use Team instead.
+- Employees open Staff (on phones, its own tab; Settings is the gear in the top bar); admins use Team instead.
 - Active members are listed as tiles: the owner first, then admins, then everyone else by name. The owner is labelled Owner and other admins Admin.
 - Each tile shows the person's work types as tags. Contact details aren't shown.
 - Only records belonging to the selected store are accessible.
@@ -1217,7 +1217,7 @@ Each file starts with single-step checks and builds to a full journey. Test name
 | SH-07 View and switch stores | `access`: one store skips the picker; several stores show roles; top-bar switcher |
 | SH-08 Store details and access | `access`: the store name is always in the top bar; a link to someone else's store goes back to your own |
 | SH-09 Create my own store | `access`: name required and trimmed, creator owns it; an employee elsewhere creates and administers their own |
-| SH-10 Staff directory | `directory`: owner, admins, then everyone, with work-type tags and no contact details; in the menu for employees and behind More on phones |
+| SH-10 Staff directory | `directory`: owner, admins, then everyone, with work-type tags and no contact details; in the menu for employees and a tab of its own on phones |
 | AD-03–AD-08 Team | `team`: roster shows roles and qualifications; employees can't open it; invite a new person (email normalised, optional name) or an admin; already-a-member refused; set and clear qualifications; make admin and back; the owner can't be demoted or removed; remove after confirming, shown under "Show removed"; a new hire from invite to first sign-in |
 | AD-10–AD-12 Work types | `setup`: add in order, duplicate name refused, reorder, rename, archive and restore |
 | AD-13–AD-15 Shift types | `setup`: hours by weekday; weekday-only shift with "copy Monday", past-midnight refused; at least one work type required; change one day; archive |

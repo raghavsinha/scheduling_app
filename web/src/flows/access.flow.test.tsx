@@ -80,11 +80,14 @@ describe('on a phone', () => {
   });
 
   it("doesn't give employees a Manage tab", async () => {
-    startApp({ signedInAs: 'bob@example.com', path: `/stores/${IDS.teaShop}/shifts` });
+    const { user } = startApp({ signedInAs: 'bob@example.com', path: `/stores/${IDS.teaShop}/shifts` });
     const tabs = within(await screen.findByRole('navigation', { name: 'Tabs' }));
     expect(tabs.queryByRole('button', { name: 'Manage' })).not.toBeInTheDocument();
-    expect(tabs.getAllByRole('link').map((l) => l.textContent)).toEqual(['My shifts', 'Covers', 'My availability', 'Notifications']);
-    expect(tabs.getByRole('button', { name: 'More' })).toBeInTheDocument(); // Staff and Settings
+    expect(tabs.getAllByRole('link').map((l) => l.textContent)).toEqual(['My shifts', 'Covers', 'My availability', 'Notifications', 'Staff']);
+    expect(tabs.queryByRole('button', { name: 'More' })).not.toBeInTheDocument();
+    // Settings is the gear in the top bar (shown on phones, where there's no sidebar).
+    await user.click((await topBar()).getByRole('link', { name: 'Settings' }));
+    expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument();
   });
 
   it('plays a tab icon when it is tapped, and again on every tap', async () => {

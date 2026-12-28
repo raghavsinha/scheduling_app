@@ -64,6 +64,7 @@ const STATUS: Record<string, string> = {
 };
 
 function RequestStatus({ id, date }: { id: string; date: string }) {
+  const { storeId } = useStore();
   const request = useCoverRequest(id);
   return (
     <section className="ask" aria-label="Your request">
@@ -72,6 +73,7 @@ function RequestStatus({ id, date }: { id: string; date: string }) {
         {(r) => <p>{STATUS[r.status]?.replace('{name}', first(r.coveringUser?.name ?? 'They')) ?? r.status}</p>}
       </Loader>
       <p className="muted small">The shift stays yours until someone takes it. If nobody does, the request expires at the end of {formatLongDay(date)}.</p>
+      <Link to={`/stores/${storeId}/covers?tab=mine`}>Change or cancel it on Covers</Link>
     </section>
   );
 }

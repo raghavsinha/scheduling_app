@@ -29,6 +29,16 @@ export function usePublishedSchedules() {
 export type PublishedSchedule = NonNullable<ReturnType<typeof usePublishedSchedules>['data']>[number];
 export type Week = PublishedSchedule['weeks'][number];
 
+/** Requests you sent or that were sent to you (for the "asked you to cover" banner). Same cache as the Covers screen. */
+export function useMyCoverRequests() {
+  const api = useApi();
+  const { storeId } = useStore();
+  return useQuery({
+    queryKey: ['cover-requests', storeId, 'list', 'MY_REQUESTS'],
+    queryFn: () => unwrap(api.GET('/stores/{storeId}/cover-requests', { params: { path: { storeId }, query: { mode: 'MY_REQUESTS' } } })),
+  });
+}
+
 export type CoverDraft = { shiftAssignmentId: string; requestType: 'COVER' | 'SWAP'; coveringUserId?: string; swapAssignmentId?: string };
 
 /** Preflight for a cover or swap: allowed or not, why, warnings, and whether it has to be a swap. Creates nothing. */

@@ -2,7 +2,7 @@
  * Builders for situations on top of the seed (another person, a second store, notifications),
  * so each flow states only what it adds. They write rows the way the real API would.
  */
-import { DAYS, type Notification, type Schedule, type State, type Submission, type User, type UserType } from './seed';
+import { DAYS, type CoverRequest, type Notification, type Schedule, type State, type Submission, type User, type UserType } from './seed';
 
 let n = 0;
 const id = (prefix: string) => `${prefix}-0000-4000-8000-${String(++n).padStart(12, '0')}`;
@@ -81,5 +81,22 @@ export function addSchedule(state: State, storeId: string, mondays: string[], op
   };
   state.schedules.push(row);
   if (published) state.released[row.id] = structuredClone(row.weeks);
+  return row;
+}
+
+/** A cover or swap request on a shift, as the requester (`from`) would have sent it. No `to` means open to everyone. */
+export function addCoverRequest(state: State, storeId: string, shiftAssignmentId: string, from: string,
+  options: { to?: string; swapAssignmentId?: string; status?: CoverRequest['status'] } = {}): CoverRequest {
+  const person = (userId?: string) => {
+    const u = state.users.find((x) => x.id === userId);
+    return u ? { id: u.id, name: u.name, email: u.email, phoneNumber: u.phoneNumber } : null;
+  };
+  const row: CoverRequest = {
+    id: id('c0ae0000'), storeId, requestType: options.swapAssignmentId ? 'SWAP' : 'COVER', shiftAssignmentId, swapAssignmentId: options.swapAssignmentId ?? null,
+    requestingUserId: from, coveringUserId: options.to ?? null, status: options.status ?? (options.to ? 'PENDING_USER' : 'OPEN'),
+    createdAt: at(5), resolvedAt: null, requester: person(from)!, coveringUser: person(options.to),
+    events: [{ id: id('e0e00000'), actorUserId: from, eventType: 'CREATED', createdAt: at(5) }],
+  };
+  state.coverRequests.push(row);
   return row;
 }

@@ -680,7 +680,7 @@ As an admin, I want optional staffing suggestions for empty slots, so that I can
 
 ### 4.9 Cover-request oversight
 
-#### AD-46 — View all cover requests · Backend ready
+#### AD-46 — View all cover requests · UI built
 As an admin, I want to see all cover and swap requests in my store, so that I know which published shifts staff are trying to trade.
 
 **Acceptance criteria**
@@ -689,7 +689,7 @@ As an admin, I want to see all cover and swap requests in my store, so that I kn
 - Open, directed, declined, accepted and canceled requests can be distinguished.
 - Requests belonging to another store cannot be accessed.
 
-#### AD-47 — Inspect a request's history · Backend ready
+#### AD-47 — Inspect a request's history · UI built
 As an admin, I want to see who initiated, responded to or changed a cover request, so that I can understand how staffing responsibilities changed.
 
 **Acceptance criteria**
@@ -698,7 +698,7 @@ As an admin, I want to see who initiated, responded to or changed a cover reques
 - Viewing history does not confer an ability to impersonate a requester, accept a directed request intended for someone else, or bypass cover eligibility.
 - Approval is per store (AD-46a); when on, the history shows the acceptance waiting for approval and the admin's decision.
 
-#### AD-46a — Approve or reject accepted covers · Backend ready
+#### AD-46a — Approve or reject accepted covers · UI built
 As an admin of a store that requires approval, I want to approve or reject covers staff have accepted, so that I keep control over who works.
 
 **Acceptance criteria**
@@ -863,7 +863,7 @@ As an employee, I want to open an assignment and see the actual working hours an
 - Published assignments are read-only except through allowed cover/swap workflows.
 - The single-assignment route must follow the draft-visibility rule; see D-03.
 
-#### EM-12 — See updated responsibilities after a cover or swap · Backend ready
+#### EM-12 — See updated responsibilities after a cover or swap · UI built
 As an employee, I want my schedule to reflect accepted coverage and swaps, so that I know which shifts I am now responsible for.
 
 **Acceptance criteria**
@@ -932,7 +932,7 @@ As an employee, I want to trade one of my published shifts for a coworker's shif
 - The request is directed and PENDING_USER; swaps cannot be posted as open requests.
 - No second independent cover request is required.
 
-#### EM-19 — Review my sent and received requests · Backend ready
+#### EM-19 — Review my sent and received requests · UI built
 As an employee, I want a list of requests I initiated or received, so that I can track outstanding and resolved shift trades.
 
 **Acceptance criteria**
@@ -941,7 +941,7 @@ As an employee, I want a list of requests I initiated or received, so that I can
 - A declined request still appears as unresolved until I redirect, reopen or cancel it.
 - Private directed requests involving other employees are not exposed to me as ordinary request details.
 
-#### EM-20 — Review available open requests · Backend ready
+#### EM-20 — Review available open requests · UI built
 As an employee, I want to browse openly offered shifts, so that I can volunteer to cover extra work.
 
 **Acceptance criteria**
@@ -949,7 +949,7 @@ As an employee, I want to browse openly offered shifts, so that I can volunteer 
 - The list is discovery, not a guarantee that I qualify for every displayed request.
 - I can inspect an open request; accepting rechecks qualifications, same-day and overlap rules.
 
-#### EM-21 — View details and event history of a request · Backend ready
+#### EM-21 — View details and event history of a request · UI built
 As an employee, I want to see the shifts, parties, current status and history of a request I can access, so that I understand whether and how responsibilities have changed.
 
 **Acceptance criteria**
@@ -960,7 +960,7 @@ As an employee, I want to see the shifts, parties, current status and history of
 
 ### 5.4 Responding and resolving requests
 
-#### EM-22 — Accept an open cover · Backend ready
+#### EM-22 — Accept an open cover · UI built
 As an employee, I want to claim a shift offered to the team, so that I can take responsibility for it.
 
 **Acceptance criteria**
@@ -970,7 +970,7 @@ As an employee, I want to claim a shift offered to the team, so that I can take 
 - If I successfully claim it, the request becomes ACCEPTED, the assignment transfers to me and one acceptance event is recorded atomically (or PENDING_ADMIN if the store requires approval).
 - If another worker claims it first, I receive a conflict and the accepted assignment is not overwritten.
 
-#### EM-23 — Accept a directed cover · Backend ready
+#### EM-23 — Accept a directed cover · UI built
 As an employee, I want to accept a cover request addressed specifically to me, so that I can help the requester.
 
 **Acceptance criteria**
@@ -979,7 +979,7 @@ As an employee, I want to accept a cover request addressed specifically to me, s
 - Availability and preference issues remain warnings, not blockers.
 - A successful acceptance transfers responsibility immediately, unless the store requires approval (then PENDING_ADMIN until an admin approves).
 
-#### EM-24 — Accept a directed swap · Backend ready
+#### EM-24 — Accept a directed swap · UI built
 As an employee, I want to accept a proposed shift exchange, so that both of us receive the agreed shifts without separate approval or a second request.
 
 **Acceptance criteria**
@@ -989,7 +989,7 @@ As an employee, I want to accept a proposed shift exchange, so that both of us r
 - The two assignments exchange users in one transaction; if either transfer fails, neither occurs.
 - One acceptance event records the resolution. If the store requires approval, the swap waits for an admin first.
 
-#### EM-25 — Decline a directed cover or swap · Backend ready
+#### EM-25 — Decline a directed cover or swap · UI built
 As an employee, I want to decline a request sent to me, so that I am not forced to take a shift I cannot work.
 
 **Acceptance criteria**
@@ -998,7 +998,7 @@ As an employee, I want to decline a request sent to me, so that I am not forced 
 - No assignment changes ownership.
 - The requester may subsequently redirect, reopen or cancel the declined request.
 
-#### EM-26 — Redirect a directed request · Backend ready
+#### EM-26 — Redirect a directed request · UI built
 As an employee, I want to send a pending or declined request to a different coworker or propose a different valid exchange, so that I can find another solution without starting from scratch.
 
 **Acceptance criteria**
@@ -1007,7 +1007,7 @@ As an employee, I want to send a pending or declined request to a different cowo
 - The resulting request is PENDING_USER for the new recipient; the previous recipient can no longer respond as the intended recipient.
 - The REDIRECTED event is recorded and no shift moves yet.
 
-#### EM-27 — Convert a directed request to an open cover · Backend ready
+#### EM-27 — Convert a directed request to an open cover · UI built
 As an employee, I want to offer my shift publicly after an individual request is declined or no longer suitable, so that more coworkers can volunteer.
 
 **Acceptance criteria**
@@ -1016,7 +1016,7 @@ As an employee, I want to offer my shift publicly after an individual request is
 - A MADE_OPEN event records the change.
 - Future acceptance is first come, first served and subject to one-way cover rules.
 
-#### EM-28 — Cancel an unresolved request · Backend ready
+#### EM-28 — Cancel an unresolved request · UI built
 As an employee, I want to cancel a cover or swap I no longer need, so that coworkers do not accept it after my situation changes.
 
 **Acceptance criteria**
@@ -1025,7 +1025,7 @@ As an employee, I want to cancel a cover or swap I no longer need, so that cowor
 - The original assignment remains with its existing worker.
 - An accepted request cannot be undone using cancellation.
 
-#### EM-29 — Move from an open request to a private arrangement · Backend ready (two-step workflow)
+#### EM-29 — Move from an open request to a private arrangement · UI built (two-step workflow)
 As an employee, I want to switch from an open request to a directed request after finding someone privately, so that the intended coworker can respond directly.
 
 **Acceptance criteria**
@@ -1034,7 +1034,7 @@ As an employee, I want to switch from an open request to a directed request afte
 - The newly directed request is validated against current shift ownership and eligibility.
 - Direct OPEN-to-directed conversion is not currently supported by redirect; the frontend must not pretend the two-step workflow is atomic.
 
-#### EM-30 — Understand conflicts when accepting or changing requests · Backend ready
+#### EM-30 — Understand conflicts when accepting or changing requests · UI built
 As an employee, I want clear feedback when a request changes while I am viewing it, so that I do not mistakenly believe I have acquired or traded a shift.
 
 **Acceptance criteria**
@@ -1213,6 +1213,7 @@ Each file starts with single-step checks and builds to a full journey. Test name
 | AD-28–AD-30b, AD-33 Schedules | `schedules`: the admin's home; a draft from the default template (lands on it); only Mondays, defaulting to the Monday after the newest schedule; copy a week with its people, anyone no longer qualified left empty; empty days; newest first with weeks, unfilled slots and live revision; availability answers and unfilled-in-drafts counts; delete a draft after confirming; archive a schedule that has ended and unarchive it; a schedule with no weeks; employees can't open it |
 | AD-21–AD-25 Availability periods | `availability-periods`: create opens the period and asks everyone but the admin; overlapping dates refused; edit and delete while nobody has answered; dates locked after the first answer; close keeps answers, reopen asks again |
 | EM-11, EM-13–EM-18 Shift detail and cover requests | `shift-detail`: a shift opened from My shifts with its hours, length and who else is on; a shift that isn't mine; opening a cover to everyone qualified (then "Cover asked" on My shifts); sending it to one qualified coworker (Carol, unqualified, isn't offered); availability warnings that don't block; a shift with unreleased changes can't be sent; the swap offered when the coworker already works that day; trading for a coworker's shift on another day |
+| EM-19–EM-30, AD-46, AD-46a, AD-47 Covers | `covers`: a request sent to me shows on My shifts and accepting moves the shift at once (working copy and released); declining leaves it; the requester sends a declined one to someone else (only qualified people not already asked); opening a directed request to everyone, then cancelling it, with the history kept; a qualified coworker takes an open one; an unqualified one, or one already working that day, is told why and the list refreshes; a swap exchanges both shifts; with approval on, an accepted cover waits for the admin's Approve; a rejection counts as declined; employees get no All tab |
 | EM-08–EM-10 My shifts | `my-shifts`: an employee's home, with each shift's day, hours, shift and role, week by week; only what was published (no drafts, no later edits); nothing coming up; the whole store's week telling my shifts from coworkers' and empty slots, and switching weeks; admins see the published version; the availability nudge while an open period is unanswered, gone once answered. Journey `first-schedule` now ends with Bob finding his new shift on My shifts and the open slot on the store's week |
 | AD-43b Editing the week as text | `builder`: each day its own block by shift and person; adding a person outside the shifts by editing a day as text (with the "Apply will" summary and the Outside template mark); a deleted person's slot stays empty; unknown names flagged and Apply held, rule breaks only warned; editing a single line; adding from a day, hiding a day, switching weeks. `dayText` unit tests: time formats, writing a day, unchanged text, fills, moves, new and removed slots, long-day and role warnings, unclear lines |
 | AD-34–AD-43 Editing fast | `builder`: issues in a popup over the Build tab (Escape keeps editing, "Go to Review anyway" goes on); undo and redo with the buttons and the keyboard; copying a person onto another slot keeping its role; picking several slots with Shift+arrows and Ctrl+click, emptying them with Backspace; removing a week, never the last. `editor` unit tests: applying edits, undo, saving only the difference (with client ids), keeping unsaved edits over a fresh copy |
@@ -1232,5 +1233,6 @@ Each file starts with single-step checks and builds to a full journey. Test name
 | `shift-roles-and-days-off`: Alice adds a Cashier-only Opening shift and makes Carol a Cashier; Carol sees only Opening, picks it and marks a day off; Bob (a Teamaker) never sees Opening; Alice reads Carol's answer | Setup, Team, Availability periods, My availability | AD-10, AD-13, AD-13a, AD-08, AD-21, EM-03, EM-02a, AD-26 |
 | `first-schedule`: Alice asks for availability; Bob answers; Alice sees "1 of 4", lays out a normal week in Setup and starts a one-week draft from it; in the builder Bob is the starred best fit and gets the slot; Alice publishes with one slot still empty (shown, not enforced); Bob gets the publish notification | Schedules, Availability periods, My availability, Setup, builder, Notifications | AD-21, EM-03, AD-16, AD-17, AD-28, AD-29, AD-31, AD-34, AD-35, AD-41, AD-42 |
 | `availability-request`: Alice opens a period; Bob reads the request on the bell and answers; Alice sees "1 of 4" and reminds the two who haven't answered; David gets the reminder and answers; Alice closes the period; Bob's answer is read-only | Availability periods, Notifications, My availability | AD-21, AD-49, SH-13, EM-01, EM-03, EM-04, AD-26, AD-49a, AD-24, EM-05 |
+| `cover-handover`: Bob asks David to cover his Monday from the shift's page and sees "Waiting for David" on Covers; David follows the banner on My shifts to Covers and accepts; the Monday is on David's week and off Bob's, and Bob's request reads "David took it" | My shifts (3), Shift detail (4), Covers (5) | EM-11, EM-12, EM-14, EM-16, EM-19, EM-21, EM-23 |
 
-Next, as each screen is built (see `FRONTEND_PLAN.md`): SH-10–SH-12 (employees' read-only team and setup views, where a screen needs them), EM-12, EM-19–EM-30a (covers), AD-01a and AD-30a (settings), AD-49b (messages).
+Next, as each screen is built (see `FRONTEND_PLAN.md`): SH-10–SH-12 (employees' read-only team and setup views, where a screen needs them), EM-30a (a request that expired or was closed by an admin's edit has its text on Covers, but no flow test yet), AD-01a and AD-30a (settings), AD-49b (messages).

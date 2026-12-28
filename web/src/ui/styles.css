@@ -293,3 +293,14 @@ a.shift-card:hover { border-color: var(--accent); }
 .undo-seg button:first-child { border-right: 1px solid var(--border); border-radius: 8px 0 0 8px; }
 .undo-seg button:last-child { border-radius: 0 8px 8px 0; }
 .undo-seg button:disabled { color: var(--border); cursor: default; }
+
+/* Covers (screen 5) */
+.nudge.plain { background: var(--surface); border: 1px solid var(--border); }
+.nudge.plain span { color: var(--muted); }
+.cover-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.cover-card { border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; background: var(--surface); display: flex; flex-direction: column; gap: 6px; }
+.cover-card p { margin: 0; }
+.cover-when { font-size: 16px; }
+.cover-history summary { cursor: pointer; color: var(--muted); }
+.cover-history ol { margin-top: 6px; display: flex; flex-direction: column; gap: 2px; color: var(--muted); }
+.redirect { border-top: 1px solid var(--border); padding-top: 10px; }

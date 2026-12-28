@@ -1,6 +1,6 @@
 /**
- * Cover requests: preflight, create and list. Mirrors src/handlers/cover-requests (validate, create,
- * list and cover-request.utils). Notifications on send are left out.
+ * Cover requests: preflight, create, list and every action. Mirrors src/handlers/cover-requests.
+ * shortcut: no notifications and no expiry at the end of the shift's day; add them if a flow needs them.
  */
 import { HttpError, reply, route, type Context } from '../http';
 import type { CoverRequest, State } from '../seed';
@@ -119,4 +119,109 @@ export const coverHandlers = [
       : mode === 'AVAILABLE' ? r.status === 'OPEN' && r.requestType === 'COVER' && r.requestingUserId !== actor.id : true))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }),
+];
+
+const conflict = (message: string) => new HttpError(409, 'CONFLICT', message);
+function find(ctx: Context) {
+  const r = ctx.state.coverRequests.find((x) => x.id === ctx.params.coverRequestId && x.storeId === ctx.params.storeId);
+  if (!r) throw new HttpError(404, 'NOT_FOUND', 'Cover request not found.');
+  return r;
+}
+function event(ctx: Context, r: CoverRequest, eventType: string) {
+  r.events.push({ id: ctx.newId(), actorUserId: ctx.actor.id, eventType, createdAt: ctx.now() });
+}
+
+/** Mirrors validateHandover: can `coverer` take the request's shift (and, for a swap, give theirs)? */
+function checkHandover(ctx: Context, r: CoverRequest, coverer: string) {
+  const { state } = ctx; const storeId = r.storeId;
+  if (!r.shiftAssignmentId) throw conflict('The shift for this request was removed.');
+  const source = published(state, storeId, r.shiftAssignmentId);
+  if (source.a.userId !== r.requestingUserId) throw bad('Requester must own the source assignment.');
+  qualified(state, storeId, coverer, source.a.workType.id);
+  if (r.requestType === 'COVER') {
+    if (sameDay(state, storeId, coverer, source.day.date).length) throw bad('You already work that day; request a SWAP instead.');
+    return { source, target: null };
+  }
+  if (!r.swapAssignmentId) throw bad('A swap must name the target shift.');
+  const target = published(state, storeId, r.swapAssignmentId);
+  if (target.a.userId !== coverer) throw conflict('Target shift ownership has changed.');
+  qualified(state, storeId, r.requestingUserId, target.a.workType.id);
+  const ex = [source.a.id, target.a.id];
+  if (overlaps(sameDay(state, storeId, coverer, source.day.date, ex), source.a.startTime, source.a.endTime)
+    || overlaps(sameDay(state, storeId, r.requestingUserId, target.day.date, ex), target.a.startTime, target.a.endTime)) throw bad('Employee would have overlapping published shifts.');
+  return { source, target };
+}
+
+/** Mirrors applyHandover: the shift(s) change hands in the working copy and in what employees see. */
+function handOver(state: State, r: CoverRequest, coverer: string) {
+  const owners = new Map([[r.shiftAssignmentId!, coverer], ...(r.requestType === 'SWAP' && r.swapAssignmentId ? [[r.swapAssignmentId, r.requestingUserId] as [string, string]] : [])]);
+  const weeks = [...state.schedules.flatMap((s) => s.weeks), ...Object.values(state.released).flat()];
+  for (const a of weeks.flatMap((w) => w.days.flatMap((d) => d.assignments))) if (owners.has(a.id)) a.userId = owners.get(a.id)!;
+}
+
+export const coverActionHandlers = [
+  route('post', '/stores/{storeId}/cover-requests/{coverRequestId}/accept', (ctx) => {
+    const r = find(ctx); const me = ctx.actor.id;
+    if (r.status !== 'OPEN' && r.status !== 'PENDING_USER') throw conflict('Cover request is not available.');
+    if (me === r.requestingUserId) throw bad('Requester cannot accept their own request.');
+    if (r.coveringUserId && r.coveringUserId !== me) throw bad('Cover request is directed to a different employee.');
+    checkHandover(ctx, r, me);
+    const approval = ctx.state.stores.find((s) => s.id === r.storeId)!.coverApprovalRequired;
+    Object.assign(r, { coveringUserId: me, coveringUser: person(ctx.state, me), status: approval ? 'PENDING_ADMIN' : 'ACCEPTED', resolvedAt: approval ? null : ctx.now() });
+    if (!approval) handOver(ctx.state, r, me);
+    event(ctx, r, approval ? 'ACCEPTED_PENDING_APPROVAL' : 'ACCEPTED');
+    return r;
+  }),
+  route('post', '/stores/{storeId}/cover-requests/{coverRequestId}/decline', (ctx) => {
+    const r = find(ctx);
+    if (r.coveringUserId !== ctx.actor.id) throw bad('Only the directed recipient may decline.');
+    if (r.status !== 'PENDING_USER') throw conflict('Request is no longer pending your response.');
+    r.status = 'DECLINED';
+    event(ctx, r, 'DECLINED');
+    return r;
+  }),
+  route('post', '/stores/{storeId}/cover-requests/{coverRequestId}/open', (ctx) => {
+    const r = find(ctx);
+    if (r.requestingUserId !== ctx.actor.id) throw bad('Only the requester can make a request open.');
+    if (r.status !== 'PENDING_USER' && r.status !== 'DECLINED') throw conflict('Request cannot be opened in its current state.');
+    Object.assign(r, { status: 'OPEN', requestType: 'COVER', coveringUserId: null, coveringUser: null, swapAssignmentId: null });
+    event(ctx, r, 'MADE_OPEN');
+    return r;
+  }),
+  route('post', '/stores/{storeId}/cover-requests/{coverRequestId}/cancel', (ctx) => {
+    const r = find(ctx);
+    if (r.requestingUserId !== ctx.actor.id) throw bad('Only the requester can cancel.');
+    if (!['OPEN', 'PENDING_USER', 'DECLINED'].includes(r.status)) throw conflict('Request is already resolved.');
+    Object.assign(r, { status: 'CANCELLED', resolvedAt: ctx.now() });
+    event(ctx, r, 'CANCELLED');
+    return r;
+  }),
+  route('post', '/stores/{storeId}/cover-requests/{coverRequestId}/redirect', (ctx) => {
+    const r = find(ctx);
+    if (r.requestingUserId !== ctx.actor.id) throw bad('Only the requester can redirect.');
+    if (r.status !== 'PENDING_USER' && r.status !== 'DECLINED') throw conflict('Request cannot be redirected in its current state.');
+    if (!r.shiftAssignmentId) throw conflict('The shift for this request was removed.');
+    const check = validate(ctx, { shiftAssignmentId: r.shiftAssignmentId, ...ctx.body });
+    if (!check.allowed) throw bad(check.reasons.join(' '));
+    Object.assign(r, { status: 'PENDING_USER', coveringUserId: ctx.body.coveringUserId, coveringUser: person(ctx.state, ctx.body.coveringUserId),
+      requestType: ctx.body.requestType, swapAssignmentId: ctx.body.requestType === 'SWAP' ? ctx.body.swapAssignmentId ?? null : null });
+    event(ctx, r, 'REDIRECTED');
+    return r;
+  }),
+  route('post', '/stores/{storeId}/cover-requests/{coverRequestId}/approve', (ctx) => {
+    const r = find(ctx);
+    if (r.status !== 'PENDING_ADMIN' || !r.coveringUserId) throw conflict('Cover request is not waiting for approval.');
+    checkHandover(ctx, r, r.coveringUserId);
+    Object.assign(r, { status: 'ACCEPTED', resolvedAt: ctx.now() });
+    handOver(ctx.state, r, r.coveringUserId);
+    event(ctx, r, 'APPROVED');
+    return r;
+  }, { adminOnly: true }),
+  route('post', '/stores/{storeId}/cover-requests/{coverRequestId}/reject', (ctx) => {
+    const r = find(ctx);
+    if (r.status !== 'PENDING_ADMIN') throw conflict('Cover request is not waiting for approval.');
+    r.status = 'DECLINED';
+    event(ctx, r, 'REJECTED');
+    return r;
+  }, { adminOnly: true }),
 ];

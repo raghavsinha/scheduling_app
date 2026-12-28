@@ -4,7 +4,7 @@ import { useStore } from '@/app/store';
 import { useMembers, usePeriods, useSubmissions } from '@/app/data';
 import { addDays, formatDay, formatLongDay, formatRange, today, weekdayOf } from '@/lib/dates';
 import { Badge, Empty, Field, Loader, Select } from '@/ui';
-import { useMyShifts, usePublishedSchedules, type MyShift, type Week } from './api';
+import { useMyCoverRequests, useMyShifts, usePublishedSchedules, type MyShift, type Week } from './api';
 
 const mondayOf = (date: string) => addDays(date, -((['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'] as const).indexOf(weekdayOf(date) as 'MONDAY')));
 const hours = (a: { startTime: string; endTime: string }) => `${a.startTime} – ${a.endTime}`;
@@ -19,6 +19,7 @@ export function MyShiftsPage() {
         <button role="tab" aria-selected={tab === 'store'} onClick={() => setTab('store')}>Whole store</button>
       </div>
       <AvailabilityNudge />
+      <CoverNudge />
       <div role="tabpanel" aria-label={tab === 'mine' ? 'My shifts' : 'Whole store'}>
         {tab === 'mine' ? <Mine /> : <WholeStore />}
       </div>
@@ -36,6 +37,23 @@ function AvailabilityNudge() {
     <Link className="nudge" to={`/stores/${storeId}/availability?period=${open.id}`}>
       <strong>Availability is open for {formatRange(open.startDate, open.endDate)}</strong>
       <span>You haven't sent yours yet. Tap to fill it in.</span>
+    </Link>
+  );
+}
+
+/** A banner while someone has asked you to cover or swap, leading to Covers. */
+function CoverNudge() {
+  const { storeId, userId } = useStore();
+  const asks = (useMyCoverRequests().data ?? []).filter((r) => r.coveringUserId === userId && r.status === 'PENDING_USER');
+  const schedules = usePublishedSchedules().data ?? [];
+  if (!asks.length) return null;
+  const r = asks[0];
+  const day = schedules.flatMap((s) => s.weeks.flatMap((w) => w.days)).find((d) => d.assignments.some((a) => a.id === r.shiftAssignmentId));
+  const a = day?.assignments.find((x) => x.id === r.shiftAssignmentId);
+  return (
+    <Link className="nudge plain" to={`/stores/${storeId}/covers`}>
+      <strong>{r.requester.name.split(' ')[0]} asked you to {r.requestType === 'SWAP' ? 'swap' : 'cover'}{day ? ` ${formatDay(day.date)}` : ''}{asks.length > 1 ? ` (and ${asks.length - 1} more)` : ''}</strong>
+      {a && <span>{[a.shiftType?.name, `${a.startTime}–${a.endTime}`, a.workType.name].filter(Boolean).join(' · ')}</span>}
     </Link>
   );
 }

@@ -37,6 +37,6 @@ export async function getAssignmentEligibility(db:DatabaseClient,input:{storeId:
       Number(availability.hasSubmission&&availability.preferred&&(submission?.shiftPreferences.length??0)>0)+
       Number(tally(history,m.userId)>=2)+
       Number(submission?.preferredNumShifts!=null&&tally(thisWeek,m.userId)<submission.preferredNumShifts);
-    return {userId:m.userId,name:m.user.name,email:m.user.email,phoneNumber:m.user.phoneNumber,qualified:hasQualification,available:availability.available,preferred:availability.preferred,overlapping:conflicting,eligible,score,reasons};
+    return {userId:m.userId,name:m.user.name,email:m.user.email,phoneNumber:m.user.phoneNumber,qualified:hasQualification,available:availability.available,preferred:availability.preferred,overlapping:conflicting,eligible,score,preferredNumShifts:submission?.preferredNumShifts??null,reasons};
   }));
 }

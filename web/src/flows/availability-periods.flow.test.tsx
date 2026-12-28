@@ -57,6 +57,12 @@ describe('changing a period (AD-23, AD-24, AD-25)', () => {
     await user.click(screen.getAllByRole('radio', { name: 'Time ranges per date' })[1]);
     await press(user, 'Save');
     expect(within(await periodRow('4 Jan – 17 Jan')).getByText('Time ranges per date')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('heading', { name: /^Edit / })).not.toBeInTheDocument()); // saving closes it
+
+    await press(user, 'Edit 4 Jan – 17 Jan');
+    expect(await screen.findByRole('heading', { name: 'Edit 4 Jan – 17 Jan' })).toBeInTheDocument();
+    await press(user, 'Cancel');
+    await waitFor(() => expect(screen.queryByRole('heading', { name: /^Edit / })).not.toBeInTheDocument()); // and so does Cancel
 
     await press(user, 'Delete 4 Jan – 17 Jan');
     expect(await screen.findByText('No periods yet.')).toBeInTheDocument();
@@ -121,7 +127,7 @@ describe('who has answered (AD-26, AD-27, AD-49a)', () => {
     expect(await within(await screen.findByRole('region', { name: 'Submitted' })).findByText('David Kim')).toBeInTheDocument();
   });
 
-  it("shows another period's answers with View, bringing them into sight", async () => {
+  it("shows another period's answers when its row is clicked, bringing them into sight", async () => {
     const state = seedState();
     addPeriod(state, IDS.teaShop, '2027-02-01', '2027-02-28');
     const old = addPeriod(state, IDS.teaShop, '2026-12-01', '2026-12-31', 'SHIFT', false);
@@ -131,11 +137,50 @@ describe('who has answered (AD-26, AD-27, AD-49a)', () => {
     const { user } = startApp({ state, signedInAs: 'alice@example.com', path: page });
     expect(await screen.findByRole('heading', { name: '1 Feb – 28 Feb · who has answered' })).toBeInTheDocument(); // the open one by default
 
-    await press(user, 'View 1 Dec – 31 Dec');
+    expect(within(await periodRow('1 Dec – 31 Dec')).queryByRole('button', { name: /^View/ })).not.toBeInTheDocument(); // the row does it
+    await user.click(within(await periodRow('1 Dec – 31 Dec')).getByText('Shifts per weekday'));
     const answers = await screen.findByRole('region', { name: '1 Dec – 31 Dec · who has answered' });
     expect(answers).toHaveFocus();
     expect(scrolled).toContain(answers);
     expect(within(answers).getByText(/wants 2 a week · nothing picked · 2 days off/)).toBeInTheDocument();
+    expect(await periodRow('1 Dec – 31 Dec')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it("lays out everyone's shift picks side by side, under who has answered", async () => {
+    const state = seedState();
+    const p = addPeriod(state, IDS.teaShop, '2027-01-04', '2027-01-17');
+    addSubmission(state, p.id, IDS.bob, { preferredNumShifts: 3, unavailableDates: ['2027-01-08', '2027-01-05'], preferredShifts: [{ dayOfWeek: 'MONDAY', shiftTypeId: IDS.morning }] });
+    addSubmission(state, p.id, IDS.carol, {});
+    startApp({ state, signedInAs: 'alice@example.com', path: page });
+    const table = await screen.findByRole('region', { name: "4 Jan – 17 Jan · everyone's availability" });
+    await within(table).findByRole('row', { name: 'Bob Martinez' });
+    expect(screen.getByRole('region', { name: '4 Jan – 17 Jan · who has answered' }).nextElementSibling).toBe(table); // right under it
+    expect(within(table).getByLabelText('Availability table, scrolls sideways')).toBeInTheDocument();
+
+    const bob = within(within(table).getByRole('row', { name: 'Bob Martinez' }));
+    const monday = within(bob.getByRole('group', { name: 'Monday' }));
+    expect(monday.getByText('Morning')).toHaveClass('mini-tile', 'on'); // picked, labelled with the shift's name
+    expect(within(bob.getByRole('group', { name: 'Tuesday' })).getByText('Morning')).not.toHaveClass('on');
+    expect(bob.getByText('3 a week')).toBeInTheDocument();
+    expect(bob.getByText('Tue 5 Jan, Fri 8 Jan')).toBeInTheDocument(); // the days they can't work, in order
+    // Every shift type shows, even for someone not qualified to work it.
+    const carol = within(within(table).getByRole('row', { name: 'Carol Patel' }));
+    expect(within(carol.getByRole('group', { name: 'Monday' })).getByText('Morning')).not.toHaveClass('on');
+    expect(carol.getByText('No preference')).toBeInTheDocument();
+    expect(carol.getByText('None')).toBeInTheDocument();
+    expect(within(within(table).getByRole('row', { name: 'David Kim' })).getByText('No answer yet')).toBeInTheDocument();
+  });
+
+  it('shows time-range answers as hours', async () => {
+    const state = seedState();
+    const p = addPeriod(state, IDS.teaShop, '2027-01-04', '2027-01-17', 'TIME');
+    addSubmission(state, p.id, IDS.bob, { preferredNumShifts: 2, days: [{ date: '2027-01-05', ranges: [{ startTime: '17:00', endTime: '21:00' }] }, { date: '2027-01-04', ranges: [{ startTime: '09:00', endTime: '13:00' }, { startTime: '15:00', endTime: '18:00' }] }] });
+    startApp({ state, signedInAs: 'alice@example.com', path: page });
+    const table = await screen.findByRole('region', { name: "4 Jan – 17 Jan · everyone's availability" });
+    const bob = within(await within(table).findByRole('row', { name: 'Bob Martinez' }));
+    expect(bob.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Mon 4 Jan: 09:00–13:00, 15:00–18:00', 'Tue 5 Jan: 17:00–21:00']);
+    expect(bob.getByText('2 a week')).toBeInTheDocument();
+    expect(within(table).queryByRole('group', { name: 'Monday' })).not.toBeInTheDocument();
   });
 
   it("isn't open to employees", async () => {

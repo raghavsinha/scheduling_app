@@ -157,12 +157,13 @@ As a signed-in person, I want to create a store, so that I can organize staff an
 - Offered on Your stores and from the top bar's store menu.
 - The store's time zone starts as the creator's browser time zone and can be changed in store settings.
 
-#### SH-10 — View the staff directory · Backend ready
+#### SH-10 — View the staff directory · UI built
 As a store member, I want to see the people working in my store, so that I can identify coworkers, administrators and potential shift-trade partners.
 
 **Acceptance criteria**
-- Active members are listed by default; archived members may be included on request under the current API.
-- A member detail includes public user information, membership type, membership dates and qualifications.
+- Employees open Staff (on phones under More); admins use Team instead.
+- Active members are listed as tiles: the owner first, then admins, then everyone else by name. The owner is labelled Owner and other admins Admin.
+- Each tile shows the person's work types as tags. Contact details aren't shown.
 - Only records belonging to the selected store are accessible.
 - Contact visibility is subject to the future privacy decision D-06.
 
@@ -297,13 +298,13 @@ As an admin, I want to select the work types each member is qualified for, so th
 - The backend permits archived work types in a qualification set; frontend selection can favor active roles while retaining historical information.
 - Qualifications apply to admins who work shifts as well as employees.
 
-#### AD-09 — Restore a returning employee · Decision needed
+#### AD-09 — Restore a returning employee · UI built
 As an admin, I want to reactivate a former employee's membership, so that they can return without losing their historical records.
 
-**Acceptance criteria (proposed)**
-- Reactivation is explicit, reuses the existing membership, and restores access only after authorization.
-- The admin reviews role and qualifications before scheduling the returning employee.
-- Current add-member behavior rejects even archived duplicates; no reactivation operation is documented.
+**Acceptance criteria**
+- Restore on a removed person (Team → Show removed) reactivates the same membership, keeping their history and qualifications.
+- Inviting a removed person's email again does the same, and sends a "Welcome back" invite.
+- They sign in with their original account; nothing new is created.
 
 ### 4.3 Work-type configuration
 
@@ -431,7 +432,7 @@ As an admin, I want to browse existing availability periods and see their date r
 
 **Acceptance criteria**
 - Periods are listed newest start date first and can be filtered to open periods.
-- A single period can be opened for detail.
+- Clicking a period's row shows its answers and brings them into view.
 - Periods from other stores cannot be retrieved.
 
 #### AD-23 — Modify an unused availability period · UI built
@@ -667,12 +668,13 @@ As an admin, I want to review the week as text and apply several edits at once, 
 - Deleting a person's line leaves their slot as an empty slot; deleting an "Empty" line removes the slot.
 - A batch of deletes, updates and creates applies all or nothing, in one transaction; every change must belong to the schedule.
 
-#### AD-44 — Review workload and desired shift counts · Planned
+#### AD-44 — Review workload and desired shift counts · UI built
 As an admin, I want to compare assigned shifts and working hours with the employee's requested number of shifts, so that I can distribute work more fairly.
 
-**Acceptance criteria (proposed)**
-- The frontend derives totals from actual filled assignments for a selected week or schedule.
-- Desired shift count is shown with the availability period it applies to; missing preferences are not treated as zero.
+**Acceptance criteria**
+- In the builder's slot panel, every candidate (can and can't take it) shows the shifts a week they asked for, or "No preferred number of shifts", next to how many they already have that week.
+- On Availability periods, the selected period shows everyone's answers in one sideways-scrolling table under "who has answered": the shift picker in small (every shift type, picked ones coloured, the rest greyed) or their hours for time-range periods, the shifts a week they want, and the dates they can't work.
+- Missing preferences are not treated as zero.
 - Counts and hours are informative, not new hard staffing constraints.
 - The preferred shift count feeds one of the eligibility stars (AD-37); no other fairness or workload-balancing feature exists.
 
@@ -683,7 +685,7 @@ As an admin, I want optional staffing suggestions for empty slots, so that I can
 - Suggestions respect active membership, qualification and overlap constraints.
 - Availability, shift preferences and desired workload are advisory inputs.
 - The admin can review, change or reject suggestions; no automatic publication.
-- No auto-filling implementation exists and it is not required for the initial manual scheduling workflow.
+- No auto-filling implementation exists and it is not required for the initial manual scheduling workflow. Deferred (decided 2026-12-27).
 
 ### 4.9 Cover-request oversight
 
@@ -1086,10 +1088,10 @@ As an employee, I want to be notified when someone sends me a directed request o
 - An accepted swap or cover notification reflects the committed shift ownership, not merely a pending request.
 - Every notification is also emailed (SH-14).
 
-#### EM-34 — Receive onboarding instructions · Planned
+#### EM-34 — Receive onboarding instructions · UI built
 As an invited employee, I want an email telling me how to access the store after I am added, so that I know where to register or sign in.
 
-**Acceptance criteria (proposed)**
+**Acceptance criteria**
 - The message identifies the store and provides instructions or an authorized application link.
 - Claiming an account still requires verified identity matching the invited email.
 - Existing backend invitation records work without email sending; duplicate invites must not create duplicate memberships.
@@ -1214,13 +1216,14 @@ Each file starts with single-step checks and builds to a full journey. Test name
 | SH-07 View and switch stores | `access`: one store skips the picker; several stores show roles; top-bar switcher |
 | SH-08 Store details and access | `access`: the store name is always in the top bar; a link to someone else's store goes back to your own |
 | SH-09 Create my own store | `access`: name required and trimmed, creator owns it; an employee elsewhere creates and administers their own |
+| SH-10 Staff directory | `directory`: owner, admins, then everyone, with work-type tags and no contact details; in the menu for employees and behind More on phones |
 | AD-03–AD-08 Team | `team`: roster shows roles and qualifications; employees can't open it; invite a new person (email normalised, optional name) or an admin; already-a-member refused; set and clear qualifications; make admin and back; the owner can't be demoted or removed; remove after confirming, shown under "Show removed"; a new hire from invite to first sign-in |
 | AD-10–AD-12 Work types | `setup`: add in order, duplicate name refused, reorder, rename, archive and restore |
 | AD-13–AD-15 Shift types | `setup`: hours by weekday; weekday-only shift with "copy Monday", past-midnight refused; at least one work type required; change one day; archive |
 | AD-13a Who can work a shift | `setup`: shifts listed earliest first with who can work each; widen a shift's list; narrowing refused while a template uses the role; a template only offers allowed roles. `availability`: each day's shifts by start time; shifts needing a role I'm not qualified for are hidden; nothing to pick when unqualified |
 | AD-16–AD-20 Weekly templates | `setup`: tiles per day and shift saved as requirement counts; days a shift doesn't run; the first template is the default; switch default; archive; employees can't open Setup; a new store set up from empty |
 | AD-28–AD-30b, AD-33 Schedules | `schedules`: the admin's home; a draft from the default template (lands on it); only Mondays, defaulting to the Monday after the newest schedule; copy a week with its people, anyone no longer qualified left empty; empty days; newest first with weeks, unfilled slots and live revision; availability answers and unfilled-in-drafts counts; delete a draft after confirming; archive a schedule that has ended and unarchive it; a schedule with no weeks; employees can't open it |
-| AD-21–AD-25 Availability periods | `availability-periods`: create opens the period and asks everyone but the admin; overlapping dates refused; edit and delete while nobody has answered; dates locked after the first answer; close keeps answers, reopen asks again |
+| AD-21–AD-25, AD-44 Availability periods | `availability-periods`: create opens the period and asks everyone but the admin; overlapping dates refused; edit (Save and Cancel close it) and delete while nobody has answered; a row click shows a period; everyone's answers side by side, as shift tiles or hours; dates locked after the first answer; close keeps answers, reopen asks again |
 | EM-11, EM-13–EM-18 Shift detail and cover requests | `shift-detail`: a shift opened from My shifts with its hours, length and who else is on; a shift that isn't mine; opening a cover to everyone qualified (then "Cover asked" on My shifts); sending it to one qualified coworker (Carol, unqualified, isn't offered); availability warnings that don't block; a shift with unreleased changes can't be sent; the swap offered when the coworker already works that day; trading for a coworker's shift on another day |
 | AD-01, AD-01a, AD-02, AD-30a Store settings | `settings`: the owner renames the store and changes its time zone (the top bar follows); another admin can change the time zone but not the name, and is told who can; employees can't open it; cover approval turns on and off; archiving shows how many published schedules end before the date, asks first, and leaves drafts alone; a store in use can't be deleted and says why; an empty one is deleted and the owner goes back to their stores; only the owner is offered Delete |
 | AD-49b Messages | `messages`: how many each audience reaches, leaving out the sender; a message to everyone qualified as a Teamaker reaches Bob and David, not Carol, and the sent list reads "Teamaker (2)", "0 of 2"; chosen people can be added and taken off; a subject and message are needed; employees can't open it |
@@ -1247,4 +1250,4 @@ Each file starts with single-step checks and builds to a full journey. Test name
 | `cover-handover`: Bob asks David to cover his Monday from the shift's page and sees "Waiting for David" on Covers; David follows the banner on My shifts to Covers and accepts; the Monday is on David's week and off Bob's, and Bob's request reads "David took it" | My shifts (3), Shift detail (4), Covers (5) | EM-11, EM-12, EM-14, EM-16, EM-19, EM-21, EM-23 |
 | `message-to-a-role`: Alice writes to the Teamakers; Bob opens it from the bell; Carol, who isn't one, has nothing; Alice's sent list shows 1 of 2 read | Messages (15), Notifications (14) | AD-49b, SH-13 |
 
-Next, as each screen is built (see `FRONTEND_PLAN.md`): SH-10–SH-12 (employees' read-only team and setup views, where a screen needs them), EM-30a (a request that expired or was closed by an admin's edit has its text on Covers, but no flow test yet).
+Next, as each screen is built (see `FRONTEND_PLAN.md`): SH-11–SH-12 (employees' read-only setup views, where a screen needs them), EM-30a (a request that expired or was closed by an admin's edit has its text on Covers, but no flow test yet).

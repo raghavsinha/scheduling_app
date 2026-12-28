@@ -1,20 +1,21 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { useStore } from '@/app/store';
-import { useMembers, usePeriods, useSubmissions, type Member, type Period, type Submission } from '@/app/data';
+import { sortShiftTypes, useMembers, usePeriods, useShiftTypes, useSubmissions, type Member, type Period, type ShiftType, type Submission } from '@/app/data';
+import { WEEKDAYS } from '@/modules/availability/AvailabilityPage';
 import { errorMessage } from '@/lib/api';
-import { formatRange } from '@/lib/dates';
+import { formatDay, formatRange } from '@/lib/dates';
 import { Badge, Banner, Button, Card, Field, Loader, PageHeader, TextInput } from '@/ui';
 import { usePeriodActions } from './api';
 
 const MODES = { SHIFT: 'Shifts per weekday', TIME: 'Time ranges per date' } as const;
 
-/** Screen 9: create periods, open and close them, and see who has answered. */
+/** Screen 9: create periods, open and close them, see who has answered and everyone's answers side by side. Clicking a period's row shows it. */
 export function PeriodsPage() {
   const periods = usePeriods();
   const members = useMembers();
   const [selectedId, setSelectedId] = useState<string>();
-  const [viewed, setViewed] = useState(0); // bumps on every View, so the answers scroll into sight even if already shown
+  const [viewed, setViewed] = useState(0); // bumps on every row click, so the answers scroll into sight even if already shown
   const [editingId, setEditingId] = useState<string>();
   const actions = usePeriodActions();
   const error = actions.open.error ?? actions.close.error ?? actions.remove.error;
@@ -37,12 +38,13 @@ export function PeriodsPage() {
                     <table className="table">
                       <thead><tr><th>Period</th><th>Mode</th><th>Status</th><th>Submitted</th><th><span className="sr-only">Actions</span></th></tr></thead>
                       <tbody>
-                        {list.map((p) => <PeriodRow key={p.id} period={p} people={people} selected={p.id === selected?.id} onView={() => { setSelectedId(p.id); setViewed((n) => n + 1); }} onEdit={() => setEditingId(p.id)} />)}
+                        {list.map((p) => <PeriodRow key={p.id} period={p} people={people} selected={p.id === selected?.id} onSelect={() => { setSelectedId(p.id); setViewed((n) => n + 1); }} onEdit={() => setEditingId(p.id)} />)}
                       </tbody>
                     </table>
                   </div>
-                  {editing && <EditPeriod key={editing.id} period={editing} onDone={() => setEditingId(undefined)} />}
-                  {selected && <Answers key={selected.id} period={selected} people={people} viewed={viewed} />}
+                  {editing && <EditPeriod key={`edit-${editing.id}`} period={editing} onDone={() => setEditingId(undefined)} />}
+                  {selected && <Answers key={`answers-${selected.id}`} period={selected} people={people} viewed={viewed} />}
+                  {selected && <Summary key={`summary-${selected.id}`} period={selected} people={people} />}
                 </>
               );
             }}
@@ -53,24 +55,23 @@ export function PeriodsPage() {
   );
 }
 
-function PeriodRow({ period: p, people, selected, onView, onEdit }: { period: Period; people: Member[]; selected: boolean; onView: () => void; onEdit: () => void }) {
+function PeriodRow({ period: p, people, selected, onSelect, onEdit }: { period: Period; people: Member[]; selected: boolean; onSelect: () => void; onEdit: () => void }) {
   const { open, close, remove } = usePeriodActions();
   const submissions = useSubmissions(p.id);
   const answered = submissions.data?.filter((s) => people.some((m) => m.userId === s.userId)).length;
   const range = formatRange(p.startDate, p.endDate);
   const none = submissions.data?.length === 0;
   return (
-    <tr aria-selected={selected} className={selected ? 'selected' : undefined}>
-      <td>{range}</td>
+    <tr aria-selected={selected} className={`clickable ${selected ? 'selected' : ''}`} onClick={onSelect}>
+      <td><button type="button" className="btn link" aria-pressed={selected} onClick={(e) => { e.stopPropagation(); onSelect(); }}>{range}</button></td>
       <td>{MODES[p.entryMode]}</td>
       <td>{p.isOpen ? <Badge tone="ok">Open</Badge> : <Badge>Closed</Badge>}</td>
       <td>{answered === undefined ? '…' : `${answered} of ${people.length}`}</td>
-      <td className="actions">
+      <td className="actions" onClick={(e) => e.stopPropagation()}>
         <div className="row" style={{ justifyContent: 'flex-end' }}>
           {p.isOpen
             ? <Button aria-label={`Close ${range}`} disabled={close.isPending} onClick={() => close.mutate(p.id)}>Close</Button>
             : <Button aria-label={`Reopen ${range}`} disabled={open.isPending} onClick={() => open.mutate(p.id)}>Reopen</Button>}
-          <Button aria-label={`View ${range}`} onClick={onView}>View</Button>
           {none && <Button aria-label={`Edit ${range}`} onClick={onEdit}>Edit</Button>}
           {none && <Button variant="danger" aria-label={`Delete ${range}`} disabled={remove.isPending} onClick={() => remove.mutate(p.id)}>Delete</Button>}
         </div>
@@ -196,6 +197,88 @@ function Answers({ period: p, people, viewed }: { period: Period; people: Member
       </Loader>
     </Card>
     </div>
+  );
+}
+
+/**
+ * Everyone's answer for the period, one row each: what they can work (the shift picker in small, or
+ * their hours for time-range periods), how many shifts they want and the days they can't work.
+ * Every shift type shows, including ones the person isn't qualified for. The table scrolls sideways.
+ */
+function Summary({ period: p, people }: { period: Period; people: Member[] }) {
+  const submissions = useSubmissions(p.id);
+  const shiftTypes = useShiftTypes();
+  const range = formatRange(p.startDate, p.endDate);
+  const rows = [...people].sort((a, b) => a.user.name.localeCompare(b.user.name));
+  return (
+    <section role="region" aria-label={`${range} · everyone's availability`}>
+      <Card title={`${range} · everyone's availability`}>
+        <Loader query={submissions}>
+          {(list) => (
+            <Loader query={shiftTypes}>
+              {(types) => {
+                const byUser = new Map(list.map((s) => [s.userId, s]));
+                return (
+                  <div className="summary-scroll" tabIndex={0} aria-label="Availability table, scrolls sideways">
+                    <table className={`table summary ${p.entryMode === 'SHIFT' ? 'by-shift' : 'by-time'}`}>
+                      <thead><tr><th>Person</th><th>{p.entryMode === 'SHIFT' ? 'Shifts they can work' : 'Hours they can work'}</th><th>Preferred shifts</th><th>Can't work</th></tr></thead>
+                      <tbody>
+                        {rows.map((m) => {
+                          const s = byUser.get(m.userId);
+                          return (
+                            <tr key={m.userId} aria-label={m.user.name}>
+                              <td className="nowrap"><strong>{m.user.name}</strong></td>
+                              {!s ? <td colSpan={3} className="muted">No answer yet</td> : <>
+                                <td>{p.entryMode === 'SHIFT' ? <MiniWeek types={types} picks={s.preferredShifts} /> : <Hours days={s.days} />}</td>
+                                <td className="nowrap">{s.preferredNumShifts === null ? <span className="muted">No preference</span> : `${s.preferredNumShifts} a week`}</td>
+                                <td>{s.unavailableDates.length ? [...s.unavailableDates].sort().map(formatDay).join(', ') : <span className="muted">None</span>}</td>
+                              </>}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              }}
+            </Loader>
+          )}
+        </Loader>
+      </Card>
+    </section>
+  );
+}
+
+/** The shift picker in small: each weekday's shift types in the usual order, picked ones filled in, the rest greyed. */
+function MiniWeek({ types, picks }: { types: ShiftType[]; picks: Submission['preferredShifts'] }) {
+  const picked = new Set(picks.map((x) => `${x.dayOfWeek}|${x.shiftTypeId}`));
+  return (
+    <div className="mini-week">
+      {WEEKDAYS.map(([day, long]) => {
+        const running = sortShiftTypes(types.filter((t) => t.dayTimes.some((d) => d.dayOfWeek === day)), day);
+        return (
+          <div key={day} className="mini-day" role="group" aria-label={long}>
+            <span className="muted small">{long.slice(0, 3)}</span>
+            {running.map((t) => {
+              const on = picked.has(`${day}|${t.id}`);
+              return <span key={t.id} className={`mini-tile ${on ? 'on' : ''}`} title={`${t.name}: ${on ? 'can work' : 'not picked'}`}><span className="sr-only">{on ? 'Can work ' : 'Not picked '}</span>{t.name}</span>;
+            })}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Time-range answers as text: "Mon 5 Jan: 09:00–13:00, 17:00–21:00". */
+function Hours({ days }: { days: Submission['days'] }) {
+  if (!days.length) return <span className="muted">No hours given</span>;
+  return (
+    <ul className="plain-list hours-list">
+      {[...days].sort((a, b) => a.date.localeCompare(b.date)).map((d) => (
+        <li key={d.date} className="nowrap">{formatDay(d.date)}: {d.ranges.map((r) => `${r.startTime}–${r.endTime}`).join(', ')}</li>
+      ))}
+    </ul>
   );
 }
 

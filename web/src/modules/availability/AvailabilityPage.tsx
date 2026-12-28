@@ -8,7 +8,7 @@ import { Banner, Button, Card, Empty, Field, Loader, PageHeader, Select, TextInp
 import { useSubmissionActions, type SubmissionBody } from './api';
 import { DaysOffCalendar } from './DaysOffCalendar';
 
-const WEEKDAYS = [
+export const WEEKDAYS = [
   ['MONDAY', 'Monday'], ['TUESDAY', 'Tuesday'], ['WEDNESDAY', 'Wednesday'], ['THURSDAY', 'Thursday'],
   ['FRIDAY', 'Friday'], ['SATURDAY', 'Saturday'], ['SUNDAY', 'Sunday'],
 ] as const;

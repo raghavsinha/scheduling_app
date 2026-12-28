@@ -132,7 +132,7 @@ export const builderHandlers = [
       const thisWeek = week.days.flatMap((x) => x.assignments).filter((x) => x !== a && x.userId === m.userId).length;
       const score = !eligible || !available ? 0
         : Number(Boolean(sub && preferred && sub.preferredShifts.length > 0)) + Number(sub?.preferredNumShifts != null && thisWeek < sub.preferredNumShifts);
-      return { userId: m.userId, name: user.name, email: user.email, phoneNumber: user.phoneNumber, qualified, available, preferred, overlapping, eligible, score, reasons };
+      return { userId: m.userId, name: user.name, email: user.email, phoneNumber: user.phoneNumber, qualified, available, preferred, overlapping, eligible, score, preferredNumShifts: sub?.preferredNumShifts ?? null, reasons };
     });
   }, { adminOnly: true }),
 

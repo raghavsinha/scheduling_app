@@ -4061,6 +4061,7 @@ export interface paths {
                             overlapping: boolean;
                             eligible: boolean;
                             score: number;
+                            preferredNumShifts: number | null;
                             reasons: ("NOT_ACTIVE_MEMBER" | "NOT_QUALIFIED" | "OUTSIDE_AVAILABILITY" | "OVERLAPPING_ASSIGNMENT")[];
                         }[];
                     };

@@ -233,6 +233,7 @@ async function main() {
   const eligibility = await req('eligibility for the Monday slot', 200, 'GET', `${S}/assignments/${monSlot.id}/eligibility`, alice);
   assert(eligibility.find((e: any) => e.userId === bob)?.eligible, 'Bob should be eligible.');
   assert(eligibility.find((e: any) => e.userId === bob)?.score >= 1, 'Bob is under the 3 shifts he asked for: at least one star.');
+  assert(eligibility.find((e: any) => e.userId === bob)?.preferredNumShifts === 3, "The builder panel shows the 3 shifts Bob asked for.");
   await req('assign bob to Monday', 200, 'PATCH', `${S}/assignments/${monSlot.id}`, alice, { userId: bob });
   await req('assign david to Tuesday', 200, 'PATCH', `${S}/assignments/${tueSlot.id}`, alice, { userId: david });
   const wedShift = await req('add a Wednesday shift for bob', 201, 'POST', `${S}/schedule-days/${wed.id}/assignments`, alice,

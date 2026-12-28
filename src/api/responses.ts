@@ -96,6 +96,8 @@ export const eligibilityResponse = z.array(s({
   ...contact, qualified: z.boolean(), available: z.boolean(), preferred: z.boolean(), overlapping: z.boolean(), eligible: z.boolean(),
   /** Best-fit stars, 0-3 (see get-assignment-eligibility.handler.ts). */
   score: z.number().int().min(0).max(3),
+  /** Shifts a week they asked for; null when they gave no number or didn't answer. */
+  preferredNumShifts: z.number().int().nullable(),
   reasons: z.array(z.enum(['NOT_ACTIVE_MEMBER', 'NOT_QUALIFIED', 'OUTSIDE_AVAILABILITY', 'OVERLAPPING_ASSIGNMENT'])),
 }));
 

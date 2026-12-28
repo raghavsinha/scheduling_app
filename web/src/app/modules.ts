@@ -10,6 +10,7 @@ import { shiftsModule } from '@/modules/shifts';
 import { coversModule } from '@/modules/covers';
 import { messagesModule } from '@/modules/messages';
 import { settingsModule } from '@/modules/settings';
+import { directoryModule } from '@/modules/directory';
 
 /**
  * Every feature in the app. Routes, navigation and top-bar widgets all come from this list:
@@ -25,6 +26,7 @@ export const modules: AppModule[] = [
   coversModule,
   messagesModule,
   settingsModule,
+  directoryModule,
   availabilityModule,
   notificationsModule,
 ];

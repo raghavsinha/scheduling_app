@@ -24,6 +24,9 @@ export function Shell({ modules }: { modules: AppModule[] }) {
   const nav = visibleNav(modules, isAdmin);
   const admin = nav.filter((n) => n.audience === 'admin');
   const everyone = nav.filter((n) => n.audience !== 'admin');
+  // Phones: four tabs, then the rest behind one more (admins' Manage, or More).
+  const tabs = nav.filter((n) => n.audience === 'everyone').slice(0, 4);
+  const more = admin.length ? admin : everyone.filter((n) => !tabs.includes(n));
   const link = (item: NavItem) => (
     <NavLink key={item.to} to={`/stores/${storeId}/${item.to}`} className={({ isActive }) => `navlink ${isActive ? 'active' : ''}`}>{item.label}</NavLink>
   );
@@ -37,8 +40,9 @@ export function Shell({ modules }: { modules: AppModule[] }) {
       <main className="main"><div className="page"><Outlet /></div></main>
       {/* Phones get the everyone items as tabs; admins also get Manage, which opens the admin pages. */}
       <nav className="tabbar" aria-label="Tabs">
-        {everyone.slice(0, admin.length ? 4 : 5).map((item) => <Tab key={item.to} item={item} />)}
-        {admin.length > 0 && <ManageTab items={admin} link={link} />}
+        {tabs.map((item) => <Tab key={item.to} item={item} />)}
+        {more.length === 1 && <Tab item={more[0]} />}
+        {more.length > 1 && <ManageTab label={admin.length ? 'Manage' : 'More'} items={more} link={link} />}
       </nav>
     </div>
   );
@@ -60,7 +64,7 @@ function Tab({ item }: { item: NavItem }) {
 /** How long the Manage panel takes to slide away (keep in step with styles.css); it stays on screen until then. */
 export const SHEET_CLOSE_MS = 160;
 
-function ManageTab({ items, link }: { items: NavItem[]; link: (item: NavItem) => ReactElement }) {
+function ManageTab({ label, items, link }: { label: string; items: NavItem[]; link: (item: NavItem) => ReactElement }) {
   const { storeId } = useStore();
   const { pathname } = useLocation();
   const [state, setState] = useState<'closed' | 'open' | 'closing'>('closed');
@@ -92,11 +96,11 @@ function ManageTab({ items, link }: { items: NavItem[]; link: (item: NavItem) =>
             <line className="bar bot" x1="4" y1="18" x2="20" y2="18" />
           </g>
         </svg>
-        Manage
+        {label}
       </button>
       {state !== 'closed' && <>
         <div className={`sheet-backdrop ${state}`} aria-hidden onClick={close} />
-        <nav id="manage-sheet" className={`manage-sheet ${state}`} aria-label="Manage">{items.map(link)}</nav>
+        <nav id="manage-sheet" className={`manage-sheet ${state}`} aria-label={label}>{items.map(link)}</nav>
       </>}
     </>
   );

@@ -53,6 +53,11 @@ describe('filling slots (AD-34, AD-35, AD-36)', () => {
     const items = within(can).getAllByRole('listitem');
     expect(items[0]).toHaveTextContent('★★ David Kim'); // picked Monday Morning, under the 3 shifts asked for
     expect(within(can).getByText(/Bob Martinez/).closest('li')).toHaveTextContent("Said they can't work then");
+    // Workload: the shifts a week each person asked for, or that they didn't give a number.
+    expect(items[0]).toHaveTextContent('Prefers 3 shifts a week');
+    expect(within(can).getByText(/Bob Martinez/).closest('li')).toHaveTextContent('No preferred number of shifts');
+    const cannot = within(await panel()).getByRole('region', { name: "Can't take it" });
+    expect(within(cannot).getByText(/Carol Patel/).closest('li')).toHaveTextContent('No preferred number of shifts');
   });
 
   it('lets the admin break a rule on purpose, and flags it', async () => {

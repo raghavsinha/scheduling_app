@@ -12,6 +12,8 @@ export interface EligibilityCandidate {
   overlapping: boolean;
   eligible: boolean;
   score: number;
+  /** Shifts a week they asked for in the availability period covering this day; null when they gave no number or didn't answer. */
+  preferredNumShifts: number | null;
   reasons: EligibilityReason[];
 }
 export interface ScheduleBuilderView {

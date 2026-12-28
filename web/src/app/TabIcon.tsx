@@ -1,6 +1,6 @@
 import { useId } from 'react';
 
-export type TabIconName = 'shifts' | 'covers' | 'availability' | 'notifications' | 'settings';
+export type TabIconName = 'shifts' | 'covers' | 'availability' | 'notifications' | 'settings' | 'staff';
 
 /**
  * The phone tab bar's icons. Each plays its animation (styles.css, `.tab-icon.play`) when tapped:
@@ -45,6 +45,14 @@ export function TabIcon({ name, play }: { name: TabIconName; play: number }) {
           {[[7.5, 14], [12, 14], [16.5, 14], [7.5, 17.5], [12, 17.5], [16.5, 17.5]].map(([x, y]) => (
             <circle key={`${x}-${y}`} className="cell" cx={x} cy={y} r="1" fill="currentColor" stroke="none" />
           ))}
+        </g>
+      )}
+      {name === 'staff' && (
+        <g className="people">
+          <circle className="head-a" cx="9" cy="8" r="3" />
+          <path className="body-a" d="M3.5 20a5.5 5.5 0 0 1 11 0" />
+          <circle className="head-b" cx="17" cy="9" r="2.5" />
+          <path className="body-b" d="M15 14.2a4.5 4.5 0 0 1 6.5 4.3" />
         </g>
       )}
       {name === 'settings' && (

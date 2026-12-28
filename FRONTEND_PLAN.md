@@ -50,7 +50,7 @@ Each module ships with its fake-backend routes (`web/src/test/backend/handlers/`
 Decided since the wireframe, or simplified for now; each can be revisited.
 
 - **Sign in** is the app's own screen backed by Cognito, not Amplify's.
-- **Team: "Invited · hasn't signed in yet"** needs the API to say whether a person has signed in; it doesn't yet. Planned as a small backend addition (a `signedIn` flag on members).
+- **Team: "Invited · hasn't signed in yet"** comes from the members' `signedUp` flag.
 - **Setup: template tiles** are added with a role picker per day and shift, and removed with ×; dragging tiles between days comes later. Saving is explicit (Save), not autosave.
 - **Builder: click to assign** (a slot, then a person in the panel); drag and drop comes later. Slot tiles show only the person and role; hours are in the panel. The panel's warnings list every issue in the schedule (validation), each a link to its slot. Scheduling rules never block: anyone on the team can be put on any slot, and the issues show before Review and before publishing, where the admin can carry on anyway.
 - **Builder: not yet built** from the wireframe: the "Tom is on 5 shifts but asked for 4" warning (validation has no per-person issues yet) and the past-schedules star in the web tests' fake backend (the real API has it).

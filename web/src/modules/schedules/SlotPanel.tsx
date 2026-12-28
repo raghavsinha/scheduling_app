@@ -31,6 +31,8 @@ export function SlotPanel({ slot, day, weekDays, people, shifts, roles, issues, 
   const where = slotLabel(slot, day);
   const assign = (userId: string | null) => onChange({ userId }, userId ? `Assign ${personName(people, userId)} to ${where}` : `Unassign ${assigned} from ${where}`);
   const load = (userId: string) => weekDays.flatMap((d) => d.assignments).filter((a) => a.userId === userId && a.id !== slot.id).length;
+  /** Workload: how many shifts a week they asked for in their availability answer. */
+  const wants = (c: Candidate) => <span className="muted small">{c.preferredNumShifts === null ? 'No preferred number of shifts' : `Prefers ${c.preferredNumShifts} ${c.preferredNumShifts === 1 ? 'shift' : 'shifts'} a week`}</span>;
   const note = (c: Candidate) => !c.available ? { text: REASONS.OUTSIDE_AVAILABILITY, tone: 'warn' }
     : !c.preferred ? { text: "Didn't pick this shift", tone: 'warn' } : c.score > 0 ? { text: 'Best fit', tone: 'good' } : undefined;
   const saveHours = () => {
@@ -92,6 +94,7 @@ export function SlotPanel({ slot, day, weekDays, people, shifts, roles, issues, 
                       <button type="button" className={`cand ${c.score > 0 ? 'best' : ''}`} disabled={readOnly} onClick={() => assign(c.userId)} aria-label={`Assign ${c.name}`}>
                         <span className="spread"><strong>{c.score > 0 && <span className="star" aria-label={`${c.score} ${c.score === 1 ? 'star' : 'stars'}`}>{'★'.repeat(c.score)} </span>}{c.name}</strong>
                           <span className="muted small">{load(c.userId)} this week</span></span>
+                        {wants(c)}
                         {n && <span className={`small ${n.tone === 'good' ? 'good-text' : 'warn-text'}`}>{n.text}</span>}
                       </button>
                     </li>
@@ -107,6 +110,7 @@ export function SlotPanel({ slot, day, weekDays, people, shifts, roles, issues, 
                     <button type="button" className="cand off" disabled={readOnly} onClick={() => assign(c.userId)} aria-label={`Assign ${c.name} anyway`}>
                       <span className="spread"><strong>{c.name}</strong>{!readOnly && <span className="small link-text">Assign anyway</span>}</span>
                       <span className="small">{c.reasons.map((r) => REASONS[r]).join(', ')}</span>
+                      {wants(c)}
                     </button>
                   </li>
                 ))}

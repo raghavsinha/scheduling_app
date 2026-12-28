@@ -61,6 +61,10 @@
   .manage-icon .bar { transition: none; }
 }
 
+/* Staff directory: one tile per person. */
+.directory { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.directory .person { display: flex; flex-direction: column; gap: 8px; }
+
 /* Phone tab icons: each plays once when tapped (TabIcon.tsx), then rests exactly as drawn. */
 .tab-icon { display: block; margin: 0 auto 2px; overflow: visible; }
 .tab-icon * { transform-box: view-box; }
@@ -75,6 +79,8 @@
 .tab-icon.play .cell:nth-of-type(2) { animation-delay: 80ms; } .tab-icon.play .cell:nth-of-type(3) { animation-delay: 160ms; }
 .tab-icon.play .cell:nth-of-type(4) { animation-delay: 240ms; } .tab-icon.play .cell:nth-of-type(5) { animation-delay: 320ms; }
 .tab-icon.play .cell:nth-of-type(6) { animation-delay: 400ms; }
+.tab-icon.play .head-a, .tab-icon.play .body-a { animation: wave-a 700ms ease-in-out; }
+.tab-icon.play .head-b, .tab-icon.play .body-b { animation: wave-b 700ms ease-in-out 120ms; }
 .tab-icon.play .gear { transform-origin: 12px 12px; animation: gear-spin 800ms cubic-bezier(.3, 1.5, .5, 1); }
 @keyframes bell-ring {
   0%, 100% { transform: none; } 10% { transform: rotate(18deg); } 22% { transform: rotate(-16deg); } 34% { transform: rotate(13deg); }
@@ -91,6 +97,8 @@
 @keyframes slide-left { to { transform: translateX(-60px); } }
 @keyframes cal-hop { 0%, 100% { transform: none; } 30% { transform: translateY(-2.5px) scale(1.06, .96); } 60% { transform: translateY(.5px) scale(.97, 1.03); } }
 @keyframes cell-pop { 0% { transform: scale(0); } 60% { transform: scale(1.8); } 100% { transform: scale(1); } }
+@keyframes wave-a { 0%, 100% { transform: none; } 35% { transform: translateY(-3px); } 65% { transform: translateY(.5px); } }
+@keyframes wave-b { 0%, 100% { transform: none; } 35% { transform: translateY(-2.5px); } 65% { transform: translateY(.5px); } }
 @keyframes gear-spin { to { transform: rotate(180deg); } }
 @media (prefers-reduced-motion: reduce) { .tab-icon * { animation: none !important; } }
 
@@ -240,6 +248,23 @@ fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; }
 .add-slot { font: inherit; font-size: 12px; border: 1px dashed var(--border); border-radius: 6px; background: none; color: var(--accent); padding: 2px 4px; }
 .table td.nowrap { white-space: nowrap; }
 .table tr.selected td { background: var(--accent-soft); }
+.table tr.clickable { cursor: pointer; }
+.table tr.clickable:hover td { background: var(--subtle); }
+.table tr.clickable.selected:hover td { background: var(--accent-soft); }
+/* Everyone's availability for a period: wide, so it scrolls sideways with a visible scrollbar. */
+.summary-scroll { overflow-x: scroll; border: 1px solid var(--border); border-radius: var(--radius); }
+.summary-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.table.summary { min-width: 860px; }
+.table.summary.by-shift { min-width: 1080px; }
+.table.summary td { vertical-align: top; }
+.table.summary th { white-space: nowrap; }
+.mini-week { display: grid; grid-template-columns: repeat(7, 86px); gap: 4px; }
+.mini-day { display: flex; flex-direction: column; gap: 3px; }
+.mini-tile { font-size: 11px; line-height: 1.3; padding: 2px 6px; border-radius: 5px; border: 1px solid var(--border); background: var(--subtle); color: var(--muted);
+  opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-tile.on { background: var(--accent); border-color: var(--accent); color: #fff; opacity: 1; font-weight: 500; }
+:root[data-theme='dark'] .mini-tile.on { background: #1f6feb; border-color: #1f6feb; }
+.hours-list li { font-size: 13px; }
 .answers { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .answers h3 { margin-bottom: 8px; }
 .plain-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -442,3 +467,4 @@ a.shift-card:hover { border-color: var(--accent); }
 .messages-page table summary { cursor: pointer; font-weight: 500; }
 .messages-page table th[scope="row"] { text-align: left; font-weight: normal; }
 .settings-page .card, .messages-page .card { max-width: 760px; }
+.nowrap { white-space: nowrap; }

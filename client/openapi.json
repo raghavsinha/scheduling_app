@@ -11645,6 +11645,18 @@
                         "minimum": 0,
                         "maximum": 3
                       },
+                      "preferredNumShifts": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "reasons": {
                         "type": "array",
                         "items": {
@@ -11669,6 +11681,7 @@
                       "overlapping",
                       "eligible",
                       "score",
+                      "preferredNumShifts",
                       "reasons"
                     ],
                     "additionalProperties": false

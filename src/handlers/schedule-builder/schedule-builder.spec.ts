@@ -24,7 +24,16 @@ describe('Schedule builder',()=>{
    db.userAvailability.findFirst.mockResolvedValue(null);
    const candidates=await getAssignmentEligibility(db,{storeId:'store',assignmentId:'shift'});
    expect(candidates).toHaveLength(1);
-   expect(candidates[0]).toMatchObject({qualified:false,available:true,eligible:false,reasons:['NOT_QUALIFIED']});
+   expect(candidates[0]).toMatchObject({qualified:false,available:true,eligible:false,preferredNumShifts:null,reasons:['NOT_QUALIFIED']});
+ });
+ it('passes on how many shifts a week they asked for, for the builder panel',async()=>{
+   db.shiftAssignment.findFirst.mockResolvedValue({...assignment,scheduleDay:{...day,scheduleWeek:{id:'week',scheduleId:'schedule'}}} as any);
+   db.storeUser.findMany.mockResolvedValue([{storeId:'store',userId:'bob',userType:'EMPLOYEE',joinedAt:date,archivedAt:null,user:{id:'bob',name:'Bob',email:'bob@example.com',phoneNumber:null}}] as any);
+   db.storeUserWorkType.findMany.mockResolvedValue([{userId:'bob',workTypeId:'tea'}] as any);
+   db.shiftAssignment.findMany.mockResolvedValue([]);
+   db.userAvailability.findFirst.mockResolvedValue({preferredNumShifts:3,unavailableDates:[],dayAvailability:[],shiftPreferences:[],availabilityPeriod:{entryMode:'SHIFT'}} as any);
+   const [bob]=await getAssignmentEligibility(db,{storeId:'store',assignmentId:'shift'});
+   expect(bob.preferredNumShifts).toBe(3);
  });
  it('returns an unfilled-assignment error',async()=>{
    db.schedule.findFirst.mockResolvedValue({id:'schedule',storeId:'store',weeks:[{days:[{...day,assignments:[{...assignment,userId:null}]}]}]} as any);

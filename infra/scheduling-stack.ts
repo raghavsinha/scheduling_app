@@ -21,6 +21,7 @@ import { Queue, QueueEncryption } from 'aws-cdk-lib/aws-sqs';
 import { SqsEventSource } from 'aws-cdk-lib/aws-lambda-event-sources';
 import { EmailIdentity, Identity } from 'aws-cdk-lib/aws-ses';
 import { AllowedMethods, CachePolicy, Distribution, PriceClass, ViewerProtocolPolicy } from 'aws-cdk-lib/aws-cloudfront';
+import { Certificate } from 'aws-cdk-lib/aws-certificatemanager';
 import { S3BucketOrigin } from 'aws-cdk-lib/aws-cloudfront-origins';
 import { BucketDeployment, CacheControl, Source } from 'aws-cdk-lib/aws-s3-deployment';
 
@@ -37,11 +38,18 @@ export interface SchedulingStackProps extends StackProps {
   /** Browser origins allowed to call the API (CORS). Defaults to the local Vite dev server. */
   allowedOrigins?: string[];
   /**
-   * Sender address for alert emails; defaults to alertEmail. SES must verify it (CDK creates the
-   * identity; SES emails a confirmation link). While the account is in the SES sandbox, mail only
-   * reaches verified addresses: request production access before real staff use it.
+   * Sender of alert emails ("Name <address>" or an address); defaults to alertEmail. When set, its
+   * domain must already be verified in SES (with DKIM records in its DNS); CDK doesn't create it.
+   * When it defaults to alertEmail, CDK creates that address's identity and SES emails a
+   * confirmation link. While the account is in the SES sandbox, mail only reaches verified addresses.
    */
   emailFrom?: string;
+  /**
+   * The site's own address, e.g. app.example.com, with an ISSUED ACM certificate for it in
+   * us-east-1. Point the name's DNS (a CNAME) at the distribution's domain (the WebUrl output).
+   * The CloudFront address keeps working too.
+   */
+  webDomain?: { name: string; certificateArn: string };
   /**
    * Turns the email sidecar off (no queue, sender, SES identity or alarm). In-app notifications are
    * unaffected; their emails are simply never sent. Defaults to on when a sender address exists.
@@ -149,6 +157,7 @@ export class SchedulingStack extends Stack {
     const web = new Distribution(this, 'WebDistribution', {
       comment: 'Scheduling app web frontend',
       defaultRootObject: 'index.html',
+      ...(props.webDomain ? { domainNames: [props.webDomain.name], certificate: Certificate.fromCertificateArn(this, 'WebCertificate', props.webDomain.certificateArn) } : {}),
       priceClass: PriceClass.PRICE_CLASS_100, // North America and Europe edges: cheapest
       defaultBehavior: {
         origin: S3BucketOrigin.withOriginAccessControl(webBucket),
@@ -160,9 +169,12 @@ export class SchedulingStack extends Stack {
       errorResponses: [403, 404].map((httpStatus) => ({ httpStatus, responseHttpStatus: 200, responsePagePath: '/index.html', ttl: Duration.seconds(0) })),
     });
     const webUrl = `https://${web.distributionDomainName}`;
+    // The address people use: the site's own domain when there is one.
+    const siteUrl = props.webDomain ? `https://${props.webDomain.name}` : webUrl;
+    apiFunction.addEnvironment('APP_URL', siteUrl); // links in alert emails
 
     const api = new HttpApi(this, 'Api', { apiName: 'scheduling-app', defaultAuthorizer: authorizer, corsPreflight: {
-      allowOrigins: [...(props.allowedOrigins ?? ['http://localhost:5173']), webUrl],
+      allowOrigins: [...(props.allowedOrigins ?? ['http://localhost:5173']), webUrl, ...(siteUrl !== webUrl ? [siteUrl] : [])],
       allowHeaders: ['authorization', 'content-type'],
       allowMethods: [CorsHttpMethod.ANY],
       maxAge: Duration.days(1),
@@ -233,7 +245,9 @@ export class SchedulingStack extends Stack {
       alertQueue.grantSendMessages(apiFunction);
       apiFunction.addEnvironment('ALERT_QUEUE_URL', alertQueue.queueUrl);
 
-      new EmailIdentity(this, 'AlertSender', { identity: Identity.email(emailFrom) });
+      // CDK creates only the alert address's identity, and keeps it when a domain sender (emailFrom, verified in SES
+      // with DNS records outside this stack) takes over, so switching senders deletes nothing.
+      if (props.alertEmail) new EmailIdentity(this, 'AlertSender', { identity: Identity.email(props.alertEmail) });
       const senderFunction = new NodejsFunction(this, 'AlertSenderFunction', {
         ...lambdaDefaults('AlertSender'),
         description: 'Sends alert emails from the queue through SES',
@@ -281,6 +295,7 @@ export class SchedulingStack extends Stack {
 
     // ---- Outputs (the frontend needs the first three) -------------------------------------------
     new CfnOutput(this, 'WebUrl', { value: webUrl });
+    new CfnOutput(this, 'SiteUrl', { value: siteUrl });
     new CfnOutput(this, 'ApiUrl', { value: api.apiEndpoint });
     new CfnOutput(this, 'UserPoolId', { value: userPool.userPoolId });
     new CfnOutput(this, 'UserPoolClientId', { value: webClient.userPoolClientId });

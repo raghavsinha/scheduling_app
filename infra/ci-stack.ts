@@ -2,7 +2,7 @@ import { CfnOutput, Duration, Stack, StackProps } from 'aws-cdk-lib';
 import { Construct } from 'constructs';
 import { Effect, OidcProviderNative, PolicyStatement, Role, WebIdentityPrincipal } from 'aws-cdk-lib/aws-iam';
 import { SchedulingStack } from './scheduling-stack';
-import { PARAMETERS } from './secrets';
+import { OPTIONAL_PARAMETERS, PARAMETERS } from './secrets';
 
 /** A GitHub repository, with the numeric IDs its OIDC tokens carry. */
 export interface GitHubRepository {
@@ -65,7 +65,7 @@ export class CiStack extends Stack {
       // Read (never write) the deploy secrets: Neon URLs and the alert email. Only an admin can change them.
       new PolicyStatement({
         actions: ['ssm:GetParameters'],
-        resources: Object.values(PARAMETERS).map(name => this.formatArn({ service: 'ssm', resource: 'parameter', resourceName: name.slice(1) })),
+        resources: [...Object.values(PARAMETERS), ...Object.values(OPTIONAL_PARAMETERS)].map(name => this.formatArn({ service: 'ssm', resource: 'parameter', resourceName: name.slice(1) })),
       }),
       new PolicyStatement({ effect: Effect.ALLOW, actions: ['kms:Decrypt'], resources: ['*'], conditions: ssmVia }),
       // Find the stack outputs (backup function name for the pre-deploy backup).

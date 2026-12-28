@@ -16,7 +16,11 @@ const tags = { project: 'scheduling-app' };
 const allowedOrigins = process.env.ALLOWED_ORIGINS?.split(',').map(o => o.trim()).filter(Boolean);
 // EMAIL_ALERTS=off turns off alert emails (in-app notifications stay); they are on by default.
 const emailAlerts = process.env.EMAIL_ALERTS !== 'off';
-const scheduling = new SchedulingStack(app, 'SchedulingApp', { env, tags, alertEmail: process.env.ALERT_EMAIL || undefined, allowedOrigins, emailAlerts });
+// WEB_DOMAIN + WEB_CERTIFICATE_ARN: the site's own address; EMAIL_FROM: the alert sender. All optional (see infra/secrets.ts).
+const webDomain = process.env.WEB_DOMAIN && process.env.WEB_CERTIFICATE_ARN ? { name: process.env.WEB_DOMAIN, certificateArn: process.env.WEB_CERTIFICATE_ARN } : undefined;
+const scheduling = new SchedulingStack(app, 'SchedulingApp', {
+  env, tags, alertEmail: process.env.ALERT_EMAIL || undefined, allowedOrigins, emailAlerts, webDomain, emailFrom: process.env.EMAIL_FROM || undefined,
+});
 
 // GitHub Actions' deploy role. Deployed by hand (npx cdk deploy SchedulingAppCi), never by CI.
 new CiStack(app, 'SchedulingAppCi', { env, tags, repository: { owner: 'raghavsinha', ownerId: 55924032, name: 'scheduling_app', id: 1383488339 }, environment: 'production', app: scheduling });

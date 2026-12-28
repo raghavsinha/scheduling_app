@@ -38,7 +38,7 @@ async function main() {
   run('Migrate Neon (direct endpoint)', ['prisma', 'migrate', 'deploy'],
     { ...process.env, DATABASE_URL: secrets.pooledUrl, DIRECT_DATABASE_URL: secrets.directUrl });
   run('CDK deploy', ['cdk', 'deploy', 'SchedulingApp', '--outputs-file', 'cdk-outputs.json', ...process.argv.slice(2)],
-    { ...process.env, ALERT_EMAIL: secrets.alertEmail });
+    { ...process.env, ALERT_EMAIL: secrets.alertEmail, WEB_DOMAIN: secrets.webDomain ?? '', WEB_CERTIFICATE_ARN: secrets.webCertificateArn ?? '', EMAIL_FROM: secrets.emailFrom ?? '' });
 }
 
 main().catch((error) => { console.error(`\nDeploy failed: ${error.message ?? error}`); process.exitCode = 1; });

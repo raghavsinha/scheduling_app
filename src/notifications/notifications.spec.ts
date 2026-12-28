@@ -44,7 +44,8 @@ describe('notify', () => {
 });
 
 describe('email outbox', () => {
-  const rows = [{ id: 'n1', title: 'Cover request', body: 'Please', email: 'a@example.test', store_name: 'Tea', reply_to: 'boss@example.test' }];
+  const rows = [{ id: 'n1', title: 'Cover request', body: 'Please', email: 'a@example.test', store_id: 's1', store_name: 'Tea', reply_to: 'boss@example.test' }];
+  afterEach(() => { delete process.env.APP_URL; });
   it('queues claimed notifications as ready-to-send emails', async () => {
     const db = createMockDatabase();
     db.$transaction.mockImplementation((async (cb: any) => cb(db)) as any);
@@ -52,6 +53,15 @@ describe('email outbox', () => {
     const queue = { enqueue: jest.fn().mockResolvedValue(undefined) };
     expect(await flushEmails(db, queue)).toBe(1);
     expect(queue.enqueue).toHaveBeenCalledWith([expect.objectContaining({ notificationId: 'n1', to: 'a@example.test', subject: 'Cover request · Tea', replyTo: 'boss@example.test' })]);
+  });
+  it('links to the notifications page when the app address is known', async () => {
+    process.env.APP_URL = 'https://app.example.test/';
+    const db = createMockDatabase();
+    db.$transaction.mockImplementation((async (cb: any) => cb(db)) as any);
+    db.$queryRaw.mockResolvedValue(rows as any);
+    const queue = { enqueue: jest.fn().mockResolvedValue(undefined) };
+    await flushEmails(db, queue);
+    expect(queue.enqueue.mock.calls[0][0][0].text).toBe('Please\n\n--\nTea, via the scheduling app. This is also in your notifications in the app: https://app.example.test/stores/s1/notifications');
   });
   it('fails the transaction (rows stay PENDING) when the queue refuses', async () => {
     const db = createMockDatabase();

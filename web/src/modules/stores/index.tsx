@@ -5,7 +5,7 @@ import { StoresPage } from './StoresPage';
 export const storesModule: AppModule = {
   id: 'stores',
   routes: [
-    { path: '/', element: <StoresPage skipIfOne /> },
+    { path: '/', element: <StoresPage /> },
     { path: '/stores', element: <StoresPage /> },
   ],
 };

@@ -97,7 +97,59 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            user: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                email: string;
+                                phoneNumber: string | null;
+                                /** Format: date-time */
+                                createdAt: string;
+                            };
+                            memberships: {
+                                store: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    /** Format: uuid */
+                                    ownerUserId: string;
+                                    /** Format: date-time */
+                                    createdAt: string;
+                                    timeZone: string;
+                                    coverApprovalRequired: boolean;
+                                };
+                                /** @enum {string} */
+                                userType: "ADMIN" | "EMPLOYEE";
+                                /** Format: date-time */
+                                joinedAt: string;
+                            }[];
+                        };
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/stores": {

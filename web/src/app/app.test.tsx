@@ -30,9 +30,10 @@ describe('module registry', () => {
 });
 
 describe('app shell', () => {
-  it('shows the sign-in screen until signed in, then opens the only store at its home page', async () => {
+  it('shows the sign-in screen until signed in, then the store list (even with one), then the store at its home page', async () => {
     start('/', { 'GET /me': me('EMPLOYEE') }, { signedIn: false });
     await userEvent.click(await screen.findByRole('button', { name: 'Fake sign in' }));
+    await userEvent.click(await screen.findByRole('link', { name: /Employee$/ }));
     expect(await screen.findByText('Shifts page')).toBeInTheDocument();
     expect(window.location.pathname).toBe(`/stores/${STORE}/shifts`);
     expect(screen.queryByRole('link', { name: 'Team' })).not.toBeInTheDocument();

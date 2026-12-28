@@ -23,12 +23,12 @@ function bobsWeek() {
 
 describe('the bell (SH-13)', () => {
   it('shows how many unread notifications I have, from any page in the store', async () => {
-    startApp({ state: bobsWeek(), signedInAs: 'bob@example.com' });
+    startApp({ state: bobsWeek(), signedInAs: 'bob@example.com', path: `/stores/${IDS.teaShop}` });
     expect(await bell(3)).toBeInTheDocument();
   });
 
   it('takes me to my notifications, newest first', async () => {
-    const { user } = startApp({ state: bobsWeek(), signedInAs: 'bob@example.com' });
+    const { user } = startApp({ state: bobsWeek(), signedInAs: 'bob@example.com', path: `/stores/${IDS.teaShop}` });
     await user.click(await bell(3));
     await screen.findByRole('heading', { name: 'Notifications' });
     const titles = (await screen.findAllByRole('button', { expanded: false })).map((b) => b.textContent);
@@ -92,7 +92,7 @@ describe('whose notifications (SH-13)', () => {
 
 describe("an employee catching up after a few days away (SH-13, EM-31, EM-32, EM-33)", () => {
   it('reads the schedule, deals with the rest, and ends with a clean slate', async () => {
-    const { user, state } = startApp({ state: bobsWeek(), signedInAs: 'bob@example.com' });
+    const { user, state } = startApp({ state: bobsWeek(), signedInAs: 'bob@example.com', path: `/stores/${IDS.teaShop}` });
     expect((await topBar()).getByText(SEED_STORE)).toBeInTheDocument();
 
     await user.click(await bell(3));

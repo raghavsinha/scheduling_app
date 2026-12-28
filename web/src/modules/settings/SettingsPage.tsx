@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useStore } from '@/app/store';
@@ -7,7 +7,8 @@ import { errorMessage } from '@/lib/api';
 import { formatLongDay } from '@/lib/dates';
 import { Banner, Button, Card, Field, Modal, PageHeader, Select, TextInput } from '@/ui';
 import { scheduleSpan, useSchedules } from '@/modules/schedules/api';
-import { useSettingsActions } from './api';
+import { useProfileActions, useSettingsActions } from './api';
+import { useMe } from '@/app/me';
 
 /** Every zone the browser knows, with the store's own first if it's somehow missing. */
 const zones = (current: string) => {
@@ -15,16 +16,45 @@ const zones = (current: string) => {
   return all.includes(current) ? all : [current, ...all];
 };
 
-/** Screen 13: the store's name and time zone, cover approval, archiving old schedules, deleting the store. */
+/** Screen 13: your own name, then for admins the store's name and time zone, cover approval, archiving old schedules, deleting the store. */
 export function SettingsPage() {
+  const { isAdmin } = useStore();
   return (
     <div className="stack settings-page">
-      <PageHeader title="Store settings" />
-      <StoreDetails />
-      <CoverApproval />
-      <ArchiveOld />
-      <DeleteStore />
+      <PageHeader title="Settings" />
+      <YourName />
+      {isAdmin && <>
+        <StoreDetails />
+        <CoverApproval />
+        <ArchiveOld />
+        <DeleteStore />
+      </>}
     </div>
+  );
+}
+
+/** Only the person themselves can change their name. It's one account, so it changes in every store. */
+function YourName() {
+  const me = useMe();
+  const { rename } = useProfileActions();
+  const current = me.data?.user.name ?? '';
+  const [name, setName] = useState(current);
+  const [saved, setSaved] = useState(false);
+  useEffect(() => setName(current), [current]);
+  const changed = name.trim() !== '' && name.trim() !== current;
+  return (
+    <Card title="Your name">
+      <form className="stack" onSubmit={(e) => { e.preventDefault(); rename.mutate(name.trim(), { onSuccess: () => setSaved(true) }); }}>
+        <Field label="Name" hint="This changes your name in every store you belong to, not just this one.">
+          <TextInput value={name} maxLength={200} onChange={(e) => { setName(e.target.value); setSaved(false); }} />
+        </Field>
+        {rename.error && <Banner tone="error">{errorMessage(rename.error)}</Banner>}
+        <div className="row">
+          <Button type="submit" variant="primary" disabled={!changed || rename.isPending}>Save name</Button>
+          {saved && !changed && <span role="status" className="small">Saved. Everyone sees the new name in all your stores.</span>}
+        </div>
+      </form>
+    </Card>
   );
 }
 

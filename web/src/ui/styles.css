@@ -19,6 +19,63 @@
   --sidebar: 232px;
 }
 
+/* Dark theme: the same tokens, swapped. ThemeToggle sets data-theme on <html>. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --text: #e6edf3;
+  --muted: #9198a1;
+  --border: #3d444d;
+  --surface: #151b23;
+  --subtle: #0d1117;
+  --accent: #4493f8;
+  --accent-strong: #9ecbff;
+  --accent-soft: #10284d;
+  --warn-text: #e3b341;
+  --warn-soft: #3a2d08;
+  --danger: #f85149;
+  --ok-text: #56d364;
+  --ok-soft: #10341d;
+}
+:root[data-theme='dark'] .btn.primary { background: #1f6feb; border-color: #1f6feb; }
+:root[data-theme='dark'] .btn.primary:hover:not(:disabled) { background: #1a5fcc; }
+:root[data-theme='dark'] .banner.error { background: #3d1519; }
+:root[data-theme='dark'] .tile { color: #1f2328; } /* work-type tiles keep their light pastels */
+:root[data-theme='dark'] .day:disabled { color: #59616b; }
+:root[data-theme='dark'] .day[aria-pressed='true'] { background: #4a1d1f; border-color: #f85149; color: #ffb3ad; }
+:root[data-theme='dark'] .ok-tick, :root[data-theme='dark'] .good-text { color: var(--ok-text); }
+:root[data-theme='dark'] .warn-box { background: var(--warn-soft); color: var(--warn-text); }
+:root[data-theme='dark'] .star, :root[data-theme='dark'] .warn-text { color: var(--warn-text); }
+:root[data-theme='dark'] .error-text, :root[data-theme='dark'] .danger-text { color: var(--danger); }
+:root[data-theme='dark'] .week-tab.on, :root[data-theme='dark'] .tabs-seg [role='tab'][aria-selected='true'] { background: var(--accent-soft); color: var(--accent-strong); }
+:root[data-theme='dark'] .week-tab.on button { color: var(--accent-strong); }
+:root[data-theme='dark'] .week-tab.on .week-x { color: var(--accent-strong); opacity: .7; }
+:root[data-theme='dark'] .modal-backdrop { background: rgba(1, 4, 9, 0.7); }
+
+/* Switching themes: a circle grows from the toggle (View Transitions), or the colours fade where that's unsupported. */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-new(root) { animation: theme-reveal 500ms ease-in-out; }
+@keyframes theme-reveal {
+  from { clip-path: circle(0 at var(--theme-x) var(--theme-y)); }
+  to { clip-path: circle(var(--theme-r) at var(--theme-x) var(--theme-y)); }
+}
+.theme-fade, .theme-fade * { transition: background-color 500ms ease, color 500ms ease, border-color 500ms ease !important; }
+
+/* The toggle: a sun whose rays fold away as a shadow bites it into a moon. */
+.theme-toggle { display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid var(--border);
+  border-radius: 999px; background: var(--surface); color: var(--text); cursor: pointer; }
+.theme-toggle:hover { background: var(--subtle); }
+.theme-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.theme-toggle[aria-disabled='true'] { cursor: progress; }
+.theme-icon * { transform-box: fill-box; transform-origin: center; transition: transform 500ms cubic-bezier(.5, 1.4, .6, 1), opacity 300ms ease; }
+.theme-icon .theme-bite { transform-box: view-box; transform-origin: 0 0; }
+:root[data-theme='dark'] .theme-core { transform: scale(1.75); }
+:root[data-theme='dark'] .theme-bite { transform: translate(-14px, 2px); }
+:root[data-theme='dark'] .theme-rays { transform: rotate(90deg) scale(.4); opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .theme-icon * { transition: none; }
+  ::view-transition-new(root) { animation: none; }
+}
+
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; }
 body { margin: 0; font: 15px/1.45 var(--font); color: var(--text); background: var(--subtle); }
@@ -53,7 +110,7 @@ p { margin: 0; }
 .btn.link { border: 0; background: none; color: var(--accent); padding: 0; min-height: 0; }
 
 .field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500; }
-.input { font: inherit; font-weight: 400; border: 1px solid var(--border); border-radius: var(--radius); padding: 7px 10px; background: var(--surface); min-height: 36px; width: 100%; }
+.input { font: inherit; font-weight: 400; color: inherit; border: 1px solid var(--border); border-radius: var(--radius); padding: 7px 10px; background: var(--surface); min-height: 36px; width: 100%; }
 .input:focus, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .badge { display: inline-block; font-size: 12px; font-weight: 500; padding: 1px 8px; border-radius: 999px; background: var(--subtle); border: 1px solid var(--border); color: var(--muted); }

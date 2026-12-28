@@ -4,7 +4,7 @@
  * and David are employees; everyone but Carol is qualified as a Teamaker).
  */
 import { screen, waitFor, within } from '@testing-library/react';
-import { signIn, startApp } from '@/test/flow';
+import { signInTo, startApp } from '@/test/flow';
 import { IDS, seedState, SEED_STORE } from '@/test/backend/seed';
 import { addUser } from '@/test/backend/scenarios';
 
@@ -171,7 +171,7 @@ describe('a new hire, start to finish (AD-04, AD-08, SH-02)', () => {
     await waitFor(async () => expect(within(await row('Erin Walsh')).getByText('Teamaker')).toBeInTheDocument());
 
     await user.click(screen.getAllByRole('button', { name: 'Sign out' })[0]);
-    await signIn(user, 'erin@example.com');
+    await signInTo(user, 'erin@example.com');
     await waitFor(() => expect(window.location.pathname).toBe(`/stores/${IDS.teaShop}/shifts`)); // employees' home
     expect(screen.queryByRole('link', { name: 'Team' })).not.toBeInTheDocument();
   });

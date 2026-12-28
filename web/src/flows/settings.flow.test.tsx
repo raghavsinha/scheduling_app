@@ -39,10 +39,14 @@ describe('the store (AD-01a, SH-08)', () => {
     await waitFor(() => expect(state.stores[0]).toMatchObject({ name: SEED_STORE, timeZone: 'Europe/London' }));
   });
 
-  it("isn't open to employees", async () => {
+  it('shows employees only their own name, not the store settings', async () => {
     startApp({ signedInAs: 'bob@example.com', path: settings });
-    expect(await screen.findByText('Only store admins can open this page.')).toBeInTheDocument();
-    expect(within(screen.getByRole('navigation', { name: 'Main' })).queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument();
+    expect(await card('Your name')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Store' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Covers and swaps' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Delete store' })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Settings' })).toBeInTheDocument(); // under Me
   });
 });
 
@@ -97,7 +101,8 @@ describe('deleting the store (AD-02)', () => {
     expect(ask).toHaveTextContent('Delete Pop-up?');
     await user.click(within(ask).getByRole('button', { name: 'Delete store' }));
     await waitFor(() => expect(state.stores.map((s) => s.name)).toEqual([SEED_STORE]));
-    expect(await (await topBar()).findByText(SEED_STORE)).toBeInTheDocument(); // one store left, so straight in
+    expect(await screen.findByRole('heading', { name: 'Your stores' })).toBeInTheDocument();
+    expect(screen.queryByText('Pop-up')).not.toBeInTheDocument();
   });
 
   it("isn't offered to admins who don't own the store", async () => {
@@ -106,5 +111,31 @@ describe('deleting the store (AD-02)', () => {
     startApp({ state, signedInAs: 'bob@example.com', path: settings });
     await card('Delete store');
     expect(screen.queryByRole('button', { name: 'Delete this store' })).not.toBeInTheDocument();
+  });
+});
+
+describe('your name (SH-04)', () => {
+  it('lets anyone change their own name, and it changes in every store they belong to', async () => {
+    const state = seedState();
+    const bobs = addStore(state, "Bob's Bubble Tea", [[IDS.bob, 'ADMIN']]);
+    const { user } = startApp({ state, signedInAs: 'bob@example.com', path: settings }); // an employee here
+    const yours = await card('Your name');
+    expect(yours.getByText('This changes your name in every store you belong to, not just this one.')).toBeInTheDocument();
+    const field = yours.getByLabelText(/^Name/);
+    expect(field).toHaveValue('Bob Martinez');
+    expect(yours.getByRole('button', { name: 'Save name' })).toBeDisabled(); // nothing changed yet
+
+    await user.clear(field);
+    expect(yours.getByRole('button', { name: 'Save name' })).toBeDisabled(); // a name is required
+    await user.type(field, 'Robert Martinez');
+    await user.click(yours.getByRole('button', { name: 'Save name' }));
+    expect(await yours.findByRole('status')).toHaveTextContent('Saved.');
+    expect(state.users.find((u) => u.id === IDS.bob)!.name).toBe('Robert Martinez');
+
+    // The other store, where he's an admin, shows it too: one account.
+    await user.selectOptions(await (await topBar()).findByRole('combobox', { name: 'Store' }), "Bob's Bubble Tea");
+    await waitFor(() => expect(window.location.pathname).toMatch(new RegExp(`^/stores/${bobs.id}`)));
+    await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Team' }));
+    expect(await screen.findByText('Robert Martinez')).toBeInTheDocument();
   });
 });

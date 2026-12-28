@@ -24,3 +24,15 @@ export function useSettingsActions() {
     remove: useMutation({ mutationFn: () => unwrap(api.DELETE('/stores/{storeId}', path)) }),
   };
 }
+
+/** The caller's own name (PATCH /me). Names show on every screen, so everything is refetched. */
+export function useProfileActions() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return {
+    rename: useMutation({
+      mutationFn: (name: string) => unwrap(api.PATCH('/me', { body: { name } })),
+      onSuccess: (me) => { queryClient.setQueryData(['me'], me); return queryClient.invalidateQueries(); },
+    }),
+  };
+}

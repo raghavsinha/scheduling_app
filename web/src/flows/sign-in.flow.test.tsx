@@ -4,7 +4,7 @@
  * Stories: SH-01, SH-02, SH-03, SH-05 (USER_STORIES.md). Data: the seed; seed people's password is SEED_PASSWORD.
  */
 import { screen, waitFor } from '@testing-library/react';
-import { startApp, topBar } from '@/test/flow';
+import { openStore, startApp, topBar } from '@/test/flow';
 import { SEED_PASSWORD } from '@/test/cognito';
 import { IDS, SEED_STORE, seedState } from '@/test/backend/seed';
 import { addUser } from '@/test/backend/scenarios';
@@ -35,6 +35,7 @@ describe('signing in with a password (SH-01)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Incorrect username or password.');
 
     await signIn(user, 'Bob@Example.com', SEED_PASSWORD); // email case doesn't matter
+    await openStore(user); // from Your stores, which follows signing in
     await inStore(IDS.teaShop);
     expect((await topBar()).getByText(SEED_STORE)).toBeInTheDocument();
   });
@@ -42,7 +43,7 @@ describe('signing in with a password (SH-01)', () => {
   it('signs out back to the sign-in screen', async () => {
     const { user } = startApp({ cognito: true });
     await signIn(user, 'bob@example.com', SEED_PASSWORD);
-    await user.click((await topBar()).getByRole('button', { name: 'Sign out' }));
+    await press(user, 'Sign out'); // the store list has its own
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
   });
 });
@@ -107,6 +108,7 @@ describe('creating an account (SH-03, SH-02)', () => {
     await fill(user, /^Code/, cognito.lastCode('erin@example.com'));
     await press(user, 'Confirm');
 
+    await openStore(user); // from Your stores, which follows signing in
     await inStore(IDS.teaShop);
     expect(state.users.filter((u) => u.email === 'erin@example.com')).toHaveLength(1); // no duplicate person
   });
@@ -151,6 +153,7 @@ describe('getting back in (SH-05)', () => {
     await fill(user, /^Code/, cognito.lastCode('bob@example.com'));
     await newPassword(user, /^New password/, 'bobsnewpassword1');
     await press(user, 'Change password');
+    await openStore(user); // from Your stores, which follows signing in
     await inStore(IDS.teaShop);
     expect(cognito.pool.get('bob@example.com')!.password).toBe('bobsnewpassword1');
   });

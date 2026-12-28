@@ -7,7 +7,7 @@ import { apiGatewayClaims, CognitoClaims, cognitoActor } from './cognito';
 const SUB = 'cognito-sub-1';
 const warn = jest.fn();
 const request = { log: { warn } } as unknown as FastifyRequest;
-const row = (id: string, email = 'bob@example.com', name = 'Bob', phoneNumber: string | null = null) => ({ id, email, name, phoneNumber }) as any;
+const row = (id: string, email = 'bob@example.com', phoneNumber: string | null = null) => ({ id, email, phoneNumber }) as any;
 const p2002 = () => new Prisma.PrismaClientKnownRequestError('Unique constraint failed', { code: 'P2002', clientVersion: 'test' });
 
 describe('cognitoActor', () => {
@@ -33,20 +33,20 @@ describe('cognitoActor', () => {
   it('maps a known sub to its user without writing when the profile matches', async () => {
     db.user.findUnique.mockResolvedValue(row('user-1'));
     expect(await resolve({ sub: SUB, email: 'Bob@example.com', email_verified: 'true', name: 'Bob' })).toEqual({ userId: 'user-1' });
-    expect(db.user.findUnique).toHaveBeenCalledWith({ where: { cognitoSub: SUB }, select: { id: true, email: true, name: true, phoneNumber: true } });
+    expect(db.user.findUnique).toHaveBeenCalledWith({ where: { cognitoSub: SUB }, select: { id: true, email: true, phoneNumber: true } });
     expect(db.user.updateMany).not.toHaveBeenCalled();
     expect(db.user.create).not.toHaveBeenCalled();
     expect(db.user.update).not.toHaveBeenCalled();
   });
 
-  it('syncs a changed name and verified email from Cognito', async () => {
+  it("syncs a changed verified email from Cognito, but not the token's name: the app owns it once linked", async () => {
     db.user.findUnique.mockResolvedValue(row('user-1'));
     await resolve({ sub: SUB, email: 'Robert@Example.com', email_verified: 'true', name: 'Robert M' });
-    expect(db.user.update).toHaveBeenCalledWith({ where: { id: 'user-1' }, data: { email: 'robert@example.com', name: 'Robert M' } });
+    expect(db.user.update).toHaveBeenCalledWith({ where: { id: 'user-1' }, data: { email: 'robert@example.com' } });
   });
 
   it('syncs a changed phone number, and leaves it alone when the token has none', async () => {
-    db.user.findUnique.mockResolvedValue(row('user-1', 'bob@example.com', 'Bob', '+15550100'));
+    db.user.findUnique.mockResolvedValue(row('user-1', 'bob@example.com', '+15550100'));
     await resolve({ sub: SUB, email: 'bob@example.com', email_verified: 'true', name: 'Bob', phone_number: '+15550199' });
     expect(db.user.update).toHaveBeenCalledWith({ where: { id: 'user-1' }, data: { phoneNumber: '+15550199' } });
     db.user.update.mockClear();
@@ -54,20 +54,17 @@ describe('cognitoActor', () => {
     expect(db.user.update).not.toHaveBeenCalled();
   });
 
-  it('syncs the name but not an unverified email, and keeps the name when the token has none', async () => {
+  it('never syncs an unverified email', async () => {
     db.user.findUnique.mockResolvedValue(row('user-1'));
     await resolve({ sub: SUB, email: 'pending@example.com', email_verified: 'false', given_name: 'Rob' });
-    expect(db.user.update).toHaveBeenCalledWith({ where: { id: 'user-1' }, data: { name: 'Rob' } });
-    db.user.update.mockClear();
-    await resolve({ sub: SUB, email: 'pending@example.com', email_verified: 'false' });
     expect(db.user.update).not.toHaveBeenCalled();
   });
 
-  it('keeps the old email, still syncs the name, when the new email belongs to another row', async () => {
+  it('keeps the old email, still syncs the phone number, when the new email belongs to another row', async () => {
     db.user.findUnique.mockResolvedValue(row('user-1'));
     db.user.update.mockRejectedValueOnce(p2002()).mockResolvedValueOnce({} as any);
-    expect(await resolve({ sub: SUB, email: 'carol@example.com', email_verified: 'true', name: 'Robert' })).toEqual({ userId: 'user-1' });
-    expect(db.user.update).toHaveBeenLastCalledWith({ where: { id: 'user-1' }, data: { name: 'Robert' } });
+    expect(await resolve({ sub: SUB, email: 'carol@example.com', email_verified: 'true', phone_number: '+15550199' })).toEqual({ userId: 'user-1' });
+    expect(db.user.update).toHaveBeenLastCalledWith({ where: { id: 'user-1' }, data: { phoneNumber: '+15550199' } });
     expect(warn).toHaveBeenCalled();
   });
 
@@ -82,17 +79,17 @@ describe('cognitoActor', () => {
   });
 
   it('links an invited row by lowercased verified email on first sign-in', async () => {
-    db.user.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(row('invited', 'bob@example.com', 'Name the admin typed'));
+    db.user.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(row('invited', 'bob@example.com'));
     db.user.updateMany.mockResolvedValue({ count: 1 });
     expect(await resolve({ sub: SUB, email: ' Bob@Example.com', email_verified: 'true', name: 'Bob Martinez' })).toEqual({ userId: 'invited' });
-    expect(db.user.updateMany).toHaveBeenCalledWith({ where: { email: 'bob@example.com', cognitoSub: null }, data: { cognitoSub: SUB } });
+    expect(db.user.updateMany).toHaveBeenCalledWith({ where: { email: 'bob@example.com', cognitoSub: null }, data: { cognitoSub: SUB, name: 'Bob Martinez' } });
     expect(db.user.create).not.toHaveBeenCalled();
-    // Cognito's name replaces the one the admin typed.
-    expect(db.user.update).toHaveBeenCalledWith({ where: { id: 'invited' }, data: { name: 'Bob Martinez' } });
+    // Cognito's name replaced the one the admin typed, in the link itself.
+    expect(db.user.update).not.toHaveBeenCalled();
   });
 
   it('creates a new user when nobody has the email, naming them from the claims', async () => {
-    db.user.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(row('new', 'owner@example.com', 'Ada Lovelace'));
+    db.user.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(row('new', 'owner@example.com'));
     db.user.updateMany.mockResolvedValue({ count: 0 });
     expect(await resolve({ sub: SUB, email: 'Owner@Example.com', email_verified: true, given_name: 'Ada', family_name: 'Lovelace' }))
       .toEqual({ userId: 'new' });

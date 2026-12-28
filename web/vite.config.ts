@@ -13,5 +13,6 @@ export default defineConfig({
   },
   // Local development: /api goes to the local API server (npm run dev in the repo root), so no CORS.
   server: { port: 5173, proxy: { '/api': { target: 'http://127.0.0.1:3000', rewrite: (p) => p.replace(/^\/api/, '') } } },
-  test: { environment: 'jsdom', globals: true, setupFiles: ['./src/test/setup.ts'], css: false },
+  // Journeys sign several people in and out; under a full parallel run they can pass 5 s.
+  test: { environment: 'jsdom', globals: true, setupFiles: ['./src/test/setup.ts'], css: false, testTimeout: 15_000 },
 });

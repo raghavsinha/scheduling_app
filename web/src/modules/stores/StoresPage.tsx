@@ -1,24 +1,24 @@
 import { useState } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useApi } from '@/services/context';
 import { useMe } from '@/app/me';
 import { useSignOut } from '@/app/session';
 import { unwrap, errorMessage } from '@/lib/api';
 import { Badge, Banner, Button, Card, Field, Loader, PageHeader, TextInput } from '@/ui';
+import { ThemeToggle } from '@/app/theme';
 
-/** The store picker and "create a store". With exactly one store, / goes straight into it. */
-export function StoresPage({ skipIfOne = false }: { skipIfOne?: boolean }) {
+/** The store picker and "create a store", the first thing after signing in (even with one store). */
+export function StoresPage() {
   const me = useMe();
   const signOut = useSignOut(); // the picker has no top bar, and someone with no store must still be able to leave
   return (
     <div className="center-screen">
       <Loader query={me}>
         {(data) => {
-          if (skipIfOne && data.memberships.length === 1) return <Navigate to={`/stores/${data.memberships[0].store.id}`} replace />;
           return (
             <div className="stack">
-              <PageHeader title="Your stores" subtitle={`Hi ${data.user.name.split(' ')[0]}. Pick a store to open.`} actions={<Button variant="link" onClick={signOut}>Sign out</Button>} />
+              <PageHeader title="Your stores" subtitle={`Hi ${data.user.name.split(' ')[0]}. Pick a store to open.`} actions={<div className="row"><ThemeToggle /><Button variant="link" onClick={signOut}>Sign out</Button></div>} />
               {data.memberships.length > 0 ? (
                 <ul className="list">
                   {data.memberships.map((m) => (

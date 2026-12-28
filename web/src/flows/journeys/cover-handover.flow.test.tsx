@@ -5,7 +5,7 @@
  * Stories: EM-11, EM-14, EM-19, EM-23, EM-21.
  */
 import { screen, waitFor, within } from '@testing-library/react';
-import { signIn, startApp, topBar } from '@/test/flow';
+import { signInTo, startApp, topBar } from '@/test/flow';
 import { IDS, seedState } from '@/test/backend/seed';
 import { addSchedule } from '@/test/backend/scenarios';
 
@@ -20,7 +20,7 @@ it('moves a shift from Bob to David once David accepts', async () => {
   const { user } = startApp({ state });
 
   // Bob asks David to cover his Monday.
-  await signIn(user, 'bob@example.com');
+  await signInTo(user, 'bob@example.com');
   await go(user, 'My shifts');
   await user.click(within(await monday()).getByRole('link'));
   await user.selectOptions(await screen.findByRole('combobox', { name: 'Ask' }), 'David Kim');
@@ -31,7 +31,7 @@ it('moves a shift from Bob to David once David accepts', async () => {
   await signOut(user);
 
   // David sees the ask on My shifts and accepts it.
-  await signIn(user, 'david@example.com');
+  await signInTo(user, 'david@example.com');
   await go(user, 'My shifts');
   await user.click(await screen.findByRole('link', { name: /Bob asked you to cover Mon 4 Mar/ }));
   await user.click(within(await screen.findByRole('listitem', { name: /^Bob asks you to cover/ })).getByRole('button', { name: 'Accept' }));
@@ -42,7 +42,7 @@ it('moves a shift from Bob to David once David accepts', async () => {
   await signOut(user);
 
   // Bob's Monday is gone, and Covers says who took it.
-  await signIn(user, 'bob@example.com');
+  await signInTo(user, 'bob@example.com');
   await go(user, 'My shifts');
   expect(await screen.findByText(/^No upcoming shifts\./)).toBeInTheDocument(); // Monday was his only one
   await go(user, 'Covers');

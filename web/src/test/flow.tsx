@@ -10,7 +10,7 @@ import { modules } from '@/app/modules';
 import { createDevAuth, DEV_AUTH_KEY } from '@/services/auth/dev';
 import { createApi } from '@/services/api';
 import { createFakeBackend } from './backend/server';
-import { seedState, type State } from './backend/seed';
+import { SEED_STORE, seedState, type State } from './backend/seed';
 import { createFakeCognito } from './cognito';
 
 class MemoryStorage implements Storage {
@@ -52,6 +52,18 @@ export async function signIn(user: ReturnType<typeof userEvent.setup>, email: st
   await user.clear(field);
   await user.type(field, email);
   await user.click(screen.getByRole('button', { name: 'Sign in' }));
+}
+
+/** Opens a store from the "Your stores" list that follows signing in. */
+export async function openStore(user: ReturnType<typeof userEvent.setup>, name = SEED_STORE) {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  await user.click(await screen.findByRole('link', { name: new RegExp(`^${escaped}\\s*(Admin|Employee)$`) }));
+}
+
+/** Signs in, then opens the store (the seed store unless named). */
+export async function signInTo(user: ReturnType<typeof userEvent.setup>, email: string, store = SEED_STORE) {
+  await signIn(user, email);
+  await openStore(user, store);
 }
 
 /** The store's top bar, once the store has loaded. */

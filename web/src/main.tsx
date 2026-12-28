@@ -6,6 +6,9 @@ import { loadConfig } from '@/config';
 import { createAuth } from '@/services/auth';
 import { createApi } from '@/services/api';
 import '@/ui/styles.css';
+import { applyInitialTheme } from '@/app/theme';
+
+applyInitialTheme();
 
 const root = createRoot(document.getElementById('root')!);
 loadConfig()

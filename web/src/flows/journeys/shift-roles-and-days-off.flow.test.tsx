@@ -6,7 +6,7 @@
  * Stories: AD-10, AD-13, AD-13a, AD-08, AD-21, EM-03, EM-02a, AD-26.
  */
 import { screen, within } from '@testing-library/react';
-import { signIn, startApp, topBar } from '@/test/flow';
+import { signInTo, startApp, topBar } from '@/test/flow';
 import { IDS } from '@/test/backend/seed';
 
 type User = ReturnType<typeof startApp>['user'];
@@ -18,7 +18,7 @@ it('limits a shift to Cashiers, so only Cashiers can pick it, and shows days off
   const { user, state } = startApp();
 
   // Alice adds a Cashier role, a Cashier-only Opening shift on Mondays, and makes Carol a Cashier.
-  await signIn(user, 'alice@example.com');
+  await signInTo(user, 'alice@example.com');
   await go(user, 'Setup');
   await user.type(await screen.findByLabelText('Name'), 'Cashier');
   await press(user, 'Add work type');
@@ -46,7 +46,7 @@ it('limits a shift to Cashiers, so only Cashiers can pick it, and shows days off
   await signOut(user);
 
   // Carol sees only Opening, picks it, and can't work on the Friday.
-  await signIn(user, 'carol@example.com');
+  await signInTo(user, 'carol@example.com');
   await user.click(await screen.findByRole('link', { name: /Availability is open/ })); // from My shifts, their home
   await user.click(await screen.findByRole('button', { name: 'Opening on Monday, 07:00 to 10:00' }));
   expect(screen.queryByRole('button', { name: /^Morning/ })).not.toBeInTheDocument();
@@ -56,14 +56,14 @@ it('limits a shift to Cashiers, so only Cashiers can pick it, and shows days off
   await signOut(user);
 
   // Bob, a Teamaker, sees Morning but never Opening.
-  await signIn(user, 'bob@example.com');
+  await signInTo(user, 'bob@example.com');
   await go(user, 'My availability'); // already answered, so no nudge
   expect(await screen.findByRole('button', { name: 'Morning on Monday, 10:00 to 14:00' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /^Opening/ })).not.toBeInTheDocument();
   await signOut(user);
 
   // Alice sees Carol's pick and her day off.
-  await signIn(user, 'alice@example.com');
+  await signInTo(user, 'alice@example.com');
   await go(user, 'Availability');
   const submitted = await screen.findByRole('region', { name: 'Submitted' });
   expect(await within(submitted).findByText(/no preference on how many · 1 shift picked · 1 day off/)).toBeInTheDocument();

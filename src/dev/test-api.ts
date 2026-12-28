@@ -81,6 +81,15 @@ async function main() {
   const me = await req('me: user and memberships', 200, 'GET', '/me', bob);
   assert(me.user.id === bob && me.memberships.some((m: any) => m.store.name === 'Sample Tea Shop' && m.userType === 'EMPLOYEE'),
     'Bob should see himself as an employee of Sample Tea Shop.');
+  try {
+    const renamed = await req('bob changes his own name', 200, 'PATCH', '/me', bob, { name: '  Robert Martinez ' });
+    assert(renamed.user.name === 'Robert Martinez', 'Name trimmed and saved.');
+    const seen = await req('the roster shows the new name', 200, 'GET', `/stores/${(me.memberships[0] as any).store.id}/members/${bob}`, alice);
+    assert(seen.user.name === 'Robert Martinez', 'One user row, so every store sees it.');
+    await req('a blank name is refused', 400, 'PATCH', '/me', bob, { name: '   ' });
+  } finally {
+    await prisma.user.update({ where: { id: bob }, data: { name: 'Bob Martinez' } });
+  }
 
   console.log('Stores');
   const temp = await req('carol creates a store and owns it', 201, 'POST', '/stores', carol, { name: `API test ${RUN}` });

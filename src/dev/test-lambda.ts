@@ -81,16 +81,20 @@ async function main() {
   await call('another account claiming bob\'s email is refused', 409, 'GET', '/me', claims(subs.thief, 'bob@example.com'));
 
   console.log('Profile sync from Cognito');
-  const renamed = await call('bob changes his name in Cognito', 200, 'GET', '/me', { ...claims(subs.bob, 'bob@example.com'), name: 'Robert Martinez' });
-  assert(renamed.user.name === 'Robert Martinez', 'Name should sync.');
+  const renamed = await call('a different name in the token is ignored once linked', 200, 'GET', '/me', { ...claims(subs.bob, 'bob@example.com'), name: 'Robert Martinez' });
+  assert(renamed.user.name === 'Bob Martinez', 'The app owns the name after first sign-in.');
+  const own = await call('bob changes his own name in the app', 200, 'PATCH', '/me', idToken(subs.bob), { body: { name: 'Robert Martinez' } });
+  assert(own.user.name === 'Robert Martinez', 'Saved.');
+  const stale = await call('an old token name does not undo it', 200, 'GET', '/me', { ...claims(subs.bob, 'bob@example.com'), name: 'Bob Martinez' });
+  assert(stale.user.name === 'Robert Martinez', 'Still the app name.');
   const pending = await call('an unverified new email is not synced', 200, 'GET', '/me', claims(subs.bob, `bob-new-${RUN}@example.test`, false));
   assert(pending.user.email === 'bob@example.com', 'Unverified email must not sync.');
   const moved = await call('a verified new email is synced', 200, 'GET', '/me', claims(subs.bob, `Bob-New-${RUN}@Example.test`));
   assert(moved.user.email === `bob-new-${RUN}@example.test`, 'Verified email should sync, lowercased.');
   const clash = await call("an email owned by another row is not taken over", 200, 'GET', '/me', { ...claims(subs.bob, 'carol@example.com'), name: 'Rob' });
-  assert(clash.user.email === `bob-new-${RUN}@example.test` && clash.user.name === 'Rob', 'Email kept, name still synced.');
+  assert(clash.user.email === `bob-new-${RUN}@example.test` && clash.user.name === 'Robert Martinez', 'Email kept, name untouched.');
   const roster = await call('the roster shows the synced profile', 200, 'GET', `/stores/${shop.id}/members/${bob.id}`, idToken(subs.bob));
-  assert(roster.user.name === 'Rob', 'Other views read the same row.');
+  assert(roster.user.name === 'Robert Martinez', 'Other views read the same row.');
 
   console.log('Adapter passes path, query and body');
   const wts = await call('store-scoped route with query string', 200, 'GET', `/stores/${shop.id}/work-types?includeArchived=true`, idToken(subs.bob));

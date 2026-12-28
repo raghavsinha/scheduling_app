@@ -1,14 +1,25 @@
 import { HttpError, reply, route } from '../http';
+import type { State } from '../seed';
+
+const meView = (state: State, userId: string) => ({
+  user: state.users.find((u) => u.id === userId)!,
+  memberships: state.memberships
+    .filter((m) => m.userId === userId && !m.archivedAt)
+    .map((m) => ({ store: state.stores.find((s) => s.id === m.storeId)!, userType: m.userType, joinedAt: m.joinedAt }))
+    .sort((a, b) => a.store.name.localeCompare(b.store.name)),
+});
 
 /** Mirrors GET /me and POST /stores (src/handlers/users/get-me, stores/create-store). */
 export const meHandlers = [
-  route('get', '/me', ({ state, actor }) => ({
-    user: actor,
-    memberships: state.memberships
-      .filter((m) => m.userId === actor.id && !m.archivedAt)
-      .map((m) => ({ store: state.stores.find((s) => s.id === m.storeId)!, userType: m.userType, joinedAt: m.joinedAt }))
-      .sort((a, b) => a.store.name.localeCompare(b.store.name)),
-  })),
+  route('get', '/me', ({ state, actor }) => meView(state, actor.id)),
+
+  // Mirrors PATCH /me (users/update-me): only the caller's own name.
+  route('patch', '/me', ({ state, actor, body }) => {
+    const name = String(body.name ?? '').trim();
+    if (!name) throw new HttpError(400, 'VALIDATION_ERROR', 'Name is required.');
+    state.users.find((u) => u.id === actor.id)!.name = name;
+    return meView(state, actor.id);
+  }),
 
   route('post', '/stores', ({ state, actor, body, now, newId }) => {
     const name = body.name.trim();

@@ -96,13 +96,14 @@ As a new user, I want to sign in even before I belong to a store, so that I can 
 - A newly registered user has no automatic access to other stores.
 - The user can create a store or wait for an admin to add them by email.
 
-#### SH-04 — View my profile · Backend ready
+#### SH-04 — View my profile and change my name · UI built
 As a user, I want to see my name, email, optional phone number and current store memberships, so that I can confirm which account I am using.
 
 **Acceptance criteria**
 - The profile returns public identity fields and active memberships, including role and joined date.
 - Cognito's internal identity identifier and authentication credentials are not exposed.
-- Cognito name and verified email changes synchronize when updated identity claims reach the API; a colliding email is not silently merged.
+- Verified email changes synchronize from Cognito when updated identity claims reach the API; a colliding email is not silently merged.
+- **Settings → Your name** (every member, admin or not) changes the person's own name (PATCH /me). Only they can change it, and it's one account, so it changes in every store; the note under the field says so. Cognito's name is used only when the account is first linked or created.
 - Phone number is synchronized from Cognito when present (unverified is accepted, as a contact detail only).
 
 #### SH-05 — Sign out and recover account access · UI built
@@ -114,14 +115,14 @@ As a user, I want to sign out, recover forgotten credentials and complete requir
 - Expired sessions can be renewed or require sign-in again; prior account data must not be displayed to a different user.
 - Recovery must not create a second scheduling account for an already-linked identity.
 
-#### SH-06 — Maintain my contact information · Planned
+#### SH-06 — Maintain my contact information · Partly built (name)
 As a user, I want to keep my name, verified email and phone number current, so that my manager can identify me and future notifications reach the right address.
 
 **Acceptance criteria**
-- Name and email changes follow the identity-provider flow and its email verification rules.
+- Email changes follow the identity-provider flow and its email verification rules; the name is changed in the app (SH-04).
 - Phone number is maintained in Cognito and synchronized to the app; an in-app profile editor is not built.
 - A duplicate email is handled without accidentally merging two people's records.
-- The backend synchronizes name, verified email and phone number; an in-app profile screen is not built.
+- The backend synchronizes verified email and phone number; there's no in-app editor for those.
 
 ### Store access and shared information
 
@@ -132,7 +133,8 @@ As a user, I want to see the stores I own or actively belong to and select one, 
 - The store list contains only owned stores and active memberships, in name order.
 - Each membership identifies the user's role; controls reflect the selected store rather than a global admin flag.
 - A user without any stores sees a clear empty state.
-- A person with exactly one store goes straight into it; with several, they pick one, and a switcher in the top bar changes store.
+- Signing in always shows **Your stores** (even with one), each tile marked Admin or Employee; opening one lands admins on Schedules and employees on My shifts. Links into a store (such as an invite) open it directly.
+- The top bar's store menu switches to any other store and offers **Create a store**, for any account.
 - Changing store context changes the scope of all subsequent data.
 
 #### SH-08 — View store details · UI built
@@ -152,6 +154,7 @@ As a signed-in person, I want to create a store, so that I can organize staff an
 - Store creation and the owner's ADMIN membership succeed together or not at all.
 - The new store appears among the creator's available stores.
 - A person who is an employee elsewhere may still create and administer their own store.
+- Offered on Your stores and from the top bar's store menu.
 - The store's time zone starts as the creator's browser time zone and can be changed in store settings.
 
 #### SH-10 — View the staff directory · Backend ready

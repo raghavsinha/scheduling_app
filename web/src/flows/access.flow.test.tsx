@@ -2,8 +2,8 @@
  * Signing in, finding your store, creating one, and signing out.
  * Stories: SH-01, SH-03, SH-05, SH-07, SH-08, SH-09 (USER_STORIES.md). Data: the seed, plus what each flow adds.
  */
-import { screen, waitFor } from '@testing-library/react';
-import { signIn, startApp, storeLink, topBar } from '@/test/flow';
+import { screen, waitFor, within } from '@testing-library/react';
+import { signIn, signInTo, startApp, storeLink, topBar } from '@/test/flow';
 import { IDS, SEED_STORE, seedState } from '@/test/backend/seed';
 import { addStore, addUser } from '@/test/backend/scenarios';
 
@@ -16,11 +16,25 @@ describe('signing in (SH-01, SH-07)', () => {
     expect(screen.queryByText(SEED_STORE)).not.toBeInTheDocument();
   });
 
-  it('takes an employee with one store straight into it after signing in', async () => {
+  it('shows the store list after signing in even with one store, then opens it', async () => {
     const { user } = startApp();
     await signIn(user, 'bob@example.com');
+    expect(await screen.findByRole('heading', { name: 'Your stores' })).toBeInTheDocument();
+    await user.click(await storeLink(SEED_STORE, 'Employee'));
     await inStore(IDS.teaShop);
-    expect((await topBar()).getByText(SEED_STORE)).toBeInTheDocument();
+    expect((await topBar()).getByRole('combobox', { name: 'Store' })).toHaveDisplayValue(SEED_STORE);
+    expect((await topBar()).getByRole('button', { name: 'Dark mode' })).toBeInTheDocument();
+  });
+
+  it('creates a new store from the top bar, from any account', async () => {
+    const { user, state } = startApp({ signedInAs: 'bob@example.com', path: `/stores/${IDS.teaShop}` });
+    await user.selectOptions(await (await topBar()).findByRole('combobox', { name: 'Store' }), '＋ Create a store…');
+    await user.type(await screen.findByLabelText(/Store name/), "Bob's Bubble Tea");
+    await user.click(screen.getByRole('button', { name: 'Create store' }));
+    await waitFor(() => expect(state.stores.some((s) => s.name === "Bob's Bubble Tea")).toBe(true));
+    const bobs = state.stores.find((s) => s.name === "Bob's Bubble Tea")!;
+    await inStore(bobs.id);
+    expect(state.memberships.find((m) => m.storeId === bobs.id)).toMatchObject({ userId: IDS.bob, userType: 'ADMIN' });
   });
 
   it('lets someone in several stores pick one, with their role in each, and switch from the top bar', async () => {
@@ -32,18 +46,27 @@ describe('signing in (SH-01, SH-07)', () => {
     expect(await storeLink(SEED_STORE, 'Employee')).toBeInTheDocument();
     await user.click(await storeLink("Bob's Bubble Tea", 'Admin'));
     await inStore(bobs.id);
+    // An admin there: lands on Schedules, with the admin pages in the menu.
+    await waitFor(() => expect(window.location.pathname).toBe(`/stores/${bobs.id}/schedules`));
+    const main = () => within(screen.getByRole('navigation', { name: 'Main' }));
+    expect(main().getByRole('link', { name: 'Team' })).toBeInTheDocument();
 
     await user.selectOptions(await (await topBar()).findByRole('combobox', { name: 'Store' }), SEED_STORE);
     await inStore(IDS.teaShop);
+    // An employee here: lands on My shifts, and the admin pages are gone.
+    await waitFor(() => expect(window.location.pathname).toBe(`/stores/${IDS.teaShop}/shifts`));
+    expect(main().queryByRole('link', { name: 'Team' })).not.toBeInTheDocument();
+    expect(main().queryByRole('link', { name: 'Schedules' })).not.toBeInTheDocument();
   });
 });
 
 describe('store access (SH-08)', () => {
-  it("sends someone back to their own store when they open a link to a store they aren't in", async () => {
+  it("sends someone back to their own stores when they open a link to a store they aren't in", async () => {
     const state = seedState();
     const other = addStore(state, 'Coffee Corner', [[IDS.alice, 'ADMIN']]);
     startApp({ state, signedInAs: 'carol@example.com', path: `/stores/${other.id}` });
-    await inStore(IDS.teaShop);
+    expect(await storeLink(SEED_STORE, 'Employee')).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/');
     expect(screen.queryByText('Coffee Corner')).not.toBeInTheDocument();
   });
 });
@@ -88,10 +111,9 @@ describe('signing out (SH-05)', () => {
     expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument();
     expect(window.location.pathname).toBe('/');
 
-    await signIn(user, 'carol@example.com');
+    await signInTo(user, 'carol@example.com');
     await inStore(IDS.teaShop);
     expect(screen.queryByText("Bob's Bubble Tea")).not.toBeInTheDocument();
-    expect((await topBar()).queryByRole('combobox', { name: 'Store' })).not.toBeInTheDocument(); // Carol has one store
   });
 });
 
@@ -107,11 +129,11 @@ describe('a new owner from first visit to their own store (SH-01, SH-03, SH-09, 
     expect(await (await topBar()).findByText("Erin's Cafe")).toBeInTheDocument();
 
     await user.click((await topBar()).getByRole('button', { name: 'Sign out' }));
-    await signIn(user, 'erin@example.com');
-    expect(await (await topBar()).findByText("Erin's Cafe")).toBeInTheDocument(); // one store: straight in
+    await signInTo(user, 'erin@example.com', "Erin's Cafe"); // her one store, from the list
+    expect(await (await topBar()).findByText("Erin's Cafe")).toBeInTheDocument();
 
     await user.click((await topBar()).getByRole('button', { name: 'Sign out' }));
-    await signIn(user, 'alice@example.com');
+    await signInTo(user, 'alice@example.com');
     expect(await (await topBar()).findByText(SEED_STORE)).toBeInTheDocument();
     expect(screen.queryByText("Erin's Cafe")).not.toBeInTheDocument();
   });

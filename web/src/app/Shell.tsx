@@ -4,11 +4,12 @@ import { useStore } from './store';
 import { useMe } from './me';
 import { useSignOut } from './session';
 import { Button, Select } from '@/ui';
+import { ThemeToggle } from './theme';
 
 /** Nav items the caller may see, in order. Admin-only items come after a divider in the sidebar. */
 export function visibleNav(modules: AppModule[], isAdmin: boolean): NavItem[] {
   return modules.flatMap((m) => m.nav ?? [])
-    .filter((item) => item.audience === 'everyone' || isAdmin)
+    .filter((item) => item.audience === 'everyone' || (item.audience === 'admin') === isAdmin)
     .sort((a, b) => a.order - b.order);
 }
 
@@ -20,7 +21,7 @@ export function Shell({ modules }: { modules: AppModule[] }) {
   const { storeId, isAdmin } = useStore();
   const nav = visibleNav(modules, isAdmin);
   const admin = nav.filter((n) => n.audience === 'admin');
-  const everyone = nav.filter((n) => n.audience === 'everyone');
+  const everyone = nav.filter((n) => n.audience !== 'admin');
   const link = (item: NavItem) => (
     <NavLink key={item.to} to={`/stores/${storeId}/${item.to}`} className={({ isActive }) => `navlink ${isActive ? 'active' : ''}`}>{item.label}</NavLink>
   );
@@ -44,6 +45,8 @@ export function Shell({ modules }: { modules: AppModule[] }) {
   );
 }
 
+const NEW_STORE = 'new';
+
 function TopBar({ modules }: { modules: AppModule[] }) {
   const { storeId, store } = useStore();
   const me = useMe();
@@ -53,13 +56,13 @@ function TopBar({ modules }: { modules: AppModule[] }) {
   return (
     <header className="topbar">
       <Link className="brand" to="/stores">Scheduling</Link>
-      {/* Always show which store this is; with several, it's also the switcher. */}
-      {stores.length > 1 ? (
-        <Select aria-label="Store" value={storeId} style={{ width: 'auto' }} onChange={(e) => navigate(`/stores/${e.target.value}`)}>
-          {stores.map((m) => <option key={m.store.id} value={m.store.id}>{m.store.name}</option>)}
-        </Select>
-      ) : <span className="muted">{store.name}</span>}
+      {/* Which store this is, the switcher to the others, and a way to make a new one. */}
+      <Select aria-label="Store" value={storeId} style={{ width: 'auto' }} onChange={(e) => navigate(e.target.value === NEW_STORE ? '/stores' : `/stores/${e.target.value}`)}>
+        {(stores.length ? stores : [{ store }]).map((m) => <option key={m.store.id} value={m.store.id}>{m.store.name}</option>)}
+        <option value={NEW_STORE}>＋ Create a store…</option>
+      </Select>
       {modules.flatMap((m) => m.topBar ?? []).map((Widget, i) => <Widget key={i} />)}
+      <ThemeToggle />
       <Button variant="link" onClick={signOut}>Sign out</Button>
     </header>
   );

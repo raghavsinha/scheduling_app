@@ -8,7 +8,7 @@
  * Stories: AD-21, EM-03, AD-16, AD-17, AD-28, AD-29, AD-31, AD-34, AD-35, AD-41, AD-42.
  */
 import { screen, within } from '@testing-library/react';
-import { signIn, startApp, topBar } from '@/test/flow';
+import { signInTo, startApp, topBar } from '@/test/flow';
 
 type User = ReturnType<typeof startApp>['user'];
 const press = async (user: User, name: string) => user.click(await screen.findByRole('button', { name }));
@@ -20,7 +20,7 @@ it('goes from asking for availability to a first draft built from a template', a
   const { user, state } = startApp();
 
   // Alice lands on Schedules, which is empty, and asks for availability first.
-  await signIn(user, 'alice@example.com');
+  await signInTo(user, 'alice@example.com');
   expect(await screen.findByText('No schedules yet. Start one with New schedule.')).toBeInTheDocument();
   await go(user, 'Availability');
   await user.type(await screen.findByLabelText('From'), '2030-01-07');
@@ -30,7 +30,7 @@ it('goes from asking for availability to a first draft built from a template', a
   await signOut(user);
 
   // Bob answers.
-  await signIn(user, 'bob@example.com');
+  await signInTo(user, 'bob@example.com');
   await user.click(await screen.findByRole('link', { name: /Availability is open/ })); // from My shifts, their home
   await user.click(await screen.findByRole('button', { name: 'Morning on Monday, 10:00 to 14:00' }));
   await press(user, 'Save availability');
@@ -38,7 +38,7 @@ it('goes from asking for availability to a first draft built from a template', a
   await signOut(user);
 
   // Alice sees one answer in, then lays out a normal week: two Teamakers on Monday mornings.
-  await signIn(user, 'alice@example.com');
+  await signInTo(user, 'alice@example.com');
   expect((await screen.findByText('Availability answers in')).nextSibling).toHaveTextContent('1 of 4');
   await go(user, 'Setup');
   await user.click(await screen.findByRole('tab', { name: 'Weekly templates' }));
@@ -85,7 +85,7 @@ it('goes from asking for availability to a first draft built from a template', a
   await signOut(user);
 
   // Bob hears about it, finds the shift on his home screen, and sees the open slot beside it.
-  await signIn(user, 'bob@example.com');
+  await signInTo(user, 'bob@example.com');
   const week = await screen.findByRole('region', { name: '7 Jan – 13 Jan' });
   expect(within(week).getByRole('listitem')).toHaveAccessibleName('Monday 7 Jan, 10:00 – 14:00');
   await user.click(screen.getByRole('tab', { name: 'Whole store' }));

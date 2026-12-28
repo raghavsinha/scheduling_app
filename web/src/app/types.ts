@@ -1,8 +1,8 @@
 import type { ComponentType } from 'react';
 import type { RouteObject } from 'react-router';
 
-/** Who sees a nav item or can open a route. Admins are employees too, so they see 'everyone' items. */
-export type Audience = 'everyone' | 'admin';
+/** Who sees a nav item. Admins are employees too, so they see 'everyone' items; 'employee' items are for non-admins only. */
+export type Audience = 'everyone' | 'admin' | 'employee';
 
 export interface NavItem {
   /** Path relative to the store, e.g. 'shifts' → /stores/:storeId/shifts. */

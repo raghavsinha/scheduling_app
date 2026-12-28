@@ -132,6 +132,12 @@ async function main() {
     { email: 'BOB@example.com', userType: 'EMPLOYEE' });
   assert(existing.error === 'CONFLICT', 'Bob is already a member.');
   await req('admin promotes them', 200, 'PATCH', `${S}/members/${tempUser.id}`, alice, { userType: 'ADMIN' });
+  const invited = await req('the new member got a colour', 200, 'GET', `${S}/members/${tempUser.id}`, alice);
+  assert(/^#[0-9a-f]{6}$/.test(invited.color), 'Members start with a palette colour.');
+  const coloured = await req('admin sets their colour', 200, 'PATCH', `${S}/members/${tempUser.id}`, alice, { color: '#1F6FEB' });
+  assert(coloured.color === '#1f6feb' && coloured.userType === 'ADMIN', 'Colour stored in lower case; role untouched.');
+  await req('a colour must be a hex code', 400, 'PATCH', `${S}/members/${tempUser.id}`, alice, { color: 'blue' });
+  await req("employees can't set colours", 403, 'PATCH', `${S}/members/${tempUser.id}`, bob, { color: '#000000' });
 
   console.log('Work types');
   const workTypes = await req('list work types', 200, 'GET', `${S}/work-types`, bob);

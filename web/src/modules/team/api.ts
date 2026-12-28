@@ -6,7 +6,7 @@ import { unwrap } from '@/lib/api';
 
 type Role = 'ADMIN' | 'EMPLOYEE';
 
-/** Invite, change role, set qualifications and remove; each refreshes the roster (and /me, in case it's you). */
+/** Invite, change role or colour, set qualifications and remove; each refreshes the roster (and /me, in case it's you). */
 export function useTeamActions() {
   const api = useApi();
   const { storeId } = useStore();
@@ -33,6 +33,11 @@ export function useTeamActions() {
     setRole: useMutation({
       mutationFn: ({ userId, userType }: { userId: string; userType: Role }) =>
         unwrap(api.PATCH('/stores/{storeId}/members/{userId}', { params: member(userId), body: { userType } })),
+      onSuccess,
+    }),
+    setColour: useMutation({
+      mutationFn: ({ userId, color }: { userId: string; color: string }) =>
+        unwrap(api.PATCH('/stores/{storeId}/members/{userId}', { params: member(userId), body: { color } })),
       onSuccess,
     }),
     setWorkTypes: useMutation({

@@ -54,9 +54,9 @@ export function Loader<T>({ query, children }: { query: { data?: T; error: unkno
 
 /**
  * A popup over the page. Escape or the backdrop closes it; focus moves into it when it opens.
- * `alert` marks one that asks a question before going on (role alertdialog). Focus goes to [data-autofocus] if there is one.
+ * `alert` marks one that asks a question before going on (role alertdialog); `wide` is for big content like a grid. Focus goes to [data-autofocus] if there is one.
  */
-export function Modal({ label, onClose, alert, children }: { label: string; onClose: () => void; alert?: boolean; children: ReactNode }) {
+export function Modal({ label, onClose, alert, wide, children }: { label: string; onClose: () => void; alert?: boolean; wide?: boolean; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     (box.current?.querySelector<HTMLElement>('[data-autofocus]') ?? box.current?.querySelector<HTMLElement>('button, [href], input, select, textarea'))?.focus();
@@ -66,7 +66,7 @@ export function Modal({ label, onClose, alert, children }: { label: string; onCl
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={box} className="card modal" role={alert ? 'alertdialog' : 'dialog'} aria-modal="true" aria-label={label}>{children}</div>
+      <div ref={box} className={`card modal ${wide ? 'wide' : ''}`} role={alert ? 'alertdialog' : 'dialog'} aria-modal="true" aria-label={label}>{children}</div>
     </div>
   );
 }

@@ -154,3 +154,5 @@ vite.config.ts.timestamp-*
 cdk.out/
 cdk-outputs.json
 cdk-ci-outputs.json
+
+*.xlsx

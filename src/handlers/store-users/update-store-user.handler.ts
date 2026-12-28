@@ -7,11 +7,14 @@ import { NotFoundError } from '../../common/errors/not-found.error';
 import { ValidationError } from '../../common/errors/validation.error';
 
 import { mapStoreUser, storeUserInclude } from './store-user.mapper';
+import { normaliseColour } from './member-colour';
 
 export interface UpdateStoreUserInput {
   storeId: string;
   userId: string;
-  userType: UserType;
+  userType?: UserType;
+  /** "#rrggbb"; their colour in this store. */
+  color?: string;
 }
 
 export async function updateStoreUser(
@@ -41,8 +44,14 @@ export async function updateStoreUser(
     throw new NotFoundError('Store not found.');
   }
 
+  const color = input.color === undefined ? undefined : normaliseColour(input.color);
+  if (input.userType === undefined && color === undefined) {
+    throw new ValidationError('Nothing to change.');
+  }
+
   if (
     store.ownerUserId === input.userId &&
+    input.userType !== undefined &&
     input.userType !== UserType.ADMIN
   ) {
     throw new ValidationError(
@@ -59,6 +68,7 @@ export async function updateStoreUser(
     },
     data: {
       userType: input.userType,
+      color,
     },
   });
 

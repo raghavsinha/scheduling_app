@@ -428,6 +428,7 @@ a.shift-card:hover { border-color: var(--accent); }
 /* Popups */
 .modal-backdrop { position: fixed; inset: 0; background: rgba(31, 35, 40, 0.45); display: flex; align-items: flex-start; justify-content: center; padding: 10vh 16px 16px; z-index: 50; overflow-y: auto; }
 .modal { width: min(560px, 100%); max-height: 80vh; overflow-y: auto; box-shadow: 0 12px 32px rgba(31, 35, 40, 0.25); }
+.modal.wide { width: min(1400px, 100%); max-height: 88vh; }
 .modal h2 { margin: 0; font-size: 18px; }
 .modal .gate h3 { margin: 4px 0; font-size: 14px; }
 
@@ -473,3 +474,36 @@ a.shift-card:hover { border-color: var(--accent); }
 .nowrap { white-space: nowrap; }
 /* Narrow phones: the store picker needs the room more than the title does (its "Create a store…" reaches the same list). */
 @media (max-width: 420px) { .topbar .brand { display: none; } }
+
+/* The week in the old spreadsheet layout: always a white sheet (the people's colours are picked for it), even in dark mode. */
+.legacy-scroll { overflow: auto; max-height: calc(88vh - 120px); border: 1px solid var(--border); border-radius: var(--radius); background: #fff; }
+.legacy-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.legacy { width: auto; border-collapse: separate; border-spacing: 0; font-size: 11px; color: #111; background: #fff; }
+.legacy th, .legacy td { padding: 0; background-clip: padding-box; border-right: 1px solid #d8dde3; border-bottom: 1px solid #d8dde3; }
+.legacy .lg-time { position: sticky; left: 0; z-index: 1; background: #fff; padding: 0 6px; text-align: right; white-space: nowrap; font-weight: 500; border-right: 2px solid #333; }
+.legacy .lg-day { padding: 6px 4px; font-size: 13px; font-weight: 700; text-align: center; white-space: nowrap; }
+.legacy .lg-who { width: 20px; min-width: 20px; height: 96px; vertical-align: bottom; font-weight: 600; }
+.legacy .lg-who > span { display: inline-block; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; padding: 4px 0; }
+.legacy .lg-who.lg-me { box-shadow: inset 0 0 0 2px #111; }
+.legacy td.lg-cell { width: 20px; min-width: 20px; height: 20px; }
+.legacy .lg-start { border-left: 3px solid #333; }
+.legacy .lg-open { background: repeating-linear-gradient(45deg, #c8ccd1 0 3px, #fff 3px 6px); color: #111; }
+.legacy .lg-notes td { padding: 4px 6px; font-weight: 600; text-align: center; }
+
+/* Team: each person's colour, and the colour picker. */
+.swatch-btn { flex: none; width: 22px; height: 22px; margin-top: 1px; padding: 0; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .25); }
+.swatch-btn:hover { outline: 2px solid var(--accent); outline-offset: 1px; }
+.color-picker { gap: 12px; }
+.cp-square { position: relative; height: 180px; border-radius: var(--radius); border: 1px solid var(--border); cursor: crosshair; touch-action: none; }
+.cp-square:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cp-marker { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 999px; border: 2px solid #fff; box-shadow: 0 0 0 1px #000; pointer-events: none; }
+.cp-sat { display: flex; flex-direction: column; gap: 4px; }
+.cp-sat input[type='range'] { width: 100%; height: 14px; border-radius: 999px; -webkit-appearance: none; appearance: none; border: 1px solid var(--border); }
+.cp-fields { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: flex-end; }
+.cp-group { display: flex; gap: 6px; }
+.cp-group legend { width: 100%; margin-bottom: 4px; }
+.cp-num { display: flex; flex-direction: column; gap: 2px; }
+.cp-num .input { width: 64px; min-height: 32px; padding: 4px 8px; }
+.cp-hex .input { width: 96px; font-family: ui-monospace, monospace; }
+.cp-hex .input[aria-invalid='true'] { border-color: #cf222e; }
+.cp-bar { height: 36px; border-radius: var(--radius); border: 1px solid var(--border); }

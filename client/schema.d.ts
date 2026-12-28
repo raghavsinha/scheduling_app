@@ -377,6 +377,7 @@ export interface paths {
                             joinedAt: string;
                             archivedAt: string | null;
                             signedUp: boolean;
+                            color: string;
                             user: {
                                 /** Format: uuid */
                                 id: string;
@@ -440,6 +441,7 @@ export interface paths {
                             joinedAt: string;
                             archivedAt: string | null;
                             signedUp: boolean;
+                            color: string;
                             user: {
                                 /** Format: uuid */
                                 id: string;
@@ -506,6 +508,7 @@ export interface paths {
                             joinedAt: string;
                             archivedAt: string | null;
                             signedUp: boolean;
+                            color: string;
                             user: {
                                 /** Format: uuid */
                                 id: string;
@@ -571,7 +574,8 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        userType: "ADMIN" | "EMPLOYEE";
+                        userType?: "ADMIN" | "EMPLOYEE";
+                        color?: string;
                     };
                 };
             };
@@ -593,6 +597,7 @@ export interface paths {
                             joinedAt: string;
                             archivedAt: string | null;
                             signedUp: boolean;
+                            color: string;
                             user: {
                                 /** Format: uuid */
                                 id: string;
@@ -695,6 +700,7 @@ export interface paths {
                             joinedAt: string;
                             archivedAt: string | null;
                             signedUp: boolean;
+                            color: string;
                             user: {
                                 /** Format: uuid */
                                 id: string;
@@ -768,6 +774,7 @@ export interface paths {
                             joinedAt: string;
                             archivedAt: string | null;
                             signedUp: boolean;
+                            color: string;
                             user: {
                                 /** Format: uuid */
                                 id: string;

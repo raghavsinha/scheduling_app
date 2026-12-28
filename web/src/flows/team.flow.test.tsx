@@ -1,11 +1,11 @@
 /**
  * The Team page: the roster, inviting by email, roles, qualifications and removing someone.
- * Stories: AD-03 to AD-08 (USER_STORIES.md). Data: the seed (Alice owns Sample Tea Shop; Bob, Carol
+ * Stories: AD-03 to AD-08, AD-08a (USER_STORIES.md). Data: the seed (Alice owns Sample Tea Shop; Bob, Carol
  * and David are employees; everyone but Carol is qualified as a Teamaker).
  */
 import { screen, waitFor, within } from '@testing-library/react';
 import { signInTo, startApp } from '@/test/flow';
-import { IDS, seedState, SEED_STORE } from '@/test/backend/seed';
+import { IDS, PALETTE, seedState, SEED_STORE } from '@/test/backend/seed';
 import { addUser } from '@/test/backend/scenarios';
 
 const team = `/stores/${IDS.teaShop}/team`;
@@ -36,7 +36,7 @@ describe('inviting (AD-03, AD-04)', () => {
   it('shows who has not joined yet, and resends their invite, but not twice in a row (AD-04)', async () => {
     const state = seedState();
     const erin = addUser(state, 'Erin Walsh', 'erin@example.com'); // invited last week; the email got lost
-    state.memberships.push({ storeId: IDS.teaShop, userId: erin.id, userType: 'EMPLOYEE', joinedAt: '2026-12-20T10:00:00.000Z', archivedAt: null });
+    state.memberships.push({ storeId: IDS.teaShop, userId: erin.id, userType: 'EMPLOYEE', joinedAt: '2026-12-20T10:00:00.000Z', archivedAt: null, color: '#808080' });
     state.invited.push(erin.id);
     const { user } = startApp({ state, signedInAs: 'alice@example.com', path: team });
 
@@ -155,6 +155,80 @@ describe('editing a member (AD-05, AD-06, AD-07, AD-08)', () => {
     expect(within(await row('David Kim')).getByText('Admin')).toBeInTheDocument();
     expect(state.users).toHaveLength(people); // no second account
     expect(state.memberships.filter((m) => m.userId === IDS.david)).toEqual([expect.objectContaining({ archivedAt: null, userType: 'ADMIN' })]);
+  });
+});
+
+describe("each person's colour (AD-08a)", () => {
+  const field = (popup: ReturnType<typeof within>, name: string) => popup.getByRole('textbox', { name }) as HTMLInputElement;
+  const values = (popup: ReturnType<typeof within>) => ['Red', 'Green', 'Blue', 'Hue', 'Saturation %', 'Lightness %', 'Hex'].map((n) => field(popup, n).value);
+  const open = async (user: User, name: string) => {
+    await user.click(await screen.findByRole('button', { name: new RegExp(`^Colour for ${name}: `) }));
+    return within(await screen.findByRole('dialog', { name: `Colour for ${name}` }));
+  };
+
+  it('shows a swatch with their colour; RGB, HSL and hex all follow each other; saving keeps it', async () => {
+    const state = seedState();
+    const { user } = startApp({ state, signedInAs: 'alice@example.com', path: team });
+    const swatch = await screen.findByRole('button', { name: `Colour for Bob Martinez: ${PALETTE[1]}` });
+    expect(swatch).toHaveStyle({ background: PALETTE[1] });
+
+    const popup = await open(user, 'Bob Martinez');
+    expect(values(popup)).toEqual(['0', '0', '102', '240', '100', '20', '#000066']); // starts on their colour
+
+    // Hex: every other field follows, and so does the bar.
+    await user.clear(field(popup, 'Hex'));
+    await user.type(field(popup, 'Hex'), '#1f6feb');
+    expect(values(popup)).toEqual(['31', '111', '235', '216', '84', '52', '#1f6feb']);
+    expect(popup.getByRole('img', { name: 'Chosen colour #1f6feb' })).toHaveStyle({ background: '#1f6feb' });
+
+    // RGB: HSL and hex follow.
+    await user.clear(field(popup, 'Red'));
+    await user.type(field(popup, 'Red'), '255');
+    await user.clear(field(popup, 'Green'));
+    await user.type(field(popup, 'Green'), '0');
+    await user.clear(field(popup, 'Blue'));
+    await user.type(field(popup, 'Blue'), '0');
+    await user.tab();
+    expect(values(popup)).toEqual(['255', '0', '0', '0', '100', '50', '#ff0000']);
+
+    // HSL: RGB and hex follow.
+    await user.clear(field(popup, 'Hue'));
+    await user.type(field(popup, 'Hue'), '120');
+    await user.clear(field(popup, 'Lightness %'));
+    await user.type(field(popup, 'Lightness %'), '25');
+    await user.tab();
+    expect(values(popup)).toEqual(['0', '128', '0', '120', '100', '25', '#008000']);
+
+    // The square (hue across, brightness down) and its saturation slider follow too, and move the rest.
+    const square = popup.getByRole('slider', { name: 'Hue and brightness' });
+    expect(square).toHaveAttribute('aria-valuetext', 'Hue 120, lightness 25%');
+    square.focus();
+    await user.keyboard('{Shift>}{ArrowRight}{/Shift}{ArrowUp}');
+    expect(values(popup)).toEqual(['0', '133', '22', '130', '100', '26', '#008516']);
+    expect(popup.getByRole('slider', { name: 'Saturation' })).toHaveValue('100');
+
+    await user.click(popup.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(state.memberships.find((m) => m.userId === IDS.bob)!.color).toBe('#008516');
+    expect(await screen.findByRole('button', { name: 'Colour for Bob Martinez: #008516' })).toHaveStyle({ background: '#008516' });
+  });
+
+  it('cancelling leaves the colour as it was', async () => {
+    const state = seedState();
+    const { user } = startApp({ state, signedInAs: 'alice@example.com', path: team });
+    const popup = await open(user, 'Carol Patel');
+    await user.clear(field(popup, 'Hex'));
+    await user.type(field(popup, 'Hex'), '#123456');
+    await user.click(popup.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(state.memberships.find((m) => m.userId === IDS.carol)!.color).toBe(PALETTE[2]);
+    expect(screen.getByRole('button', { name: `Colour for Carol Patel: ${PALETTE[2]}` })).toBeInTheDocument();
+  });
+
+  it("isn't something employees can change: they have no Team page and no swatches", async () => {
+    startApp({ signedInAs: 'bob@example.com', path: `/stores/${IDS.teaShop}/staff` });
+    expect(await screen.findByRole('heading', { name: 'Staff' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Colour for/ })).not.toBeInTheDocument();
   });
 });
 

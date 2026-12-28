@@ -1,3 +1,4 @@
+import { PALETTE } from '../seed';
 import { HttpError, reply, route } from '../http';
 import type { State } from '../seed';
 
@@ -26,7 +27,7 @@ export const meHandlers = [
     if (!name) throw new HttpError(400, 'VALIDATION_ERROR', 'Store name is required.');
     const store = { id: newId(), name, ownerUserId: actor.id, createdAt: now(), timeZone: body.timeZone ?? 'UTC', coverApprovalRequired: false };
     state.stores.push(store);
-    state.memberships.push({ storeId: store.id, userId: actor.id, userType: 'ADMIN', joinedAt: store.createdAt, archivedAt: null });
+    state.memberships.push({ storeId: store.id, userId: actor.id, userType: 'ADMIN', joinedAt: store.createdAt, archivedAt: null, color: PALETTE[0] });
     return reply(201, store);
   }),
 ];

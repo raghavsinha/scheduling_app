@@ -24,11 +24,11 @@ describe('Store handlers', () => {
     it('creates a store and its owner ADMIN membership atomically', async () => {
       db.user.findUnique.mockResolvedValue(user);
       db.store.create.mockResolvedValue(store);
-      db.storeUser.create.mockResolvedValue({ storeId: store.id, userId: user.id, userType: UserType.ADMIN, joinedAt: now, archivedAt: null });
+      db.storeUser.create.mockResolvedValue({ storeId: store.id, userId: user.id, userType: UserType.ADMIN, joinedAt: now, archivedAt: null, color: '#800080' });
       const result = await createStore(db, { name: ' Sample Tea Shop ', ownerUserId: user.id });
       expect(result).toEqual({ ...store, createdAt: now.toISOString() });
       expect(db.store.create).toHaveBeenCalledWith({ data: { name: store.name, ownerUserId: user.id } });
-      expect(db.storeUser.create).toHaveBeenCalledWith({ data: { storeId: store.id, userId: user.id, userType: UserType.ADMIN } });
+      expect(db.storeUser.create).toHaveBeenCalledWith({ data: { storeId: store.id, userId: user.id, userType: UserType.ADMIN, color: '#800080' } }); // the first palette colour
       expect(db.$transaction).toHaveBeenCalledTimes(1);
     });
     it('rejects an empty name', async () => {

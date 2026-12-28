@@ -669,6 +669,9 @@
                       "signedUp": {
                         "type": "boolean"
                       },
+                      "color": {
+                        "type": "string"
+                      },
                       "user": {
                         "type": "object",
                         "properties": {
@@ -756,6 +759,7 @@
                       "joinedAt",
                       "archivedAt",
                       "signedUp",
+                      "color",
                       "user",
                       "workTypes"
                     ],
@@ -858,6 +862,9 @@
                     "signedUp": {
                       "type": "boolean"
                     },
+                    "color": {
+                      "type": "string"
+                    },
                     "user": {
                       "type": "object",
                       "properties": {
@@ -945,6 +952,7 @@
                     "joinedAt",
                     "archivedAt",
                     "signedUp",
+                    "color",
                     "user",
                     "workTypes"
                   ],
@@ -1025,6 +1033,9 @@
                     "signedUp": {
                       "type": "boolean"
                     },
+                    "color": {
+                      "type": "string"
+                    },
                     "user": {
                       "type": "object",
                       "properties": {
@@ -1112,6 +1123,7 @@
                     "joinedAt",
                     "archivedAt",
                     "signedUp",
+                    "color",
                     "user",
                     "workTypes"
                   ],
@@ -1136,11 +1148,11 @@
                       "ADMIN",
                       "EMPLOYEE"
                     ]
+                  },
+                  "color": {
+                    "type": "string"
                   }
-                },
-                "required": [
-                  "userType"
-                ]
+                }
               }
             }
           }
@@ -1212,6 +1224,9 @@
                     "signedUp": {
                       "type": "boolean"
                     },
+                    "color": {
+                      "type": "string"
+                    },
                     "user": {
                       "type": "object",
                       "properties": {
@@ -1299,6 +1314,7 @@
                     "joinedAt",
                     "archivedAt",
                     "signedUp",
+                    "color",
                     "user",
                     "workTypes"
                   ],
@@ -1449,6 +1465,9 @@
                     "signedUp": {
                       "type": "boolean"
                     },
+                    "color": {
+                      "type": "string"
+                    },
                     "user": {
                       "type": "object",
                       "properties": {
@@ -1536,6 +1555,7 @@
                     "joinedAt",
                     "archivedAt",
                     "signedUp",
+                    "color",
                     "user",
                     "workTypes"
                   ],
@@ -1639,6 +1659,9 @@
                     "signedUp": {
                       "type": "boolean"
                     },
+                    "color": {
+                      "type": "string"
+                    },
                     "user": {
                       "type": "object",
                       "properties": {
@@ -1726,6 +1749,7 @@
                     "joinedAt",
                     "archivedAt",
                     "signedUp",
+                    "color",
                     "user",
                     "workTypes"
                   ],

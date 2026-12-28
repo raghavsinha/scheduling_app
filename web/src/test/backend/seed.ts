@@ -9,7 +9,9 @@ type MeBody = ResponseOf<'/me', 'get'>;
 export type User = MeBody['user'];
 export type Store = MeBody['memberships'][number]['store'];
 export type UserType = MeBody['memberships'][number]['userType'];
-export interface Membership { storeId: string; userId: string; userType: UserType; joinedAt: string; archivedAt: string | null }
+export interface Membership { storeId: string; userId: string; userType: UserType; joinedAt: string; archivedAt: string | null; color: string }
+/** Mirrors MEMBER_COLOURS in src/handlers/store-users/member-colour.ts (the first few are enough here). */
+export const PALETTE = ['#800080', '#000066', '#9900ff', '#e6c300', '#0000d4', '#cc0099'];
 export type WorkType = ResponseOf<'/stores/{storeId}/work-types', 'get'>[number];
 export type ShiftType = ResponseOf<'/stores/{storeId}/shift-types', 'get'>[number];
 export type DayOfWeek = ShiftType['dayTimes'][number]['dayOfWeek'];
@@ -60,7 +62,8 @@ export const SEED_STORE = 'Sample Tea Shop';
 
 export function seedState(): State {
   const user = (id: string, name: string, email: string): User => ({ id, name, email, phoneNumber: null, createdAt: at });
-  const member = (userId: string, userType: UserType): Membership => ({ storeId: IDS.teaShop, userId, userType, joinedAt: at, archivedAt: null });
+  let n = 0; // members get the palette in joining order, like the migration's backfill
+  const member = (userId: string, userType: UserType): Membership => ({ storeId: IDS.teaShop, userId, userType, joinedAt: at, archivedAt: null, color: PALETTE[n++] });
   return {
     users: [
       user(IDS.alice, 'Alice Chen', 'alice@example.com'),

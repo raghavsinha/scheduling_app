@@ -1,5 +1,5 @@
 import { HttpError, reply, route, type Context } from '../http';
-import type { Membership, State } from '../seed';
+import { PALETTE, type Membership, type State } from '../seed';
 
 /** A member as the API returns it (src/handlers/store-users/store-user.mapper.ts). */
 /** The invite (mirrors addStoreUser/sendInvite): a notification, which the real backend also emails with an "Accept invite" button. */
@@ -10,9 +10,15 @@ function invite(state: State, storeId: string, userId: string, userType: string,
     data: { storeId }, state: 'UNREAD', createdAt: at, readAt: null });
 }
 
+/** Mirrors pickMemberColour: the palette colour the store's active members use least. */
+function leastUsedColour(state: State, storeId: string) {
+  const uses = (c: string) => state.memberships.filter((m) => m.storeId === storeId && !m.archivedAt && m.color === c).length;
+  return PALETTE.reduce((best, c) => (uses(c) < uses(best) ? c : best));
+}
+
 export function memberView(state: State, m: Membership) {
   return {
-    storeId: m.storeId, userId: m.userId, userType: m.userType, joinedAt: m.joinedAt, archivedAt: m.archivedAt,
+    storeId: m.storeId, userId: m.userId, userType: m.userType, joinedAt: m.joinedAt, archivedAt: m.archivedAt, color: m.color,
     signedUp: !state.invited.includes(m.userId),
     user: state.users.find((u) => u.id === m.userId)!,
     workTypes: state.qualifications
@@ -71,7 +77,7 @@ export const teamHandlers = [
     const removed = state.memberships.find((m) => m.storeId === params.storeId && m.userId === user.id);
     if (removed && !removed.archivedAt) throw new HttpError(409, 'CONFLICT', 'User is already a member of this store.');
     // Mirrors addStoreUser: someone removed earlier gets their old membership back.
-    const membership = removed ?? { storeId: params.storeId, userId: user.id, userType: body.userType, joinedAt: now(), archivedAt: null };
+    const membership = removed ?? { storeId: params.storeId, userId: user.id, userType: body.userType, joinedAt: now(), archivedAt: null, color: leastUsedColour(state, params.storeId) };
     if (removed) Object.assign(removed, { archivedAt: null, userType: body.userType });
     else state.memberships.push(membership);
     invite(state, params.storeId, user.id, body.userType, actor.name, now(), newId(), !!removed);
@@ -80,8 +86,12 @@ export const teamHandlers = [
 
   route('patch', '/stores/{storeId}/members/{userId}', (ctx) => {
     const m = findMember(ctx);
-    if (ownerOf(ctx) === m.userId && ctx.body.userType !== 'ADMIN') throw new HttpError(400, 'VALIDATION_ERROR', 'The store owner must remain an admin.');
-    m.userType = ctx.body.userType;
+    const { userType, color } = ctx.body;
+    if (color !== undefined && !/^#[0-9a-fA-F]{6}$/.test(color)) throw new HttpError(400, 'VALIDATION_ERROR', 'Colour must be a hex code like #1f6feb.');
+    if (userType === undefined && color === undefined) throw new HttpError(400, 'VALIDATION_ERROR', 'Nothing to change.');
+    if (userType !== undefined && ownerOf(ctx) === m.userId && userType !== 'ADMIN') throw new HttpError(400, 'VALIDATION_ERROR', 'The store owner must remain an admin.');
+    if (userType !== undefined) m.userType = userType;
+    if (color !== undefined) m.color = color.toLowerCase();
     return memberView(ctx.state, m);
   }, { adminOnly: true }),
 

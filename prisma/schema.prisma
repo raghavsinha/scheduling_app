@@ -169,6 +169,8 @@ model StoreUser {
   userType   UserType  @map("user_type")
   joinedAt   DateTime  @default(now()) @map("joined_at")
   archivedAt DateTime? @map("archived_at")
+  /// Their colour in this store, "#rrggbb": picked from a palette when they join; admins change it on Team.
+  color      String    @map("color") @db.VarChar(7)
 
   store Store @relation(fields: [storeId], references: [id])
   user  User  @relation(fields: [userId], references: [id])

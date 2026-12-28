@@ -15,6 +15,7 @@ interface StoreUserRecord {
   userType: string;
   joinedAt: Date;
   archivedAt: Date | null;
+  color: string;
 
   user: {
     id: string;
@@ -64,6 +65,8 @@ export function mapStoreUser(
         : null,
 
     signedUp: Boolean(record.user.cognitoSub),
+
+    color: record.color,
 
     workTypes:
       record.workTypes.map(

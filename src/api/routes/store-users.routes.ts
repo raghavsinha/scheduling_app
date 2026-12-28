@@ -38,8 +38,8 @@ export const storeUserRoutes: FastifyPluginAsyncZod<RouteOptions> = async (app, 
     async (request) => restoreStoreUser(db, { ...request.params, actorUserId: request.actor.userId }));
 
   app.patch('/members/:userId', { preHandler: adminOnly, schema: { response: { 200: storeUserResponse }, params: memberParams,
-    body: z.object({ userType: z.enum(UserType) }) } },
-  async (request) => updateStoreUser(db, { ...request.params, userType: request.body.userType }));
+    body: z.object({ userType: z.enum(UserType).optional(), color: z.string().optional() }) } },
+  async (request) => updateStoreUser(db, { ...request.params, ...request.body }));
 
   app.delete('/members/:userId', { preHandler: adminOnly, schema: { response: { 204: noContent }, params: memberParams } }, async (request, reply) => {
     await removeStoreUser(db, request.params);

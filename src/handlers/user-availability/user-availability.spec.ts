@@ -11,7 +11,7 @@ describe('User Availability handlers',()=>{
  let db:MockDatabaseClient;
  const now=new Date('2026-09-07T00:00:00.000Z');
  const period={id:'p',storeId:'s',startDate:new Date('2026-09-07T00:00:00Z'),endDate:new Date('2026-09-13T00:00:00Z'),entryMode:AvailabilityEntryMode.TIME,isOpen:true,createdAt:now,updatedAt:now};
- const member={storeId:'s',userId:'u',userType:UserType.EMPLOYEE,joinedAt:now,archivedAt:null};
+ const member={storeId:'s',userId:'u',userType:UserType.EMPLOYEE,joinedAt:now,archivedAt:null,color:'#808080'};
  const parent={id:'a',storeId:'s',availabilityPeriodId:'p',userId:'u',preferredMinShifts:2,preferredMaxShifts:4,unavailableDates:[] as Date[],createdAt:now,updatedAt:now};
  const complete={...parent,dayAvailability:[{id:'d',storeId:'s',userAvailabilityId:'a',date:new Date('2026-09-07T00:00:00Z'),startTime:new Date('1970-01-01T10:00:00Z'),endTime:new Date('1970-01-01T14:00:00Z')}],shiftPreferences:[]};
  beforeEach(()=>{

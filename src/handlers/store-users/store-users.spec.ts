@@ -48,6 +48,7 @@ describe('Store User handlers', () => {
     userType: UserType.EMPLOYEE,
     joinedAt,
     archivedAt: null,
+    color: '#558ed5',
   };
 
   const workTypeRecord = {
@@ -97,9 +98,20 @@ describe('Store User handlers', () => {
       const result = await addStoreUser(db, { storeId: 'store-1', email: ' Bob@Example.com ', userType: UserType.EMPLOYEE });
 
       expect(db.user.upsert).toHaveBeenCalledWith(expect.objectContaining({ where: { email: 'bob@example.com' }, update: {} }));
-      expect(db.storeUser.create).toHaveBeenCalledWith({ data: { storeId: 'store-1', userId: 'user-1', userType: UserType.EMPLOYEE } });
+      expect(db.storeUser.create).toHaveBeenCalledWith({ data: { storeId: 'store-1', userId: 'user-1', userType: UserType.EMPLOYEE, color: '#800080' } });
       expect(result.user.email).toBe('bob@example.com');
       expect(result.userType).toBe('EMPLOYEE');
+    });
+
+    it("starts a new member on the palette colour the store's members use least", async () => {
+      db.store.findUnique.mockResolvedValue(storeRecord);
+      db.user.upsert.mockResolvedValue(userRecord);
+      db.storeUser.findUnique.mockResolvedValue(null);
+      db.storeUser.create.mockResolvedValue(membershipRecord);
+      db.storeUser.findUniqueOrThrow.mockResolvedValue(full);
+      db.storeUser.findMany.mockResolvedValue([{ userId: 'a', color: '#800080' }, { userId: 'b', color: '#000066' }, { userId: 'c', color: '#800080' }] as any);
+      await addStoreUser(db, { storeId: 'store-1', email: 'bob@example.com', userType: UserType.EMPLOYEE });
+      expect(db.storeUser.create).toHaveBeenCalledWith({ data: expect.objectContaining({ color: '#9900ff' }) }); // the third, still unused
     });
 
     it('creates an invited user, defaulting the name to the email local part', async () => {
@@ -347,6 +359,27 @@ describe('Store User handlers', () => {
       expect(
         db.storeUser.update,
       ).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('updateStoreUser colours', () => {
+    it("sets a member's colour (the owner's too), stored in lower case", async () => {
+      db.storeUser.findUnique.mockResolvedValue({ ...membershipRecord, userId: 'owner-1', userType: UserType.ADMIN });
+      db.store.findUnique.mockResolvedValue(storeRecord);
+      db.storeUser.findUniqueOrThrow.mockResolvedValue({ ...fullMembershipRecord, color: '#1f6feb' } as any);
+      const result = await updateStoreUser(db, { storeId: 'store-1', userId: 'owner-1', color: '#1F6FEB' });
+      expect(db.storeUser.update).toHaveBeenCalledWith({ where: { storeId_userId: { storeId: 'store-1', userId: 'owner-1' } }, data: { userType: undefined, color: '#1f6feb' } });
+      expect(result.color).toBe('#1f6feb');
+    });
+
+    it('refuses a colour that is not a hex code, or a change with nothing in it', async () => {
+      db.storeUser.findUnique.mockResolvedValue(membershipRecord);
+      db.store.findUnique.mockResolvedValue(storeRecord);
+      for (const color of ['red', '#12345', '#1234567', '1f6feb', '#ggg000']) {
+        await expect(updateStoreUser(db, { storeId: 'store-1', userId: 'user-1', color })).rejects.toThrow('hex code');
+      }
+      await expect(updateStoreUser(db, { storeId: 'store-1', userId: 'user-1' })).rejects.toThrow('Nothing to change.');
+      expect(db.storeUser.update).not.toHaveBeenCalled();
     });
   });
 

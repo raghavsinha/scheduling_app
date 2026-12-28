@@ -25,16 +25,16 @@ async function main() {
   const [alice, bob, carol, david] = saved;
   const store = await prisma.store.findFirst({ where: { name: 'Sample Tea Shop', ownerUserId: alice.id } })
     ?? await prisma.store.create({ data: { name: 'Sample Tea Shop', ownerUserId: alice.id } });
-  for (const [userId, userType] of [
-    [alice.id, UserType.ADMIN],
-    [bob.id, UserType.EMPLOYEE],
-    [carol.id, UserType.EMPLOYEE],
-    [david.id, UserType.EMPLOYEE],
+  for (const [userId, userType, color] of [
+    [alice.id, UserType.ADMIN, '#ff6600'],
+    [bob.id, UserType.EMPLOYEE, '#558ed5'],
+    [carol.id, UserType.EMPLOYEE, '#319b7a'],
+    [david.id, UserType.EMPLOYEE, '#cc0099'],
   ] as const) {
     await prisma.storeUser.upsert({
       where: { storeId_userId: { storeId: store.id, userId } },
       update: { archivedAt: null },
-      create: { storeId: store.id, userId, userType },
+      create: { storeId: store.id, userId, userType, color },
     });
   }
   const tea = await prisma.workType.upsert({

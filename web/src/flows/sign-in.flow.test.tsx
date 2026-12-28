@@ -97,7 +97,7 @@ describe('creating an account (SH-03, SH-02)', () => {
   it("connects an invited person to the store their manager added them to (SH-02)", async () => {
     const state = seedState();
     const erin = addUser(state, 'Erin', 'erin@example.com'); // added by an admin before she signed up
-    state.memberships.push({ storeId: IDS.teaShop, userId: erin.id, userType: 'EMPLOYEE', joinedAt: new Date().toISOString(), archivedAt: null });
+    state.memberships.push({ storeId: IDS.teaShop, userId: erin.id, userType: 'EMPLOYEE', joinedAt: new Date().toISOString(), archivedAt: null, color: '#808080' });
     const { user, cognito } = startApp({ state, cognito: true });
 
     await press(user, 'Create an account');
@@ -116,7 +116,7 @@ describe('creating an account (SH-03, SH-02)', () => {
   it("opens the invite email's Accept button on Create an account, with the email filled in, and lands in the store (SH-02)", async () => {
     const state = seedState();
     const erin = addUser(state, 'Erin', 'erin+shifts@example.com');
-    state.memberships.push({ storeId: IDS.teaShop, userId: erin.id, userType: 'EMPLOYEE', joinedAt: new Date().toISOString(), archivedAt: null });
+    state.memberships.push({ storeId: IDS.teaShop, userId: erin.id, userType: 'EMPLOYEE', joinedAt: new Date().toISOString(), archivedAt: null, color: '#808080' });
     const { user, cognito } = startApp({ state, cognito: true, path: `/stores/${IDS.teaShop}?invite=1&email=${encodeURIComponent('erin+shifts@example.com')}` });
 
     expect(await screen.findByRole('heading', { name: 'Create an account' })).toBeInTheDocument();

@@ -2,7 +2,7 @@
  * Builders for situations on top of the seed (another person, a second store, notifications),
  * so each flow states only what it adds. They write rows the way the real API would.
  */
-import { DAYS, type CoverRequest, type Notification, type Schedule, type State, type Submission, type User, type UserType } from './seed';
+import { PALETTE, DAYS, type CoverRequest, type Notification, type Schedule, type State, type Submission, type User, type UserType } from './seed';
 
 let n = 0;
 const id = (prefix: string) => `${prefix}-0000-4000-8000-${String(++n).padStart(12, '0')}`;
@@ -19,7 +19,7 @@ export function addUser(state: State, name: string, email: string): User {
 export function addStore(state: State, name: string, members: Array<[userId: string, type: UserType]>) {
   const store = { id: id('5703e000'), name, ownerUserId: members[0][0], createdAt: at(), timeZone: 'UTC', coverApprovalRequired: false };
   state.stores.push(store);
-  for (const [userId, userType] of members) state.memberships.push({ storeId: store.id, userId, userType, joinedAt: at(), archivedAt: null });
+  for (const [userId, userType] of members) state.memberships.push({ storeId: store.id, userId, userType, joinedAt: at(), archivedAt: null, color: PALETTE[state.memberships.filter((m) => m.storeId === store.id).length % PALETTE.length] });
   return store;
 }
 

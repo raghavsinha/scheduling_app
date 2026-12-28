@@ -3,6 +3,7 @@ import { useStore } from '@/app/store';
 import { useMembers, useWorkTypes, type Member, type WorkType } from '@/app/data';
 import { errorMessage } from '@/lib/api';
 import { Badge, Banner, Button, Card, Field, Loader, PageHeader, Select, TextInput } from '@/ui';
+import { ColorPicker } from '@/ui/ColorPicker';
 import { useTeamActions } from './api';
 
 /** Screen 7: members and roles, invite by email, qualifications, removing someone (kept in history). */
@@ -73,8 +74,13 @@ function MemberRow({ member: m, editing, onEdit }: { member: Member; editing: bo
   return (
     <tr className={m.archivedAt ? 'muted' : undefined}>
       <td>
-        <div>{m.user.name}</div>
-        <div className="muted small">{m.user.email}{owner && ' · owner'}</div>
+        <div className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
+          {!m.archivedAt && <Swatch member={m} />}
+          <div>
+            <div>{m.user.name}</div>
+            <div className="muted small">{m.user.email}{owner && ' · owner'}</div>
+          </div>
+        </div>
       </td>
       <td><div className="row">
         {m.archivedAt ? <Badge>Removed</Badge> : <Badge tone={m.userType === 'ADMIN' ? 'accent' : undefined}>{m.userType === 'ADMIN' ? 'Admin' : 'Employee'}</Badge>}
@@ -86,6 +92,24 @@ function MemberRow({ member: m, editing, onEdit }: { member: Member; editing: bo
         <Button aria-label={`Edit ${m.user.name}`} aria-expanded={editing} onClick={onEdit}>Edit</Button>
       </div>}</td>
     </tr>
+  );
+}
+
+/** Their colour in this store (the week's spreadsheet view); click to change it. */
+function Swatch({ member: m }: { member: Member }) {
+  const { setColour } = useTeamActions();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className="swatch-btn" style={{ background: m.color }} title={m.color}
+        aria-label={`Colour for ${m.user.name}: ${m.color}`} onClick={() => { setColour.reset(); setOpen(true); }} />
+      {open && (
+        <ColorPicker label={`Colour for ${m.user.name}`} value={m.color} saving={setColour.isPending}
+          error={setColour.error ? errorMessage(setColour.error) : undefined}
+          onCancel={() => setOpen(false)}
+          onSave={(color) => setColour.mutate({ userId: m.userId, color }, { onSuccess: () => setOpen(false) })} />
+      )}
+    </>
   );
 }
 

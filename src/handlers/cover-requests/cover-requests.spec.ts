@@ -26,7 +26,7 @@ const request={id:'req',storeId:'store',shiftAssignmentId:'source',swapAssignmen
 const full=(status:Status=Status.PENDING_USER,extra:Record<string,unknown>={})=>({
  ...request,status,...extra,requester,coveringUser:target,events:[{id:'evt',actorUserId:'requester',eventType:'CREATED',createdAt:now}],
 });
-const member=(userId:string,userType:UserType=UserType.EMPLOYEE)=>({storeId:'store',userId,userType,joinedAt:now,archivedAt:null});
+const member=(userId:string,userType:UserType=UserType.EMPLOYEE)=>({storeId:'store',userId,userType,joinedAt:now,archivedAt:null,color:'#808080'});
 
 describe('Cover request handlers — recovered tests adapted to Batch 5A',()=>{
  let db:MockDatabaseClient;

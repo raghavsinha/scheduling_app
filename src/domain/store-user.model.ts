@@ -10,6 +10,8 @@ export interface StoreUser {
   archivedAt: ISOTimestamp | null;
   /** Whether they've created their account yet (an invited person hasn't until they sign up). */
   signedUp: boolean;
+  /** Their colour in this store, "#rrggbb" (the week's spreadsheet view). */
+  color: string;
   user: User;
   workTypes: WorkType[];
 }

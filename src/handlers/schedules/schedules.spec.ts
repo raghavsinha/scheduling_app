@@ -16,7 +16,7 @@ describe('Schedule handlers', () => {
   const monday = new Date('2027-09-06T00:00:00.000Z');
   const activeAdmin = {
     storeId: 'store-1', userId: 'admin-1', userType: UserType.ADMIN,
-    joinedAt: now, archivedAt: null,
+    joinedAt: now, archivedAt: null, color: '#808080',
   };
   const draft = {
     id: 'schedule-1', storeId: 'store-1', status: ScheduleStatus.DRAFT,

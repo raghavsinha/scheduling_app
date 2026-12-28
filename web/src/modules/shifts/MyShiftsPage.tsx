@@ -3,8 +3,9 @@ import { Link } from 'react-router';
 import { useStore } from '@/app/store';
 import { useMembers, usePeriods, useSubmissions } from '@/app/data';
 import { addDays, formatDay, formatLongDay, formatRange, today, weekdayOf } from '@/lib/dates';
-import { Badge, Empty, Field, Loader, Select } from '@/ui';
+import { Badge, Button, Empty, Field, Loader, Select } from '@/ui';
 import { useMyCoverRequests, useMyShifts, usePublishedSchedules, type MyShift, type Week } from './api';
+import { LegacyWeekPopup } from './LegacyWeek';
 
 const mondayOf = (date: string) => addDays(date, -((['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'] as const).indexOf(weekdayOf(date) as 'MONDAY')));
 const hours = (a: { startTime: string; endTime: string }) => `${a.startTime} – ${a.endTime}`;
@@ -106,6 +107,7 @@ function WholeStore() {
   const members = useMembers();
   const { userId } = useStore();
   const [picked, setPicked] = useState<string>();
+  const [sheet, setSheet] = useState(false);
   return (
     <Loader query={schedules}>
       {(list) => {
@@ -117,13 +119,18 @@ function WholeStore() {
         const name = (id: string) => members.data?.find((m) => m.userId === id)?.user.name ?? 'Someone';
         return (
           <>
-            {weeks.length > 1 && (
-              <Field label="Week">
-                <Select value={week.id} onChange={(e) => setPicked(e.target.value)}>
-                  {weeks.map((w) => <option key={w.id} value={w.id}>{formatRange(w.weekStartDate, addDays(w.weekStartDate, 6))}</option>)}
-                </Select>
-              </Field>
-            )}
+            <div className="row" style={{ alignItems: 'flex-end' }}>
+              {weeks.length > 1 && (
+                <Field label="Week">
+                  <Select value={week.id} onChange={(e) => setPicked(e.target.value)}>
+                    {weeks.map((w) => <option key={w.id} value={w.id}>{formatRange(w.weekStartDate, addDays(w.weekStartDate, 6))}</option>)}
+                  </Select>
+                </Field>
+              )}
+              {/* The weeks in the old spreadsheet layout, starting with this one. */}
+              <Button onClick={() => setSheet(true)}>View this week</Button>
+            </div>
+            {sheet && <LegacyWeekPopup weeks={weeks} onClose={() => setSheet(false)} />}
             <StoreWeek week={week} me={userId} name={name} />
           </>
         );

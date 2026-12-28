@@ -298,6 +298,15 @@ As an admin, I want to select the work types each member is qualified for, so th
 - The backend permits archived work types in a qualification set; frontend selection can favor active roles while retaining historical information.
 - Qualifications apply to admins who work shifts as well as employees.
 
+#### AD-08a — Set each person's colour · UI built
+As an admin, I want to pick the colour each person shows in on the spreadsheet-style week (EM-10a), so that it matches the colours the store is used to.
+
+**Acceptance criteria**
+- Every member has a colour in each store, stored as a hex code. New members get the palette colour the store uses least; existing members were given palette colours when this shipped.
+- On Team, each active member's row has a swatch in their colour. Clicking it opens a colour picker showing, at once: a square (hue across, brightness down) with a saturation slider, RGB and HSL number boxes, and a hex box. Changing any one updates all the others, and a long bar shows the colour.
+- Save stores it (in lower case); Cancel leaves it as it was. Anything but a 6-digit hex code is refused.
+- Only admins can set colours (the owner's too); for now the colours are used only by the spreadsheet-style week.
+
 #### AD-09 — Restore a returning employee · UI built
 As an admin, I want to reactivate a former employee's membership, so that they can return without losing their historical records.
 
@@ -866,6 +875,17 @@ As an employee, I want to see the published schedule for the rest of the store, 
 - Draft information is not intentionally presented to employees.
 - Any notes shown must follow the note-visibility policy in D-03/D-04.
 
+#### EM-10a — View the week in the old spreadsheet layout · UI built
+As a store member used to the store's old Excel schedule, I want to see a published week laid out the same way, so that I can read it at a glance.
+
+**Acceptance criteria**
+- My shifts → Whole store has a "View this week" button; it opens a popup with this week in the spreadsheet layout (Close or Escape shuts it).
+- ← and → (buttons, or the arrow keys) step a week at a time: back as far as the oldest published, unarchived schedule and on to the latest. A week in between with nothing published says so. Every published schedule for a week shows on the one sheet.
+- Each day is a block with a narrow column per person who works that week (same people, same order every day), named at the top in that person's colour, plus an "Open" column when a day has empty slots.
+- Rows are half-hours from the week's earliest start to its latest finish; the half-hours each person works are filled with their colour. Each person's column header says their hours that day, for screen readers and on hover.
+- Colours are each person's colour in this store (see AD-08a), so they stay the same from week to week. The day's note for employees shows in a row at the bottom.
+- The sheet stays white in dark mode, like the spreadsheet; it scrolls sideways, with the times pinned on the left.
+
 #### EM-11 — Inspect my shift details · UI built
 As an employee, I want to open an assignment and see the actual working hours and responsibility, so that I arrive on time and know what I will be doing.
 
@@ -1218,7 +1238,7 @@ Each file starts with single-step checks and builds to a full journey. Test name
 | SH-08 Store details and access | `access`: the store name is always in the top bar; a link to someone else's store goes back to your own |
 | SH-09 Create my own store | `access`: name required and trimmed, creator owns it; an employee elsewhere creates and administers their own |
 | SH-10 Staff directory | `directory`: owner, admins, then everyone, with work-type tags and no contact details; in the menu for employees and a tab of its own on phones |
-| AD-03–AD-08 Team | `team`: roster shows roles and qualifications; employees can't open it; invite a new person (email normalised, optional name) or an admin; already-a-member refused; set and clear qualifications; make admin and back; the owner can't be demoted or removed; remove after confirming, shown under "Show removed"; a new hire from invite to first sign-in |
+| AD-03–AD-08a Team | `team`: roster shows roles and qualifications; each person's colour swatch and picker (square, RGB, HSL and hex follow each other; save, cancel; employees can't); employees can't open it; invite a new person (email normalised, optional name) or an admin; already-a-member refused; set and clear qualifications; make admin and back; the owner can't be demoted or removed; remove after confirming, shown under "Show removed"; a new hire from invite to first sign-in |
 | AD-10–AD-12 Work types | `setup`: add in order, duplicate name refused, reorder, rename, archive and restore |
 | AD-13–AD-15 Shift types | `setup`: hours by weekday; weekday-only shift with "copy Monday", past-midnight refused; at least one work type required; change one day; archive |
 | AD-13a Who can work a shift | `setup`: shifts listed earliest first with who can work each; widen a shift's list; narrowing refused while a template uses the role; a template only offers allowed roles. `availability`: each day's shifts by start time; shifts needing a role I'm not qualified for are hidden; nothing to pick when unqualified |
@@ -1229,7 +1249,7 @@ Each file starts with single-step checks and builds to a full journey. Test name
 | AD-01, AD-01a, AD-02, AD-30a Store settings | `settings`: the owner renames the store and changes its time zone (the top bar follows); another admin can change the time zone but not the name, and is told who can; employees can't open it; cover approval turns on and off; archiving shows how many published schedules end before the date, asks first, and leaves drafts alone; a store in use can't be deleted and says why; an empty one is deleted and the owner goes back to their stores; only the owner is offered Delete |
 | AD-49b Messages | `messages`: how many each audience reaches, leaving out the sender; a message to everyone qualified as a Teamaker reaches Bob and David, not Carol, and the sent list reads "Teamaker (2)", "0 of 2"; chosen people can be added and taken off; a subject and message are needed; employees can't open it |
 | EM-19–EM-30, AD-46, AD-46a, AD-47 Covers | `covers`: a request sent to me shows on My shifts and accepting moves the shift at once (working copy and released); declining leaves it; the requester sends a declined one to someone else (only qualified people not already asked); opening a directed request to everyone, then cancelling it, with the history kept; a qualified coworker takes an open one; an unqualified one, or one already working that day, is told why and the list refreshes; a swap exchanges both shifts; with approval on, an accepted cover waits for the admin's Approve; a rejection counts as declined; employees get no All tab |
-| EM-08–EM-10 My shifts | `my-shifts`: an employee's home, with each shift's day, hours, shift and role, week by week; only what was published (no drafts, no later edits); nothing coming up; the whole store's week telling my shifts from coworkers' and empty slots, and switching weeks; admins see the published version; the availability nudge while an open period is unanswered, gone once answered. Journey `first-schedule` now ends with Bob finding his new shift on My shifts and the open slot on the store's week |
+| EM-08–EM-10a My shifts | `my-shifts`: the week in the old spreadsheet layout, in a popup (opens on this week; a column per person and day in their stored colour, filled half-hours, empty slots, the day's note; steps back to the oldest published week by button or arrow key; gaps say nothing is published; schedules for the same week merged); an employee's home, with each shift's day, hours, shift and role, week by week; only what was published (no drafts, no later edits); nothing coming up; the whole store's week telling my shifts from coworkers' and empty slots, and switching weeks; admins see the published version; the availability nudge while an open period is unanswered, gone once answered. Journey `first-schedule` now ends with Bob finding his new shift on My shifts and the open slot on the store's week |
 | AD-43b Editing the week as text | `builder`: each day its own block by shift and person; adding a person outside the shifts by editing a day as text (with the "Apply will" summary and the Outside template mark); a deleted person's slot stays empty; unknown names flagged and Apply held, rule breaks only warned; editing a single line; adding from a day, hiding a day, switching weeks. `dayText` unit tests: time formats, writing a day, unchanged text, fills, moves, new and removed slots, long-day and role warnings, unclear lines |
 | AD-34–AD-43 Editing fast | `builder`: issues in a popup over the Build tab (Escape keeps editing, "Go to Review anyway" goes on); undo and redo with the buttons and the keyboard; copying a person onto another slot keeping its role; picking several slots with Shift+arrows and Ctrl+click, emptying them with Backspace; removing a week, never the last. `editor` unit tests: applying edits, undo, saving only the difference (with client ids), keeping unsaved edits over a fresh copy |
 | AD-34–AD-43 Schedule builder | `builder`: who can take a slot and assigning one; stars from availability; assigning an unqualified person anyway (saved, flagged); adding a slot, changing its hours, deleting it; adding a week from the default template; issues shown before Review with links to each slot, never blocking; straight to Review with no issues; publishing anyway with the autosaved revision note; which revision is live while edits wait; read-only when archived |

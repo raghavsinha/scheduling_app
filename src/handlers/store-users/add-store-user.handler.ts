@@ -6,6 +6,7 @@ import { StoreUser } from '../../domain/store-user.model';
 import { ConflictError } from '../../common/errors/conflict.error';
 import { NotFoundError } from '../../common/errors/not-found.error';
 
+import { pickMemberColour } from './member-colour';
 import { mapStoreUser, storeUserInclude } from './store-user.mapper';
 import { normalizeEmail } from '../users/user.utils';
 import { notify } from '../../notifications/notify';
@@ -70,6 +71,7 @@ export async function addStoreUser(
         storeId: input.storeId,
         userId: user.id,
         userType: input.userType,
+        color: await pickMemberColour(db, input.storeId),
       },
     });
   }

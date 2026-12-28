@@ -4067,7 +4067,19 @@
                         "format": "uuid",
                         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                       },
-                      "preferredNumShifts": {
+                      "preferredMinShifts": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "preferredMaxShifts": {
                         "anyOf": [
                           {
                             "type": "integer",
@@ -4172,7 +4184,8 @@
                       "storeId",
                       "availabilityPeriodId",
                       "userId",
-                      "preferredNumShifts",
+                      "preferredMinShifts",
+                      "preferredMaxShifts",
                       "days",
                       "preferredShifts",
                       "unavailableDates",
@@ -4250,7 +4263,19 @@
                       "format": "uuid",
                       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                     },
-                    "preferredNumShifts": {
+                    "preferredMinShifts": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "preferredMaxShifts": {
                       "anyOf": [
                         {
                           "type": "integer",
@@ -4355,7 +4380,8 @@
                     "storeId",
                     "availabilityPeriodId",
                     "userId",
-                    "preferredNumShifts",
+                    "preferredMinShifts",
+                    "preferredMaxShifts",
                     "days",
                     "preferredShifts",
                     "unavailableDates",
@@ -4377,7 +4403,13 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "preferredNumShifts": {
+                  "preferredMinShifts": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "preferredMaxShifts": {
                     "type": [
                       "number",
                       "null"
@@ -4520,7 +4552,19 @@
                       "format": "uuid",
                       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                     },
-                    "preferredNumShifts": {
+                    "preferredMinShifts": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "preferredMaxShifts": {
                       "anyOf": [
                         {
                           "type": "integer",
@@ -4625,7 +4669,8 @@
                     "storeId",
                     "availabilityPeriodId",
                     "userId",
-                    "preferredNumShifts",
+                    "preferredMinShifts",
+                    "preferredMaxShifts",
                     "days",
                     "preferredShifts",
                     "unavailableDates",
@@ -11645,7 +11690,19 @@
                         "minimum": 0,
                         "maximum": 3
                       },
-                      "preferredNumShifts": {
+                      "preferredMinShifts": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "preferredMaxShifts": {
                         "anyOf": [
                           {
                             "type": "integer",
@@ -11681,7 +11738,8 @@
                       "overlapping",
                       "eligible",
                       "score",
-                      "preferredNumShifts",
+                      "preferredMinShifts",
+                      "preferredMaxShifts",
                       "reasons"
                     ],
                     "additionalProperties": false

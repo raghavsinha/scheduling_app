@@ -28,7 +28,8 @@ export function mapUserAvailability(row: AvailabilityRecord): UserAvailability {
     storeId: row.storeId,
     availabilityPeriodId: row.availabilityPeriodId,
     userId: row.userId,
-    preferredNumShifts: row.preferredNumShifts,
+    preferredMinShifts: row.preferredMinShifts,
+    preferredMaxShifts: row.preferredMaxShifts,
     days: [...byDate].map(([date, ranges]) => ({ date, ranges })),
     preferredShifts: row.shiftPreferences.map(({ dayOfWeek, shiftTypeId }) => ({
       dayOfWeek: dayOfWeek as DayType, shiftTypeId,

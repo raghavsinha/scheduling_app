@@ -79,7 +79,7 @@ describe('the availability nudge (EM-01)', () => {
   it('is gone once I have answered', async () => {
     const state = seedState();
     const p = addPeriod(state, IDS.teaShop, '2030-03-04', '2030-03-31');
-    addSubmission(state, p.id, IDS.bob, { preferredNumShifts: 2 });
+    addSubmission(state, p.id, IDS.bob, { preferredMinShifts: 2, preferredMaxShifts: 2 });
     startApp({ state, signedInAs: 'bob@example.com', path: page });
     await screen.findByText(/No upcoming shifts/);
     expect(screen.queryByRole('link', { name: /Availability is open/ })).not.toBeInTheDocument();

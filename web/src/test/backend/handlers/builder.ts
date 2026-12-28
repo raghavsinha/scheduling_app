@@ -129,10 +129,11 @@ export const builderHandlers = [
       if (overlapping) reasons.push('OVERLAPPING_ASSIGNMENT');
       if (!available) reasons.push('OUTSIDE_AVAILABILITY');
       const eligible = qualified && !overlapping;
+      const cap = sub?.preferredMaxShifts ?? sub?.preferredMinShifts ?? null; // under the most they asked for, or the fewest if that's all they set
       const thisWeek = week.days.flatMap((x) => x.assignments).filter((x) => x !== a && x.userId === m.userId).length;
       const score = !eligible || !available ? 0
-        : Number(Boolean(sub && preferred && sub.preferredShifts.length > 0)) + Number(sub?.preferredNumShifts != null && thisWeek < sub.preferredNumShifts);
-      return { userId: m.userId, name: user.name, email: user.email, phoneNumber: user.phoneNumber, qualified, available, preferred, overlapping, eligible, score, preferredNumShifts: sub?.preferredNumShifts ?? null, reasons };
+        : Number(Boolean(sub && preferred && sub.preferredShifts.length > 0)) + Number(cap != null && thisWeek < cap);
+      return { userId: m.userId, name: user.name, email: user.email, phoneNumber: user.phoneNumber, qualified, available, preferred, overlapping, eligible, score, preferredMinShifts: sub?.preferredMinShifts ?? null, preferredMaxShifts: sub?.preferredMaxShifts ?? null, reasons };
     });
   }, { adminOnly: true }),
 

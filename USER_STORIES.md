@@ -463,7 +463,7 @@ As an admin, I want to remove a mistakenly created period, so that employees do 
 As an admin, I want to view all submissions for a period or focus on a particular member, so that I can plan schedules with staff preferences in mind.
 
 **Acceptance criteria**
-- I can see submitted date/time ranges or shift preferences, depending on mode, and the optional desired shift count.
+- I can see submitted date/time ranges or shift preferences, depending on mode, and the optional range of shifts a week they'd like.
 - Submissions can be listed by period and filtered to one user.
 - A missing submission is distinct from a submitted record and is not automatically treated as unavailable.
 
@@ -584,7 +584,7 @@ As an admin, I want to see which staff can work a specific shift and why someone
 - Each active candidate has qualification, availability, preference, overlap and overall eligibility indicators with reasons.
 - Eligibility requires qualification and no overlap; availability and preference mismatches do not automatically disqualify.
 - A missing availability submission is treated as unknown, not unavailable; it must not block a candidate.
-- The best fits get 0–3 stars: one each for preferring this shift, having worked this weekday and shift at least twice in the last 8 weeks, and being under the number of shifts they asked for that week.
+- The best fits get 0–3 stars: one each for preferring this shift, having worked this weekday and shift at least twice in the last 8 weeks, and being under the most shifts they asked for that week (or the fewest, if they set only that).
 - The relevant availability period is the one covering the assignment's date.
 - TIME mode evaluates containment of the complete shift in a submitted range; preferences use weekday and linked shift type when applicable.
 
@@ -669,14 +669,14 @@ As an admin, I want to review the week as text and apply several edits at once, 
 - A batch of deletes, updates and creates applies all or nothing, in one transaction; every change must belong to the schedule.
 
 #### AD-44 — Review workload and desired shift counts · UI built
-As an admin, I want to compare assigned shifts and working hours with the employee's requested number of shifts, so that I can distribute work more fairly.
+As an admin, I want to compare assigned shifts and working hours with the range of shifts the employee asked for, so that I can distribute work more fairly.
 
 **Acceptance criteria**
-- In the builder's slot panel, every candidate (can and can't take it) shows the shifts a week they asked for, or "No preferred number of shifts", next to how many they already have that week.
+- In the builder's slot panel, every candidate (can and can't take it) shows the range of shifts a week they asked for ("Prefers 2–4 shifts a week", "at least 2", "at most 4"), or "No preferred number of shifts", next to how many they already have that week.
 - On Availability periods, the selected period shows everyone's answers in one sideways-scrolling table under "who has answered": the shift picker in small (every shift type, picked ones coloured, the rest greyed) or their hours for time-range periods, the shifts a week they want, and the dates they can't work.
 - Missing preferences are not treated as zero.
 - Counts and hours are informative, not new hard staffing constraints.
-- The preferred shift count feeds one of the eligibility stars (AD-37); no other fairness or workload-balancing feature exists.
+- The preferred range feeds one of the eligibility stars (AD-37); no other fairness or workload-balancing feature exists.
 
 #### AD-45 — Automatically suggest or fill a schedule · Decision needed
 As an admin, I want optional staffing suggestions for empty slots, so that I can spend less time manually filling a repetitive roster.
@@ -799,11 +799,12 @@ As an employee, I want to select preferred shifts for particular weekdays, so th
 - These preferences apply to the relevant dates in the period; preferences remain advisory.
 
 #### EM-04 — State my desired shift count · UI built
-As an employee, I want to specify how many shifts I would prefer during an availability period, so that my manager understands my desired workload.
+As an employee, I want to say how many shifts a week I'd like during an availability period, as a range, so that my manager understands my desired workload.
 
 **Acceptance criteria**
-- The field is optional and accepts whole numbers from 0 to 31.
-- Zero is a valid explicit preference; leaving it unset is distinct.
+- "At least" and "At most" each take a whole number from 0 to 31 and are optional; either end can be left open ("Any").
+- Moving one end past the other moves the other with it, so the range never runs backwards; the API refuses a backwards range.
+- Zero is a valid explicit preference; leaving it unset is distinct. Answers given before ranges existed became an exact range (2 became 2–2).
 - The count can accompany either submission mode.
 - It is not a guaranteed minimum or maximum number of assignments.
 
@@ -812,7 +813,7 @@ As an employee, I want to see what I previously submitted, so that I can verify 
 
 **Acceptance criteria**
 - I can list my own submissions and fetch my own submission for a particular period.
-- Time ranges are grouped by date; preferred shifts and desired shift count are displayed when applicable.
+- Time ranges are grouped by date; preferred shifts and the range of shifts a week are displayed when applicable.
 - I cannot retrieve another employee's private availability through the employee API.
 - A submission remains readable after its period closes.
 

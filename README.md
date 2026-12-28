@@ -141,7 +141,7 @@ All IDs are UUIDs. Column and table names are snake_case through Prisma mappings
 - **ScheduleDay.** Belongs to a week. It has a date (unique within the week), its weekday, admin notes and employee notes.
 - **ShiftAssignment.** A slot on a day: an optional employee (empty means an unfilled slot), a work type, an optional shift type, exact start and end times, and who assigned it. The shift type is optional so exact hours survive if the template link is broken.
 - **AvailabilityPeriod.** A store date range with an entry mode and an open flag. A store plus start and end dates is unique, and the handlers also forbid overlapping periods.
-- **UserAvailability.** One employee's submission for one period (unique per period and user), with an optional preferred number of shifts.
+- **UserAvailability.** One employee's submission for one period (unique per period and user), with an optional preferred range of shifts a week (fewest and most, either end optional).
 - **DayAvailability.** A time range on a date, belonging to a submission.
 - **AvailabilityShiftPreference.** A weekday and shift type pair the employee prefers, belonging to a submission and unique within it.
 - **CoverRequest.** Has a source assignment (set to null if an admin deletes the shift, so the history stays), an optional swap-target assignment, a type, the requester, an optional covering user, a status, and created and resolved timestamps. A partial unique index (named `cover_requests_one_active_per_assignment`) allows at most one request per source assignment whose status is OPEN, PENDING_USER, PENDING_ADMIN or DECLINED. It uses Prisma's `partialIndexes` preview feature, which is enabled in the generator block.
@@ -206,7 +206,7 @@ These are the plain shapes handlers return. IDs are text, dates are year-month-d
 - `shift-type.model.ts`: name, description, archived flag, and a list of weekday start and end times.
 - `weekly-template.model.ts`: name, default and archived flags, timestamps, and a list of requirements (weekday, shift type, work type, required count).
 - `schedule.model.ts`: a schedule with status, creator, publisher and timestamps, containing weeks, which contain days (with notes), which contain assignments. Each assignment embeds its full work type and shift type and has an optional employee ID, times and the assigner.
-- `availability.model.ts`: an availability period (dates, entry mode, open flag) and a user availability submission, with days grouped into lists of time ranges, preferred shifts and the preferred number of shifts.
+- `availability.model.ts`: an availability period (dates, entry mode, open flag) and a user availability submission, with days grouped into lists of time ranges, preferred shifts and the preferred range of shifts a week (`preferredMinShifts`, `preferredMaxShifts`).
 - `cover-request.model.ts`: a cover request with its event list. The cover handlers actually return a richer view defined in `src/handlers/cover-requests/cover-request.types.ts`, which also embeds the requester and the covering user's contact details.
 
 Mappers keep results in a stable order: schedule weeks by start date, days by date, and assignments by start time; shift type day-times by weekday; template requirements by weekday, then shift type, then work type; availability days by date and time; cover events oldest first.
@@ -280,7 +280,7 @@ Every handler takes the database client first and an input object second. "Store
   - Days off (`unavailableDates`, a date array on the submission): inside the period, no repeats, and never a date that also has time ranges.
 - **submit-user-availability.**
   - Requires the period to exist and be open, and the user to be an active member.
-  - The preferred number of shifts, if given, must be a whole number from 0 to 31.
+  - The fewest and most shifts a week, if given, must be whole numbers from 0 to 31, and the fewest can't be more than the most.
   - A TIME period rejects shift preferences, and a SHIFT period rejects time ranges.
   - Replaces the employee's previous submission for the period completely: one transaction upserts the submission, deletes the old day ranges and preferences, and inserts the new ones.
 - **get-user-availability.** Fetches one employee's submission for a period.
@@ -344,7 +344,7 @@ Every handler takes the database client first and an input object second. "Store
 - **schedule-builder.types.** Shapes for an eligibility candidate (flags plus reason codes), the builder view, and validation issues and results.
 - **get-schedule-builder.** Returns the full schedule plus all active members with their contact details and user type.
 - **get-assignment-eligibility.** For one slot, returns every active member with flags: qualified, available, preferred, overlapping and eligible. Eligible means qualified and not overlapping. A member outside their availability is still eligible but gets a reason code; availability never blocks.
-  - **Best-fit score (0–3 stars)**, only for eligible and available members: one for a stated preference for this shift on this weekday, one for working this weekday and shift type at least twice in published schedules in the previous 8 weeks, one for being under the number of shifts they asked for that week.
+  - **Best-fit score (0–3 stars)**, only for eligible and available members: one for a stated preference for this shift on this weekday, one for working this weekday and shift type at least twice in published schedules in the previous 8 weeks, one for being under the most shifts they asked for that week (or the fewest, if they set only that).
 - **validate-schedule.** Goes through every assignment.
   - Errors: unfilled slot, a work type the slot's shift type doesn't allow, employee not an active member, not qualified, or an overlapping shift on the same day. Errors never block saving or publishing; the builder shows them on the way to Review and to Publish, and the admin may carry on.
   - Warnings: outside submitted availability, or not a preferred shift. Warnings are only raised when the employee has a submission. A day off is never available; in a SHIFT period (no time ranges) any other day counts as available, and in a TIME period the shift must fit inside a range.

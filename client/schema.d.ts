@@ -1881,7 +1881,8 @@ export interface paths {
                             availabilityPeriodId: string;
                             /** Format: uuid */
                             userId: string;
-                            preferredNumShifts: number | null;
+                            preferredMinShifts: number | null;
+                            preferredMaxShifts: number | null;
                             days: {
                                 /** Format: date */
                                 date: string;
@@ -1949,7 +1950,8 @@ export interface paths {
                             availabilityPeriodId: string;
                             /** Format: uuid */
                             userId: string;
-                            preferredNumShifts: number | null;
+                            preferredMinShifts: number | null;
+                            preferredMaxShifts: number | null;
                             days: {
                                 /** Format: date */
                                 date: string;
@@ -1988,7 +1990,8 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        preferredNumShifts?: number | null;
+                        preferredMinShifts?: number | null;
+                        preferredMaxShifts?: number | null;
                         days?: {
                             date: string;
                             ranges: {
@@ -2022,7 +2025,8 @@ export interface paths {
                             availabilityPeriodId: string;
                             /** Format: uuid */
                             userId: string;
-                            preferredNumShifts: number | null;
+                            preferredMinShifts: number | null;
+                            preferredMaxShifts: number | null;
                             days: {
                                 /** Format: date */
                                 date: string;
@@ -4061,7 +4065,8 @@ export interface paths {
                             overlapping: boolean;
                             eligible: boolean;
                             score: number;
-                            preferredNumShifts: number | null;
+                            preferredMinShifts: number | null;
+                            preferredMaxShifts: number | null;
                             reasons: ("NOT_ACTIVE_MEMBER" | "NOT_QUALIFIED" | "OUTSIDE_AVAILABILITY" | "OVERLAPPING_ASSIGNMENT")[];
                         }[];
                     };

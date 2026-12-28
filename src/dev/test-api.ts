@@ -200,7 +200,7 @@ async function main() {
   await req('a day off cannot also have times', 400, 'PUT', `${P}/submissions/${bob}`, bob,
     { days: [{ date: W, ranges: [{ startTime: '08:00', endTime: '17:00' }] }], unavailableDates: [W] });
   const bobs = await req('bob submits availability with a day off', 200, 'PUT', `${P}/submissions/${bob}`, bob,
-    { preferredNumShifts: 3, days: [{ date: W, ranges: [{ startTime: '08:00', endTime: '17:00' }] }], unavailableDates: [monday(16, 2)] });
+    { preferredMinShifts: 2, preferredMaxShifts: 3, days: [{ date: W, ranges: [{ startTime: '08:00', endTime: '17:00' }] }], unavailableDates: [monday(16, 2)] });
   assert(bobs.unavailableDates.join() === monday(16, 2), 'The day off should be saved.');
   await req('david submits availability', 200, 'PUT', `${P}/submissions/${david}`, david, { days: [] });
   const bobsView = await req('employee lists submissions (own only)', 200, 'GET', `${P}/submissions`, bob);
@@ -232,8 +232,8 @@ async function main() {
   assert(unfilled.valid === false, 'Empty slots should make the schedule invalid.');
   const eligibility = await req('eligibility for the Monday slot', 200, 'GET', `${S}/assignments/${monSlot.id}/eligibility`, alice);
   assert(eligibility.find((e: any) => e.userId === bob)?.eligible, 'Bob should be eligible.');
-  assert(eligibility.find((e: any) => e.userId === bob)?.score >= 1, 'Bob is under the 3 shifts he asked for: at least one star.');
-  assert(eligibility.find((e: any) => e.userId === bob)?.preferredNumShifts === 3, "The builder panel shows the 3 shifts Bob asked for.");
+  assert(eligibility.find((e: any) => e.userId === bob)?.score >= 1, 'Bob is under the most shifts he asked for (3): at least one star.');
+  assert(eligibility.find((e: any) => e.userId === bob)?.preferredMinShifts === 2 && eligibility.find((e: any) => e.userId === bob)?.preferredMaxShifts === 3, 'The builder panel shows the 2–3 shifts Bob asked for.');
   await req('assign bob to Monday', 200, 'PATCH', `${S}/assignments/${monSlot.id}`, alice, { userId: bob });
   await req('assign david to Tuesday', 200, 'PATCH', `${S}/assignments/${tueSlot.id}`, alice, { userId: david });
   const wedShift = await req('add a Wednesday shift for bob', 201, 'POST', `${S}/schedule-days/${wed.id}/assignments`, alice,

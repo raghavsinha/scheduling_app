@@ -73,7 +73,8 @@ export const availabilityRoutes: FastifyPluginAsyncZod<RouteOptions> = async (ap
   // PUT: a submission fully replaces the previous one.
   app.put('/availability-periods/:availabilityPeriodId/submissions/:userId', { schema: { response: { 200: userAvailabilityResponse }, params: submissionParams,
     body: z.object({
-      preferredNumShifts: z.number().nullable().optional(),
+      preferredMinShifts: z.number().nullable().optional(),
+      preferredMaxShifts: z.number().nullable().optional(),
       days: z.array(z.object({ date: isoDate, ranges: z.array(z.object({ startTime: localTime, endTime: localTime })) })).optional(),
       preferredShifts: z.array(z.object({ dayOfWeek: dayType, shiftTypeId: id })).optional(),
       unavailableDates: z.array(isoDate).optional(),

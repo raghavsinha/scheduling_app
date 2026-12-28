@@ -5,6 +5,7 @@ import { sortShiftTypes, useMembers, usePeriods, useShiftTypes, useSubmissions, 
 import { WEEKDAYS } from '@/modules/availability/AvailabilityPage';
 import { errorMessage } from '@/lib/api';
 import { formatDay, formatRange } from '@/lib/dates';
+import { shiftsAWeek } from '@/lib/shifts';
 import { Badge, Banner, Button, Card, Field, Loader, PageHeader, TextInput } from '@/ui';
 import { usePeriodActions } from './api';
 
@@ -230,7 +231,7 @@ function Summary({ period: p, people }: { period: Period; people: Member[] }) {
                               <td className="nowrap"><strong>{m.user.name}</strong></td>
                               {!s ? <td colSpan={3} className="muted">No answer yet</td> : <>
                                 <td>{p.entryMode === 'SHIFT' ? <MiniWeek types={types} picks={s.preferredShifts} /> : <Hours days={s.days} />}</td>
-                                <td className="nowrap">{s.preferredNumShifts === null ? <span className="muted">No preference</span> : `${s.preferredNumShifts} a week`}</td>
+                                <td className="nowrap">{shiftsAWeek(s.preferredMinShifts, s.preferredMaxShifts) ?? <span className="muted">No preference</span>}</td>
                                 <td>{s.unavailableDates.length ? [...s.unavailableDates].sort().map(formatDay).join(', ') : <span className="muted">None</span>}</td>
                               </>}
                             </tr>
@@ -284,7 +285,8 @@ function Hours({ days }: { days: Submission['days'] }) {
 
 /** "wants 3 a week · 8 shifts picked" or "· 5 days with times". */
 function summary(s: Submission) {
-  const parts = [s.preferredNumShifts === null ? 'no preference on how many' : `wants ${s.preferredNumShifts} a week`];
+  const range = shiftsAWeek(s.preferredMinShifts, s.preferredMaxShifts);
+  const parts = [range ? `wants ${range}` : 'no preference on how many'];
   if (s.preferredShifts.length) parts.push(`${s.preferredShifts.length} ${s.preferredShifts.length === 1 ? 'shift' : 'shifts'} picked`);
   if (s.days.length) parts.push(`${s.days.length} ${s.days.length === 1 ? 'day' : 'days'} with times`);
   if (!s.preferredShifts.length && !s.days.length) parts.push('nothing picked');

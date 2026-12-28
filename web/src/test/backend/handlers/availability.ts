@@ -46,11 +46,12 @@ function selfOrAdmin(ctx: Context) {
 }
 
 /** Mirrors submit-user-availability.handler.ts and user-availability.utils.ts. */
-function validateSubmission(ctx: Context, p: AvailabilityPeriod, body: { preferredNumShifts?: number | null; days?: Submission['days']; preferredShifts?: Submission['preferredShifts']; unavailableDates?: string[] }) {
+function validateSubmission(ctx: Context, p: AvailabilityPeriod, body: { preferredMinShifts?: number | null; preferredMaxShifts?: number | null; days?: Submission['days']; preferredShifts?: Submission['preferredShifts']; unavailableDates?: string[] }) {
   if (!activeMembers(ctx.state, p.storeId).includes(ctx.params.userId)) throw bad('User is not an active store member.');
   if (!p.isOpen) throw bad('Availability period is closed.');
-  const n = body.preferredNumShifts;
-  if (n != null && (!Number.isInteger(n) || n < 0 || n > 31)) throw bad('Preferred number of shifts must be a non-negative integer up to 31.');
+  const min = body.preferredMinShifts ?? null, max = body.preferredMaxShifts ?? null;
+  for (const n of [min, max]) if (n !== null && (!Number.isInteger(n) || n < 0 || n > 31)) throw bad('Preferred numbers of shifts must be whole numbers from 0 to 31.');
+  if (min !== null && max !== null && min > max) throw bad("The fewest shifts can't be more than the most shifts.");
   if (p.entryMode === 'TIME' && body.preferredShifts?.length) throw bad('This period accepts time ranges rather than shift preferences.');
   if (p.entryMode === 'SHIFT' && body.days?.some((d) => d.ranges.length)) throw bad('This period accepts shift preferences rather than time ranges.');
   for (const d of body.days ?? []) {
@@ -157,7 +158,7 @@ export const availabilityHandlers = [
     const existing = ctx.state.submissions.find((s) => s.availabilityPeriodId === p.id && s.userId === ctx.params.userId);
     const row: Submission = {
       id: existing?.id ?? ctx.newId(), storeId: p.storeId, availabilityPeriodId: p.id, userId: ctx.params.userId,
-      preferredNumShifts: ctx.body.preferredNumShifts ?? null,
+      preferredMinShifts: ctx.body.preferredMinShifts ?? null, preferredMaxShifts: ctx.body.preferredMaxShifts ?? null,
       days: (ctx.body.days ?? []).filter((d) => d.ranges.length).sort((a, b) => a.date.localeCompare(b.date))
         .map((d) => ({ date: d.date, ranges: [...d.ranges].sort((a, b) => a.startTime.localeCompare(b.startTime)) })),
       unavailableDates: [...(ctx.body.unavailableDates ?? [])].sort(),

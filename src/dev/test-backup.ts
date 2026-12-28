@@ -78,7 +78,7 @@ async function addFixture() {
 
   const period = await prisma.availabilityPeriod.create({ data: { storeId, startDate: monday, endDate: new Date(monday.getTime() + 6 * 864e5), entryMode: 'TIME' } });
   fixture.periodId = period.id;
-  const submission = await prisma.userAvailability.create({ data: { storeId, availabilityPeriodId: period.id, userId: bob.id, preferredNumShifts: 3 } });
+  const submission = await prisma.userAvailability.create({ data: { storeId, availabilityPeriodId: period.id, userId: bob.id, preferredMinShifts: 2, preferredMaxShifts: 3 } });
   await prisma.dayAvailability.create({ data: { storeId, userAvailabilityId: submission.id, date: monday, startTime: t('08:00'), endTime: t('17:45') } });
   await prisma.availabilityShiftPreference.create({ data: { storeId, userAvailabilityId: submission.id, dayOfWeek: DayType.MONDAY, shiftTypeId: shiftType.id } });
 }

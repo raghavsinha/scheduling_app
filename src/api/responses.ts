@@ -58,7 +58,7 @@ export const availabilityPeriodResponse = s({
 });
 
 export const userAvailabilityResponse = s({
-  id: uuid, storeId: uuid, availabilityPeriodId: uuid, userId: uuid, preferredNumShifts: z.number().int().nullable(),
+  id: uuid, storeId: uuid, availabilityPeriodId: uuid, userId: uuid, preferredMinShifts: z.number().int().nullable(), preferredMaxShifts: z.number().int().nullable(),
   days: z.array(s({ date, ranges: z.array(s({ startTime: time, endTime: time })) })),
   preferredShifts: z.array(s({ dayOfWeek: day, shiftTypeId: uuid })),
   unavailableDates: z.array(date),
@@ -96,8 +96,9 @@ export const eligibilityResponse = z.array(s({
   ...contact, qualified: z.boolean(), available: z.boolean(), preferred: z.boolean(), overlapping: z.boolean(), eligible: z.boolean(),
   /** Best-fit stars, 0-3 (see get-assignment-eligibility.handler.ts). */
   score: z.number().int().min(0).max(3),
-  /** Shifts a week they asked for; null when they gave no number or didn't answer. */
-  preferredNumShifts: z.number().int().nullable(),
+  /** Shifts a week they asked for, fewest and most; null on a side they left open or when they didn't answer. */
+  preferredMinShifts: z.number().int().nullable(),
+  preferredMaxShifts: z.number().int().nullable(),
   reasons: z.array(z.enum(['NOT_ACTIVE_MEMBER', 'NOT_QUALIFIED', 'OUTSIDE_AVAILABILITY', 'OVERLAPPING_ASSIGNMENT'])),
 }));
 

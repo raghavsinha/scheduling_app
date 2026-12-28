@@ -71,7 +71,7 @@ describe('changing a period (AD-23, AD-24, AD-25)', () => {
   it("locks dates once someone has answered, and closes and reopens (reopening asks everyone again)", async () => {
     const state = seedState();
     const p = addPeriod(state, IDS.teaShop, '2027-01-04', '2027-01-31');
-    addSubmission(state, p.id, IDS.bob, { preferredNumShifts: 3 });
+    addSubmission(state, p.id, IDS.bob, { preferredMinShifts: 3, preferredMaxShifts: 3 });
     const { user } = startApp({ state, signedInAs: 'alice@example.com', path: page });
     const row = await periodRow('4 Jan – 31 Jan');
     await waitFor(() => expect(within(row).getByText('1 of 4')).toBeInTheDocument());
@@ -91,7 +91,7 @@ describe('who has answered (AD-26, AD-27, AD-49a)', () => {
   function bobAnswered() {
     const state = seedState();
     const p = addPeriod(state, IDS.teaShop, '2027-01-04', '2027-01-31');
-    addSubmission(state, p.id, IDS.bob, { preferredNumShifts: 3, preferredShifts: [{ dayOfWeek: 'MONDAY', shiftTypeId: IDS.morning }, { dayOfWeek: 'FRIDAY', shiftTypeId: IDS.morning }] });
+    addSubmission(state, p.id, IDS.bob, { preferredMinShifts: 2, preferredMaxShifts: 4, preferredShifts: [{ dayOfWeek: 'MONDAY', shiftTypeId: IDS.morning }, { dayOfWeek: 'FRIDAY', shiftTypeId: IDS.morning }] });
     return { state, p };
   }
 
@@ -99,7 +99,7 @@ describe('who has answered (AD-26, AD-27, AD-49a)', () => {
     startApp({ state: bobAnswered().state, signedInAs: 'alice@example.com', path: page });
     const submitted = await screen.findByRole('region', { name: 'Submitted' });
     expect(await within(submitted).findByText('Bob Martinez')).toBeInTheDocument();
-    expect(within(submitted).getByText(/wants 3 a week · 2 shifts picked/)).toBeInTheDocument();
+    expect(within(submitted).getByText(/wants 2–4 shifts a week · 2 shifts picked/)).toBeInTheDocument();
     const notYet = screen.getByRole('region', { name: 'Not yet' });
     expect(within(notYet).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
       expect.stringMatching(/^Alice Chen/), expect.stringMatching(/^Carol Patel/), expect.stringMatching(/^David Kim/)]);
@@ -131,7 +131,7 @@ describe('who has answered (AD-26, AD-27, AD-49a)', () => {
     const state = seedState();
     addPeriod(state, IDS.teaShop, '2027-02-01', '2027-02-28');
     const old = addPeriod(state, IDS.teaShop, '2026-12-01', '2026-12-31', 'SHIFT', false);
-    addSubmission(state, old.id, IDS.bob, { preferredNumShifts: 2, unavailableDates: ['2026-12-24', '2026-12-25'] });
+    addSubmission(state, old.id, IDS.bob, { preferredMinShifts: 2, unavailableDates: ['2026-12-24', '2026-12-25'] });
     const scrolled: Element[] = [];
     Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this); };
     const { user } = startApp({ state, signedInAs: 'alice@example.com', path: page });
@@ -142,14 +142,14 @@ describe('who has answered (AD-26, AD-27, AD-49a)', () => {
     const answers = await screen.findByRole('region', { name: '1 Dec – 31 Dec · who has answered' });
     expect(answers).toHaveFocus();
     expect(scrolled).toContain(answers);
-    expect(within(answers).getByText(/wants 2 a week · nothing picked · 2 days off/)).toBeInTheDocument();
+    expect(within(answers).getByText(/wants at least 2 shifts a week · nothing picked · 2 days off/)).toBeInTheDocument();
     expect(await periodRow('1 Dec – 31 Dec')).toHaveAttribute('aria-selected', 'true');
   });
 
   it("lays out everyone's shift picks side by side, under who has answered", async () => {
     const state = seedState();
     const p = addPeriod(state, IDS.teaShop, '2027-01-04', '2027-01-17');
-    addSubmission(state, p.id, IDS.bob, { preferredNumShifts: 3, unavailableDates: ['2027-01-08', '2027-01-05'], preferredShifts: [{ dayOfWeek: 'MONDAY', shiftTypeId: IDS.morning }] });
+    addSubmission(state, p.id, IDS.bob, { preferredMinShifts: 2, preferredMaxShifts: 3, unavailableDates: ['2027-01-08', '2027-01-05'], preferredShifts: [{ dayOfWeek: 'MONDAY', shiftTypeId: IDS.morning }] });
     addSubmission(state, p.id, IDS.carol, {});
     startApp({ state, signedInAs: 'alice@example.com', path: page });
     const table = await screen.findByRole('region', { name: "4 Jan – 17 Jan · everyone's availability" });
@@ -161,7 +161,7 @@ describe('who has answered (AD-26, AD-27, AD-49a)', () => {
     const monday = within(bob.getByRole('group', { name: 'Monday' }));
     expect(monday.getByText('Morning')).toHaveClass('mini-tile', 'on'); // picked, labelled with the shift's name
     expect(within(bob.getByRole('group', { name: 'Tuesday' })).getByText('Morning')).not.toHaveClass('on');
-    expect(bob.getByText('3 a week')).toBeInTheDocument();
+    expect(bob.getByText('2–3 shifts a week')).toBeInTheDocument();
     expect(bob.getByText('Tue 5 Jan, Fri 8 Jan')).toBeInTheDocument(); // the days they can't work, in order
     // Every shift type shows, even for someone not qualified to work it.
     const carol = within(within(table).getByRole('row', { name: 'Carol Patel' }));
@@ -174,12 +174,12 @@ describe('who has answered (AD-26, AD-27, AD-49a)', () => {
   it('shows time-range answers as hours', async () => {
     const state = seedState();
     const p = addPeriod(state, IDS.teaShop, '2027-01-04', '2027-01-17', 'TIME');
-    addSubmission(state, p.id, IDS.bob, { preferredNumShifts: 2, days: [{ date: '2027-01-05', ranges: [{ startTime: '17:00', endTime: '21:00' }] }, { date: '2027-01-04', ranges: [{ startTime: '09:00', endTime: '13:00' }, { startTime: '15:00', endTime: '18:00' }] }] });
+    addSubmission(state, p.id, IDS.bob, { preferredMaxShifts: 2, days: [{ date: '2027-01-05', ranges: [{ startTime: '17:00', endTime: '21:00' }] }, { date: '2027-01-04', ranges: [{ startTime: '09:00', endTime: '13:00' }, { startTime: '15:00', endTime: '18:00' }] }] });
     startApp({ state, signedInAs: 'alice@example.com', path: page });
     const table = await screen.findByRole('region', { name: "4 Jan – 17 Jan · everyone's availability" });
     const bob = within(await within(table).findByRole('row', { name: 'Bob Martinez' }));
     expect(bob.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Mon 4 Jan: 09:00–13:00, 15:00–18:00', 'Tue 5 Jan: 17:00–21:00']);
-    expect(bob.getByText('2 a week')).toBeInTheDocument();
+    expect(bob.getByText('at most 2 shifts a week')).toBeInTheDocument();
     expect(within(table).queryByRole('group', { name: 'Monday' })).not.toBeInTheDocument();
   });
 

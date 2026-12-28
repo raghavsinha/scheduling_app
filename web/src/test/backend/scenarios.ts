@@ -39,9 +39,9 @@ export function addPeriod(state: State, storeId: string, startDate: string, endD
 }
 
 /** Someone's availability for a period, as if they had sent it. */
-export function addSubmission(state: State, periodId: string, userId: string, answer: Partial<Pick<Submission, 'preferredNumShifts' | 'days' | 'preferredShifts' | 'unavailableDates'>>) {
+export function addSubmission(state: State, periodId: string, userId: string, answer: Partial<Pick<Submission, 'preferredMinShifts' | 'preferredMaxShifts' | 'days' | 'preferredShifts' | 'unavailableDates'>>) {
   const p = state.availabilityPeriods.find((x) => x.id === periodId)!;
-  const row: Submission = { id: id('5ab30000'), storeId: p.storeId, availabilityPeriodId: periodId, userId, preferredNumShifts: null, days: [], preferredShifts: [], unavailableDates: [], createdAt: at(), updatedAt: at(), ...answer };
+  const row: Submission = { id: id('5ab30000'), storeId: p.storeId, availabilityPeriodId: periodId, userId, preferredMinShifts: null, preferredMaxShifts: null, days: [], preferredShifts: [], unavailableDates: [], createdAt: at(), updatedAt: at(), ...answer };
   state.submissions.push(row);
   return row;
 }

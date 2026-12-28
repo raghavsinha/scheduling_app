@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { shiftsAWeek } from '@/lib/shifts';
 import type { Member, ShiftType, WorkType } from '@/app/data';
 import { Banner, Button, Field, Select, TextInput } from '@/ui';
 import { personName } from './issues';
@@ -32,7 +33,7 @@ export function SlotPanel({ slot, day, weekDays, people, shifts, roles, issues, 
   const assign = (userId: string | null) => onChange({ userId }, userId ? `Assign ${personName(people, userId)} to ${where}` : `Unassign ${assigned} from ${where}`);
   const load = (userId: string) => weekDays.flatMap((d) => d.assignments).filter((a) => a.userId === userId && a.id !== slot.id).length;
   /** Workload: how many shifts a week they asked for in their availability answer. */
-  const wants = (c: Candidate) => <span className="muted small">{c.preferredNumShifts === null ? 'No preferred number of shifts' : `Prefers ${c.preferredNumShifts} ${c.preferredNumShifts === 1 ? 'shift' : 'shifts'} a week`}</span>;
+  const wants = (c: Candidate) => { const r = shiftsAWeek(c.preferredMinShifts, c.preferredMaxShifts); return <span className="muted small">{r ? `Prefers ${r}` : 'No preferred number of shifts'}</span>; };
   const note = (c: Candidate) => !c.available ? { text: REASONS.OUTSIDE_AVAILABILITY, tone: 'warn' }
     : !c.preferred ? { text: "Didn't pick this shift", tone: 'warn' } : c.score > 0 ? { text: 'Best fit', tone: 'good' } : undefined;
   const saveHours = () => {

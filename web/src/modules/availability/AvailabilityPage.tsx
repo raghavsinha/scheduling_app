@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useStore } from '@/app/store';
+import { shiftsAWeek } from '@/lib/shifts';
 import { sortShiftTypes, useMembers, usePeriods, useShiftTypes, useSubmissions, type Period, type ShiftType, type Submission } from '@/app/data';
 import { errorMessage } from '@/lib/api';
 import { datesBetween, formatDay, formatRange } from '@/lib/dates';
@@ -83,7 +84,7 @@ function PeriodAnswer({ period, userId }: { period: Period; userId: string }) {
 
 function AnswerForm({ period, userId, types, hidden, existing }: { period: Period; userId: string; types: ShiftType[]; hidden: number; existing?: Submission }) {
   const { save, withdraw } = useSubmissionActions(period.id, userId);
-  const [count, setCount] = useState<number | null>(existing?.preferredNumShifts ?? null);
+  const [range, setRange] = useState<Range>(() => ({ min: existing?.preferredMinShifts ?? null, max: existing?.preferredMaxShifts ?? null }));
   const [picks, setPicks] = useState(() => new Set((existing?.preferredShifts ?? []).map((s) => `${s.dayOfWeek}|${s.shiftTypeId}`)));
   const [days, setDays] = useState<SubmissionBody['days']>(() => existing?.days ?? []);
   const [off, setOff] = useState(() => new Set(existing?.unavailableDates ?? []));
@@ -101,8 +102,8 @@ function AnswerForm({ period, userId, types, hidden, existing }: { period: Perio
     const unavailableDates = [...off].sort();
     const staffable = new Set(types.map((t) => t.id)); // drop picks for shifts the person can no longer work
     const body: SubmissionBody = period.entryMode === 'SHIFT'
-      ? { preferredNumShifts: count, days: [], unavailableDates, preferredShifts: [...picks].map((k) => { const [dayOfWeek, shiftTypeId] = k.split('|'); return { dayOfWeek: dayOfWeek as SubmissionBody['preferredShifts'][number]['dayOfWeek'], shiftTypeId }; }).filter((p) => staffable.has(p.shiftTypeId)) }
-      : { preferredNumShifts: count, days: days.filter((d) => d.ranges.length && !off.has(d.date)), unavailableDates, preferredShifts: [] };
+      ? { preferredMinShifts: range.min, preferredMaxShifts: range.max, days: [], unavailableDates, preferredShifts: [...picks].map((k) => { const [dayOfWeek, shiftTypeId] = k.split('|'); return { dayOfWeek: dayOfWeek as SubmissionBody['preferredShifts'][number]['dayOfWeek'], shiftTypeId }; }).filter((p) => staffable.has(p.shiftTypeId)) }
+      : { preferredMinShifts: range.min, preferredMaxShifts: range.max, days: days.filter((d) => d.ranges.length && !off.has(d.date)), unavailableDates, preferredShifts: [] };
     save.mutate(body, { onSuccess: () => setSaved('Availability saved.') });
   };
 
@@ -116,24 +117,51 @@ function AnswerForm({ period, userId, types, hidden, existing }: { period: Perio
           ? <ShiftPicker types={types} hidden={hidden} picks={picks} setPicks={setPicks} readOnly={readOnly} />
           : <TimeRanges period={period} days={days} setDays={setDays} off={off} readOnly={readOnly} />}
         <DaysOffCalendar start={period.startDate} end={period.endDate} off={off} toggle={toggleOff} readOnly={readOnly} />
-        <fieldset className="plain">
-          <legend className="field">Shifts I'd like per week</legend>
-          <div className="row">
-            <Button aria-label="Fewer shifts" disabled={readOnly || !count} onClick={() => setCount((c) => Math.max(0, (c ?? 0) - 1))}>−</Button>
-            <output aria-live="polite" aria-label="Shifts I'd like per week" style={{ minWidth: 90, textAlign: 'center' }}>{count ?? 'No preference'}</output>
-            <Button aria-label="More shifts" disabled={readOnly || (count ?? 0) >= 31} onClick={() => setCount((c) => Math.min(31, (c ?? 0) + 1))}>+</Button>
-            {count !== null && !readOnly && <Button variant="link" onClick={() => setCount(null)}>No preference</Button>}
-          </div>
-        </fieldset>
+        <ShiftRange range={range} setRange={setRange} readOnly={readOnly} />
         {!readOnly && (
           <div className="row">
             <Button type="submit" variant="primary" disabled={save.isPending}>Save availability</Button>
-            {existing && <Button variant="danger" disabled={withdraw.isPending} onClick={() => withdraw.mutate(undefined, { onSuccess: () => { setPicks(new Set()); setDays([]); setOff(new Set()); setCount(null); setSaved('Availability withdrawn.'); } })}>Withdraw</Button>}
+            {existing && <Button variant="danger" disabled={withdraw.isPending} onClick={() => withdraw.mutate(undefined, { onSuccess: () => { setPicks(new Set()); setDays([]); setOff(new Set()); setRange({ min: null, max: null }); setSaved('Availability withdrawn.'); } })}>Withdraw</Button>}
           </div>
         )}
         <p className="muted small">{period.entryMode === 'SHIFT' ? "Tap the shifts you'd like to work. Leaving a day empty means you'd rather not." : 'Add the times you can work on each date. Leave a date empty if you can’t.'} You can change your answer until the period closes.</p>
       </form>
     </Card>
+  );
+}
+
+type Range = { min: number | null; max: number | null };
+
+/**
+ * Shifts a week as a range: "at least" and "at most", each with its own stepper. Either end can be left open.
+ * Moving one end past the other drags the other along, so the range never runs backwards.
+ */
+function ShiftRange({ range, setRange, readOnly }: { range: Range; setRange: (f: (r: Range) => Range) => void; readOnly: boolean }) {
+  const clamp = (n: number) => Math.min(31, Math.max(0, n));
+  const setMin = (n: number) => setRange((r) => ({ min: clamp(n), max: r.max !== null && r.max < n ? clamp(n) : r.max }));
+  const setMax = (n: number) => setRange((r) => ({ max: clamp(n), min: r.min !== null && r.min > n ? clamp(n) : r.min }));
+  const summary = shiftsAWeek(range.min, range.max);
+  const side = (label: string, value: number | null, set: (n: number) => void, start: number, clear: () => void) => (
+    <div className="row" role="group" aria-label={label}>
+      <span className="small" style={{ minWidth: 64 }}>{label}</span>
+      <Button aria-label={`${label}: fewer`} disabled={readOnly || !value} onClick={() => set((value ?? 0) - 1)}>−</Button>
+      <output aria-live="polite" aria-label={label} style={{ minWidth: 48, textAlign: 'center' }}>{value ?? 'Any'}</output>
+      <Button aria-label={`${label}: more`} disabled={readOnly || (value ?? 0) >= 31} onClick={() => set(value === null ? start : value + 1)}>+</Button>
+      {value !== null && !readOnly && <Button variant="link" aria-label={`Clear ${label.toLowerCase()}`} onClick={clear}>Any</Button>}
+    </div>
+  );
+  return (
+    <fieldset className="plain">
+      <legend className="field">Shifts I'd like per week</legend>
+      <div className="stack" style={{ gap: 6 }}>
+        {side('At least', range.min, setMin, 1, () => setRange((r) => ({ ...r, min: null })))}
+        {side('At most', range.max, setMax, Math.max(range.min ?? 1, 1), () => setRange((r) => ({ ...r, max: null })))}
+        <p className="muted small" role="status" aria-label="Shifts I'd like per week">
+          {summary ? `${summary[0].toUpperCase()}${summary.slice(1)}` : 'No preference'}
+          {summary && !readOnly && <> · <Button variant="link" onClick={() => setRange(() => ({ min: null, max: null }))}>No preference</Button></>}
+        </p>
+      </div>
+    </fieldset>
   );
 }
 

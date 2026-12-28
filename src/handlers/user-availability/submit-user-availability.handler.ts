@@ -9,7 +9,9 @@ export interface SubmitUserAvailabilityInput {
   storeId: string;
   availabilityPeriodId: string;
   userId: string;
-  preferredNumShifts?: number | null;
+  /** Shifts a week they'd like: fewest and most. Either may be null. */
+  preferredMinShifts?: number | null;
+  preferredMaxShifts?: number | null;
   days?: DayInput[];
   preferredShifts?: PreferenceInput[];
   /** YYYY-MM-DD dates in the period the person can't work at all. */
@@ -20,9 +22,9 @@ export async function submitUserAvailability(db:DatabaseClient,input:SubmitUserA
   const period=await requireAvailabilityPeriod(db,input.storeId,input.availabilityPeriodId);
   await requireActiveMember(db,input.storeId,input.userId);
   if(!period.isOpen) throw new ValidationError('Availability period is closed.');
-  if(input.preferredNumShifts!==undefined && input.preferredNumShifts!==null && (!Number.isInteger(input.preferredNumShifts) || input.preferredNumShifts<0 || input.preferredNumShifts>31)) {
-    throw new ValidationError('Preferred number of shifts must be a non-negative integer up to 31.');
-  }
+  const min=input.preferredMinShifts ?? null, max=input.preferredMaxShifts ?? null;
+  for(const n of [min,max]) if(n!==null && (!Number.isInteger(n) || n<0 || n>31)) throw new ValidationError('Preferred numbers of shifts must be whole numbers from 0 to 31.');
+  if(min!==null && max!==null && min>max) throw new ValidationError('The fewest shifts can\'t be more than the most shifts.');
   if(period.entryMode===AvailabilityEntryMode.TIME && input.preferredShifts?.length) throw new ValidationError('This period accepts time ranges rather than shift preferences.');
   if(period.entryMode===AvailabilityEntryMode.SHIFT && input.days?.some(d=>d.ranges.length)) throw new ValidationError('This period accepts shift preferences rather than time ranges.');
   const ranges=validateDays(input.days ?? [],period.startDate,period.endDate);
@@ -37,8 +39,8 @@ export async function submitUserAvailability(db:DatabaseClient,input:SubmitUserA
   const row=await db.$transaction(async tx=>{
     const parent=await tx.userAvailability.upsert({
       where:{availabilityPeriodId_userId:{availabilityPeriodId:input.availabilityPeriodId,userId:input.userId}},
-      create:{storeId:input.storeId,availabilityPeriodId:input.availabilityPeriodId,userId:input.userId,preferredNumShifts:input.preferredNumShifts ?? null,unavailableDates},
-      update:{preferredNumShifts:input.preferredNumShifts ?? null,unavailableDates},
+      create:{storeId:input.storeId,availabilityPeriodId:input.availabilityPeriodId,userId:input.userId,preferredMinShifts:min,preferredMaxShifts:max,unavailableDates},
+      update:{preferredMinShifts:min,preferredMaxShifts:max,unavailableDates},
     });
     await tx.dayAvailability.deleteMany({where:{userAvailabilityId:parent.id}});
     await tx.availabilityShiftPreference.deleteMany({where:{userAvailabilityId:parent.id}});

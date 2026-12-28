@@ -24,7 +24,7 @@ describe('seeing periods (EM-01)', () => {
   it('shows a closed period read-only, with what was sent', async () => {
     const state = seedState();
     const p = addPeriod(state, IDS.teaShop, '2026-12-01', '2026-12-31', 'SHIFT', false);
-    addSubmission(state, p.id, IDS.bob, { preferredNumShifts: 2, preferredShifts: [{ dayOfWeek: 'MONDAY', shiftTypeId: IDS.morning }] });
+    addSubmission(state, p.id, IDS.bob, { preferredMinShifts: 2, preferredMaxShifts: 2, preferredShifts: [{ dayOfWeek: 'MONDAY', shiftTypeId: IDS.morning }] });
     startApp({ state, signedInAs: 'bob@example.com', path: page });
     expect(await screen.findByText(/This period is closed. Here's what was sent./)).toBeInTheDocument();
     expect(await morning('Monday')).toHaveAttribute('aria-pressed', 'true');
@@ -41,17 +41,40 @@ describe('shift mode (EM-03, EM-04, EM-05, EM-06)', () => {
     expect(await screen.findByText('4 Jan – 31 Jan · open until an admin closes it')).toBeInTheDocument();
     await user.click(await morning('Monday'));
     await user.click(await morning('Wednesday'));
-    expect(screen.getByRole('status', { name: "Shifts I'd like per week" })).toHaveTextContent('No preference');
-    for (let i = 0; i < 3; i++) await press(user, 'More shifts');
+    const range = () => screen.getByRole('status', { name: "Shifts I'd like per week" });
+    expect(range()).toHaveTextContent('No preference');
+    for (let i = 0; i < 2; i++) await press(user, 'At least: more');
+    expect(range()).toHaveTextContent('At least 2 shifts a week');
+    await press(user, 'At most: more'); // starts at the fewest
+    expect(range()).toHaveTextContent('2 shifts a week');
+    for (let i = 0; i < 2; i++) await press(user, 'At most: more');
+    expect(range()).toHaveTextContent('2–4 shifts a week');
     await press(user, 'Save availability');
     expect(await screen.findByText('Availability saved.')).toBeInTheDocument();
-    expect(mine(state)).toMatchObject({ preferredNumShifts: 3, preferredShifts: [{ dayOfWeek: 'MONDAY', shiftTypeId: IDS.morning }, { dayOfWeek: 'WEDNESDAY', shiftTypeId: IDS.morning }] });
+    expect(mine(state)).toMatchObject({ preferredMinShifts: 2, preferredMaxShifts: 4, preferredShifts: [{ dayOfWeek: 'MONDAY', shiftTypeId: IDS.morning }, { dayOfWeek: 'WEDNESDAY', shiftTypeId: IDS.morning }] });
 
     // Changing it replaces the whole answer.
     await user.click(await morning('Monday'));
     await press(user, 'No preference');
     await press(user, 'Save availability');
-    await waitFor(() => expect(mine(state)).toMatchObject({ preferredNumShifts: null, preferredShifts: [{ dayOfWeek: 'WEDNESDAY', shiftTypeId: IDS.morning }] }));
+    await waitFor(() => expect(mine(state)).toMatchObject({ preferredMinShifts: null, preferredMaxShifts: null, preferredShifts: [{ dayOfWeek: 'WEDNESDAY', shiftTypeId: IDS.morning }] }));
+  });
+
+  it('keeps the range the right way round, and leaves either end open', async () => {
+    const state = seedState();
+    const p = addPeriod(state, IDS.teaShop, '2027-01-04', '2027-01-31');
+    addSubmission(state, p.id, IDS.bob, { preferredMinShifts: 2, preferredMaxShifts: 3 });
+    const { user } = startApp({ state, signedInAs: 'bob@example.com', path: page });
+    const range = async () => screen.findByRole('status', { name: "Shifts I'd like per week" });
+    expect(await range()).toHaveTextContent('2–3 shifts a week'); // the saved answer
+    for (let i = 0; i < 2; i++) await press(user, 'At least: more'); // past the most: it comes along
+    expect(await range()).toHaveTextContent('4 shifts a week');
+    await press(user, 'At most: fewer'); // under the fewest: that comes along too
+    expect(await range()).toHaveTextContent('3 shifts a week');
+    await press(user, 'Clear at least');
+    expect(await range()).toHaveTextContent('At most 3 shifts a week');
+    await press(user, 'Save availability');
+    await waitFor(() => expect(mine(state)).toMatchObject({ preferredMinShifts: null, preferredMaxShifts: 3 }));
   });
 
   it("only offers shifts on the days they run", async () => {

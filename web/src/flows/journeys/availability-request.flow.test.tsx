@@ -37,8 +37,11 @@ it('goes from an open period to answers, a reminder and a closed period', async 
   await go(user, 'My availability');
   await user.click(await morning('Monday'));
   await user.click(await morning('Tuesday'));
-  await press(user, 'More shifts');
-  await press(user, 'More shifts');
+  await press(user, 'At least: more');
+  await press(user, 'At least: more');
+  await press(user, 'At most: more');
+  await press(user, 'At most: more');
+  await press(user, 'At most: more');
   await press(user, 'Save availability');
   await screen.findByText('Availability saved.');
   await signOut(user);
@@ -49,7 +52,7 @@ it('goes from an open period to answers, a reminder and a closed period', async 
   const row = (await screen.findByRole('cell', { name: '4 Jan – 31 Jan' })).closest('tr')!;
   await waitFor(() => expect(within(row).getByText('1 of 4')).toBeInTheDocument());
   const submitted = await screen.findByRole('region', { name: 'Submitted' });
-  expect(await within(submitted).findByText(/wants 2 a week · 2 shifts picked/)).toBeInTheDocument();
+  expect(await within(submitted).findByText(/wants 2–4 shifts a week · 2 shifts picked/)).toBeInTheDocument();
   await press(user, 'Send a reminder to 2 people');
   await screen.findByText('Reminder sent to 2 people.');
   await signOut(user);

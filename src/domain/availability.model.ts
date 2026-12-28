@@ -22,7 +22,9 @@ export interface UserAvailability {
   storeId: UUID;
   availabilityPeriodId: UUID;
   userId: UUID;
-  preferredNumShifts: number | null;
+  /** Shifts a week they'd like: fewest and most; null when they gave no number on that side. */
+  preferredMinShifts: number | null;
+  preferredMaxShifts: number | null;
   days: AvailabilityDay[];
   preferredShifts: PreferredShift[];
   /** Dates (YYYY-MM-DD) the person can't work at all, oldest first. */

@@ -4,7 +4,7 @@ import { useStore } from '@/app/store';
 import { storeKeys, type Submission } from '@/app/data';
 import { unwrap } from '@/lib/api';
 
-export type SubmissionBody = Pick<Submission, 'preferredNumShifts' | 'days' | 'preferredShifts' | 'unavailableDates'>;
+export type SubmissionBody = Pick<Submission, 'preferredMinShifts' | 'preferredMaxShifts' | 'days' | 'preferredShifts' | 'unavailableDates'>;
 
 /** Send (replacing any earlier answer) or withdraw a person's availability for a period. */
 export function useSubmissionActions(availabilityPeriodId: string, userId: string) {

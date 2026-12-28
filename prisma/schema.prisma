@@ -525,7 +525,9 @@ model UserAvailability {
   availabilityPeriodId String @map("availability_period_id") @db.Uuid
   userId               String @map("user_id") @db.Uuid
 
-  preferredNumShifts Int?       @map("preferred_num_shifts")
+  /// Shifts a week they'd like, as a range. Either end may be unset (no preference on that side).
+  preferredMinShifts Int?       @map("preferred_min_shifts")
+  preferredMaxShifts Int?       @map("preferred_max_shifts")
   /// Dates in the period the person can't work at all, whatever the mode.
   unavailableDates   DateTime[] @default([]) @map("unavailable_dates") @db.Date
 

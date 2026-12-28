@@ -32,11 +32,12 @@ export async function getAssignmentEligibility(db:DatabaseClient,input:{storeId:
     // Availability/preference are advisory, not assignment blockers.
     if(!availability.available) reasons.push('OUTSIDE_AVAILABILITY');
     const eligible=hasQualification&&!conflicting;
-    // Stars, one each: prefers this shift; usually works it (2+ times in 8 weeks); still under the shifts they asked for this week.
+    // Stars, one each: prefers this shift; usually works it (2+ times in 8 weeks); still under the most shifts they asked for this week (or the fewest, if they set only that).
+    const cap=submission?.preferredMaxShifts ?? submission?.preferredMinShifts ?? null;
     const score=!eligible||!availability.available?0:
       Number(availability.hasSubmission&&availability.preferred&&(submission?.shiftPreferences.length??0)>0)+
       Number(tally(history,m.userId)>=2)+
-      Number(submission?.preferredNumShifts!=null&&tally(thisWeek,m.userId)<submission.preferredNumShifts);
-    return {userId:m.userId,name:m.user.name,email:m.user.email,phoneNumber:m.user.phoneNumber,qualified:hasQualification,available:availability.available,preferred:availability.preferred,overlapping:conflicting,eligible,score,preferredNumShifts:submission?.preferredNumShifts??null,reasons};
+      Number(cap!==null&&tally(thisWeek,m.userId)<cap);
+    return {userId:m.userId,name:m.user.name,email:m.user.email,phoneNumber:m.user.phoneNumber,qualified:hasQualification,available:availability.available,preferred:availability.preferred,overlapping:conflicting,eligible,score,preferredMinShifts:submission?.preferredMinShifts??null,preferredMaxShifts:submission?.preferredMaxShifts??null,reasons};
   }));
 }

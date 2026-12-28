@@ -209,7 +209,7 @@ As a store member, I want each notification emailed to me, so that I find out wi
 
 ### 4.1 Store administration
 
-#### AD-01 — Rename my store · Backend ready
+#### AD-01 — Rename my store · UI built
 As a store owner, I want to rename my store, so that its name stays accurate.
 
 **Acceptance criteria**
@@ -217,7 +217,7 @@ As a store owner, I want to rename my store, so that its name stays accurate.
 - The new name is trimmed and cannot be empty.
 - Renaming does not change memberships or schedules.
 
-#### AD-01a — Store settings · Backend ready
+#### AD-01a — Store settings · UI built
 As a store admin, I want to set the store's time zone and whether covers need my approval, so that expiry and cover rules match how my store works.
 
 **Acceptance criteria**
@@ -225,7 +225,7 @@ As a store admin, I want to set the store's time zone and whether covers need my
 - The time zone decides "today" for the store: when cover requests expire and which shifts are upcoming.
 - Turning approval on affects covers accepted from then on.
 
-#### AD-02 — Delete an unused store · Backend ready
+#### AD-02 — Delete an unused store · UI built
 As a store owner, I want to remove a store I created by mistake or never used, so that it no longer appears in my store list.
 
 **Acceptance criteria**
@@ -503,7 +503,7 @@ As an admin, I want to archive schedules I no longer need to see, one at a time 
 
 **Acceptance criteria**
 - Archiving only happens when an admin asks; nothing is archived automatically.
-- I can archive or unarchive one schedule, or archive every schedule whose last day is before a date.
+- I can archive or unarchive one schedule, or archive every published schedule whose last day is before a date (drafts are never included).
 - Archived schedules are read-only, hidden from the default list and from employees; unarchiving restores PUBLISHED if it was ever published, otherwise DRAFT.
 
 #### AD-30b — Start a week from a copy · UI built
@@ -734,12 +734,13 @@ As an admin, I want to remind the people who haven't submitted availability, so 
 - Only for an open period; reminds every active member without a submission, or only the people I choose.
 - Each reminder is a notification and an email.
 
-#### AD-49b — Message my staff · Backend ready
-As an admin, I want to write a message to everyone, the admins, the employees or chosen people, so that I can share news through the same channel as alerts.
+#### AD-49b — Message my staff · UI built
+As an admin, I want to write a message to everyone, the admins, the employees, whoever holds chosen work types, or chosen people, so that I can share news through the same channel as alerts.
 
 **Acceptance criteria**
 - The message is a notification and an email for each recipient; replies go to me.
-- The sent list shows each message with its recipients and how many have read or dismissed it.
+- A work-type message reaches every active member qualified for any of the chosen work types (the store's own, not archived), once each; the sender gets no copy.
+- The sent list shows each message with who it went to (the audience, the work types or the people), how many got it, and how many have read it.
 
 ---
 
@@ -1213,6 +1214,8 @@ Each file starts with single-step checks and builds to a full journey. Test name
 | AD-28–AD-30b, AD-33 Schedules | `schedules`: the admin's home; a draft from the default template (lands on it); only Mondays, defaulting to the Monday after the newest schedule; copy a week with its people, anyone no longer qualified left empty; empty days; newest first with weeks, unfilled slots and live revision; availability answers and unfilled-in-drafts counts; delete a draft after confirming; archive a schedule that has ended and unarchive it; a schedule with no weeks; employees can't open it |
 | AD-21–AD-25 Availability periods | `availability-periods`: create opens the period and asks everyone but the admin; overlapping dates refused; edit and delete while nobody has answered; dates locked after the first answer; close keeps answers, reopen asks again |
 | EM-11, EM-13–EM-18 Shift detail and cover requests | `shift-detail`: a shift opened from My shifts with its hours, length and who else is on; a shift that isn't mine; opening a cover to everyone qualified (then "Cover asked" on My shifts); sending it to one qualified coworker (Carol, unqualified, isn't offered); availability warnings that don't block; a shift with unreleased changes can't be sent; the swap offered when the coworker already works that day; trading for a coworker's shift on another day |
+| AD-01, AD-01a, AD-02, AD-30a Store settings | `settings`: the owner renames the store and changes its time zone (the top bar follows); another admin can change the time zone but not the name, and is told who can; employees can't open it; cover approval turns on and off; archiving shows how many published schedules end before the date, asks first, and leaves drafts alone; a store in use can't be deleted and says why; an empty one is deleted and the owner goes back to their stores; only the owner is offered Delete |
+| AD-49b Messages | `messages`: how many each audience reaches, leaving out the sender; a message to everyone qualified as a Teamaker reaches Bob and David, not Carol, and the sent list reads "Teamaker (2)", "0 of 2"; chosen people can be added and taken off; a subject and message are needed; employees can't open it |
 | EM-19–EM-30, AD-46, AD-46a, AD-47 Covers | `covers`: a request sent to me shows on My shifts and accepting moves the shift at once (working copy and released); declining leaves it; the requester sends a declined one to someone else (only qualified people not already asked); opening a directed request to everyone, then cancelling it, with the history kept; a qualified coworker takes an open one; an unqualified one, or one already working that day, is told why and the list refreshes; a swap exchanges both shifts; with approval on, an accepted cover waits for the admin's Approve; a rejection counts as declined; employees get no All tab |
 | EM-08–EM-10 My shifts | `my-shifts`: an employee's home, with each shift's day, hours, shift and role, week by week; only what was published (no drafts, no later edits); nothing coming up; the whole store's week telling my shifts from coworkers' and empty slots, and switching weeks; admins see the published version; the availability nudge while an open period is unanswered, gone once answered. Journey `first-schedule` now ends with Bob finding his new shift on My shifts and the open slot on the store's week |
 | AD-43b Editing the week as text | `builder`: each day its own block by shift and person; adding a person outside the shifts by editing a day as text (with the "Apply will" summary and the Outside template mark); a deleted person's slot stays empty; unknown names flagged and Apply held, rule breaks only warned; editing a single line; adding from a day, hiding a day, switching weeks. `dayText` unit tests: time formats, writing a day, unchanged text, fills, moves, new and removed slots, long-day and role warnings, unclear lines |
@@ -1234,5 +1237,6 @@ Each file starts with single-step checks and builds to a full journey. Test name
 | `first-schedule`: Alice asks for availability; Bob answers; Alice sees "1 of 4", lays out a normal week in Setup and starts a one-week draft from it; in the builder Bob is the starred best fit and gets the slot; Alice publishes with one slot still empty (shown, not enforced); Bob gets the publish notification | Schedules, Availability periods, My availability, Setup, builder, Notifications | AD-21, EM-03, AD-16, AD-17, AD-28, AD-29, AD-31, AD-34, AD-35, AD-41, AD-42 |
 | `availability-request`: Alice opens a period; Bob reads the request on the bell and answers; Alice sees "1 of 4" and reminds the two who haven't answered; David gets the reminder and answers; Alice closes the period; Bob's answer is read-only | Availability periods, Notifications, My availability | AD-21, AD-49, SH-13, EM-01, EM-03, EM-04, AD-26, AD-49a, AD-24, EM-05 |
 | `cover-handover`: Bob asks David to cover his Monday from the shift's page and sees "Waiting for David" on Covers; David follows the banner on My shifts to Covers and accepts; the Monday is on David's week and off Bob's, and Bob's request reads "David took it" | My shifts (3), Shift detail (4), Covers (5) | EM-11, EM-12, EM-14, EM-16, EM-19, EM-21, EM-23 |
+| `message-to-a-role`: Alice writes to the Teamakers; Bob opens it from the bell; Carol, who isn't one, has nothing; Alice's sent list shows 1 of 2 read | Messages (15), Notifications (14) | AD-49b, SH-13 |
 
-Next, as each screen is built (see `FRONTEND_PLAN.md`): SH-10–SH-12 (employees' read-only team and setup views, where a screen needs them), EM-30a (a request that expired or was closed by an admin's edit has its text on Covers, but no flow test yet), AD-01a and AD-30a (settings), AD-49b (messages).
+Next, as each screen is built (see `FRONTEND_PLAN.md`): SH-10–SH-12 (employees' read-only team and setup views, where a screen needs them), EM-30a (a request that expired or was closed by an admin's edit has its text on Covers, but no flow test yet).

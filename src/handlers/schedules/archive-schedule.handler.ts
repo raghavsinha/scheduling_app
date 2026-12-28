@@ -33,7 +33,8 @@ export async function archiveSchedulesBefore(
   const lastMonday = new Date(before);
   lastMonday.setUTCDate(lastMonday.getUTCDate() - 6); // a week starting on or after this ends on or after `before`
   const result = await db.schedule.updateMany({
-    where: { storeId: input.storeId, status: { not: ScheduleStatus.ARCHIVED }, weeks: { some: {}, none: { weekStartDate: { gte: lastMonday } } } },
+    // Published only: a draft that was never released stays visible until someone deals with it.
+    where: { storeId: input.storeId, status: ScheduleStatus.PUBLISHED, weeks: { some: {}, none: { weekStartDate: { gte: lastMonday } } } },
     data: { status: ScheduleStatus.ARCHIVED },
   });
   return { archived: result.count };

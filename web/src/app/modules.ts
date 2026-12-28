@@ -8,6 +8,8 @@ import { availabilityAdminModule } from '@/modules/availability-admin';
 import { availabilityModule } from '@/modules/availability';
 import { shiftsModule } from '@/modules/shifts';
 import { coversModule } from '@/modules/covers';
+import { messagesModule } from '@/modules/messages';
+import { settingsModule } from '@/modules/settings';
 
 /**
  * Every feature in the app. Routes, navigation and top-bar widgets all come from this list:
@@ -21,6 +23,8 @@ export const modules: AppModule[] = [
   setupModule,
   shiftsModule,
   coversModule,
+  messagesModule,
+  settingsModule,
   availabilityModule,
   notificationsModule,
 ];

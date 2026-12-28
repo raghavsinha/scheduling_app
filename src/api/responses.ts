@@ -129,9 +129,9 @@ export const notificationResponse = s({
   state: z.enum(NotificationState), createdAt: timestamp, readAt: timestamp.nullable(),
 });
 
-export const messageAudience = z.enum(['ALL', 'ADMINS', 'EMPLOYEES', 'USERS']);
+export const messageAudience = z.enum(['ALL', 'ADMINS', 'EMPLOYEES', 'USERS', 'WORK_TYPES']);
 export const messageResponse = s({
-  id: uuid, senderUserId: uuid, subject: z.string(), body: z.string(), audience: messageAudience, createdAt: timestamp,
+  id: uuid, senderUserId: uuid, subject: z.string(), body: z.string(), audience: messageAudience, audienceIds: z.array(uuid), createdAt: timestamp,
   recipients: z.number().int(), read: z.number().int(), dismissed: z.number().int(),
 });
 

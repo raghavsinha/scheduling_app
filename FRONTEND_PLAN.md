@@ -27,8 +27,8 @@ Status: **Built** (with flow tests) · **Next** (being built) · **Planned**.
 | 3 | My shifts | `shifts` | `shifts` | Me · everyone (employee home) | `/my-shifts`, `/schedules?released=true` (whole store) | EM-08–EM-12 | Built (EM-11 and EM-12 with screens 4 and 5) |
 | 4 | Shift detail and cover request | `shifts` | `shifts/:assignmentId` | — | `/my-shifts`, `/schedules?released=true`, `/cover-requests/validate`, `POST /cover-requests` | EM-11, EM-13–EM-18 | Built |
 | 5 | Covers | `covers` | `covers` | Me · everyone | `/cover-requests…` (accept, decline, redirect, open, cancel; admins approve, reject) | EM-19–EM-30a, AD-46–AD-47, AD-46a | Built |
-| 13 | Store settings | `settings` | `settings` | Manage · admin | `PATCH /stores/{id}`, `/schedules/archive`, `DELETE /stores/{id}` | AD-01, AD-01a, AD-02, AD-30a | Planned |
-| 15 | Messages | `messages` | `messages` | Manage · admin | `/messages` | AD-49b | Planned |
+| 13 | Store settings | `settings` | `settings` | Manage · admin | `PATCH /stores/{id}`, `/schedules/archive`, `DELETE /stores/{id}` | AD-01, AD-01a, AD-02, AD-30a | Built |
+| 15 | Messages | `messages` | `messages` | Manage · admin | `/messages` | AD-49b | Built |
 | 16 | Alert email | backend | — | — | — | SH-14 | Built (backend) |
 
 ## Build order
@@ -38,7 +38,7 @@ Status: **Built** (with flow tests) · **Next** (being built) · **Planned**.
 3. **Employee availability** (6): real data for the builder. Built, with the first cross-screen journey (`web/src/flows/journeys/`).
 4. **Schedules** (10, 11, 12): the biggest piece. The list (10), the builder (11) and the Review tab (12, with editing as text) are built.
 5. **My shifts, shift detail, covers** (3, 4, 5). Built, with the `cover-handover` journey.
-6. **Settings and messages** (13, 15).
+6. **Settings and messages** (13, 15). Built, with the `message-to-a-role` journey.
 
 Each module ships with its fake-backend routes (`web/src/test/backend/handlers/`), mirroring the real handlers' rules, and a flow test file named after its stories. A phase is pushed when its flow tests pass.
 
@@ -54,5 +54,7 @@ Decided since the wireframe, or simplified for now; each can be revisited.
 - **My shifts:** a banner shows while someone has asked you to cover or swap and leads to Covers; shift cards open the shift detail (4). The store's week is a list of days (phone first), not a grid. Availability has no deadline in the API, so the banner shows the period's dates instead of "open until Fri 9 Jan". The home screen is My shifts for employees; admins keep Schedules.
 - **Shift detail:** built from the released data already loaded (My shifts and the store's week) rather than `GET /assignments/{id}`, which returns the working copy. Only coworkers qualified for the shift are offered. Once a request exists the page shows its status and links to Covers (opened on Mine) to change or cancel it. The "only 2 people are qualified" heads-up isn't built; the preflight's availability warnings are shown instead.
 - **Covers:** tabs For you (asked of me), Mine (sent; send to someone else, open to everyone, cancel), Open (others' open requests to take) and, for admins, All (a status filter, waiting-for-approval first, Approve and Reject). Each card describes the shift from the released schedules and has a History list. After any action, including a refused one, the requests and schedules are fetched again rather than shown optimistically. Not built: a type filter on All (status only), a request's own page (`GET /cover-requests/{id}`; the list already carries events), and turning an open request into a directed one in one step (the card says to cancel, then ask from the shift's page, as EM-29 describes).
+- **Store settings:** the name (owner only; other admins see who can rename it) and time zone (every zone the browser knows) save together; cover approval saves on the tick. Archiving shows how many published schedules end before the date and confirms first; drafts are never included (the API was changed to match). Delete is offered to the owner only and shows the API's reason when the store is in use.
+- **Messages:** To is Everyone, Admins, Employees, Work types (tick any; each shows how many hold it) or Choose people (added from a list, removable chips; the wireframe's type-ahead is a plain select). The button counts who it reaches, leaving out the sender. The sent list shows the audience, work types or people with the count, "read of recipients" and the date; the subject opens the body. Not built: a per-person read list.
 - **Builder editing session** (`modules/schedules/editor.ts`, frontend only): edits change a local copy at once; changed slots save together through the batch endpoint about 0.7 s after editing pauses (at most 3 s while editing continues), one save at a time. New slots get their id in the browser (the batch accepts it), so later edits and undo can refer to them before the save returns. Undo/redo history lives in memory for the page's lifetime. Week changes, publishing and the issue check save everything first.
 - **Issues popup:** the check before Review and publishing is a modal over the page, not a strip at the top.

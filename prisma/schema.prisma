@@ -638,8 +638,10 @@ model Message {
   senderUserId String   @map("sender_user_id") @db.Uuid
   subject      String
   body         String
-  // ALL, ADMINS, EMPLOYEES or USERS (chosen people).
+  // ALL, ADMINS, EMPLOYEES, USERS (chosen people) or WORK_TYPES (everyone qualified for chosen work types).
   audience     String
+  // The chosen people (USERS) or work types (WORK_TYPES); empty otherwise.
+  audienceIds  String[] @default([]) @map("audience_ids") @db.Uuid
   createdAt    DateTime @default(now()) @map("created_at")
 
   store         Store          @relation(fields: [storeId], references: [id])

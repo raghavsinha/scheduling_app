@@ -18,6 +18,7 @@ export type Schedule = ResponseOf<'/stores/{storeId}/schedules', 'get'>[number];
 export type AvailabilityPeriod = ResponseOf<'/stores/{storeId}/availability-periods', 'get'>[number];
 export type Submission = ResponseOf<'/stores/{storeId}/availability-periods/{availabilityPeriodId}/submissions', 'get'>[number];
 export type CoverRequest = ResponseOf<'/stores/{storeId}/cover-requests', 'get'>[number];
+export type Message = Omit<ResponseOf<'/stores/{storeId}/messages', 'get'>[number], 'recipients' | 'read' | 'dismissed'> & { storeId: string };
 export type Notification = ResponseOf<'/stores/{storeId}/notifications', 'get'>[number] & { storeId: string; recipientUserId: string };
 
 export interface State {
@@ -37,6 +38,7 @@ export interface State {
   submissions: Submission[];
   coverRequests: CoverRequest[];
   notifications: Notification[];
+  messages: Message[];
 }
 
 export const DAYS: DayOfWeek[] = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
@@ -79,5 +81,6 @@ export function seedState(): State {
     submissions: [],
     coverRequests: [],
     notifications: [],
+    messages: [],
   };
 }

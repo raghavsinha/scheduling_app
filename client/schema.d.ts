@@ -5028,7 +5028,8 @@ export interface paths {
                             subject: string;
                             body: string;
                             /** @enum {string} */
-                            audience: "ALL" | "ADMINS" | "EMPLOYEES" | "USERS";
+                            audience: "ALL" | "ADMINS" | "EMPLOYEES" | "USERS" | "WORK_TYPES";
+                            audienceIds: string[];
                             /** Format: date-time */
                             createdAt: string;
                             recipients: number;
@@ -5055,8 +5056,9 @@ export interface paths {
                         subject: string;
                         body: string;
                         /** @enum {string} */
-                        audience: "ALL" | "ADMINS" | "EMPLOYEES" | "USERS";
+                        audience: "ALL" | "ADMINS" | "EMPLOYEES" | "USERS" | "WORK_TYPES";
                         userIds?: string[];
+                        workTypeIds?: string[];
                     };
                 };
             };
@@ -5075,7 +5077,8 @@ export interface paths {
                             subject: string;
                             body: string;
                             /** @enum {string} */
-                            audience: "ALL" | "ADMINS" | "EMPLOYEES" | "USERS";
+                            audience: "ALL" | "ADMINS" | "EMPLOYEES" | "USERS" | "WORK_TYPES";
+                            audienceIds: string[];
                             /** Format: date-time */
                             createdAt: string;
                             recipients: number;

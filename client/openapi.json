@@ -14341,10 +14341,19 @@
                       "ALL",
                       "ADMINS",
                       "EMPLOYEES",
-                      "USERS"
+                      "USERS",
+                      "WORK_TYPES"
                     ]
                   },
                   "userIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
+                  "workTypeIds": {
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -14404,8 +14413,17 @@
                         "ALL",
                         "ADMINS",
                         "EMPLOYEES",
-                        "USERS"
+                        "USERS",
+                        "WORK_TYPES"
                       ]
+                    },
+                    "audienceIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      }
                     },
                     "createdAt": {
                       "type": "string",
@@ -14434,6 +14452,7 @@
                     "subject",
                     "body",
                     "audience",
+                    "audienceIds",
                     "createdAt",
                     "recipients",
                     "read",
@@ -14501,8 +14520,17 @@
                           "ALL",
                           "ADMINS",
                           "EMPLOYEES",
-                          "USERS"
+                          "USERS",
+                          "WORK_TYPES"
                         ]
+                      },
+                      "audienceIds": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        }
                       },
                       "createdAt": {
                         "type": "string",
@@ -14531,6 +14559,7 @@
                       "subject",
                       "body",
                       "audience",
+                      "audienceIds",
                       "createdAt",
                       "recipients",
                       "read",

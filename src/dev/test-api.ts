@@ -328,6 +328,9 @@ async function main() {
   await req('employees cannot send messages', 403, 'POST', `${S}/messages`, bob, { subject: 'Hi', body: 'x', audience: 'ALL' });
   const message = await req('admin messages bob', 201, 'POST', `${S}/messages`, alice, { subject: `Hello ${RUN}`, body: 'Please check the fridge.', audience: 'USERS', userIds: [bob] });
   assert(message.recipients === 1, 'One recipient.');
+  const byRole = await req('admin messages everyone qualified as a Teamaker', 201, 'POST', `${S}/messages`, alice, { subject: `Teamakers ${RUN}`, body: 'New recipe.', audience: 'WORK_TYPES', workTypeIds: [teamaker.id] });
+  assert(byRole.recipients > 0 && byRole.audienceIds[0] === teamaker.id, 'Teamakers should get it, and the message should name the work type.');
+  await req('a message to no work types is refused', 400, 'POST', `${S}/messages`, alice, { subject: 'x', body: 'x', audience: 'WORK_TYPES', workTypeIds: [] });
   assert((await req('admin lists sent messages', 200, 'GET', `${S}/messages`, alice)).some((m: any) => m.id === message.id), 'Message should be listed.');
 
   console.log('Archiving and deleting configuration');

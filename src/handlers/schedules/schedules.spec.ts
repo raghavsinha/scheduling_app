@@ -8,6 +8,7 @@ import { removeScheduleWeek } from './remove-schedule-week.handler';
 import { publishSchedule } from './publish-schedule.handler';
 import { deleteSchedule } from './delete-schedule.handler';
 import { createScheduleWeekInternal } from './schedule-generation.utils';
+import { archiveSchedulesBefore } from './archive-schedule.handler';
 
 describe('Schedule handlers', () => {
   let db: MockDatabaseClient;
@@ -112,6 +113,14 @@ describe('Schedule handlers', () => {
     await expect(removeScheduleWeek(db, {
       storeId: 'store-1', scheduleId: 'schedule-1', scheduleWeekId: 'week-1', actorUserId: 'admin-1',
     })).rejects.toBeInstanceOf(ValidationError);
+  });
+  it('archives only published schedules whose last week ends before the date', async () => {
+    db.schedule.updateMany.mockResolvedValue({ count: 2 });
+    expect(await archiveSchedulesBefore(db, { storeId: 'store-1', before: '2027-03-01' })).toEqual({ archived: 2 });
+    expect(db.schedule.updateMany).toHaveBeenCalledWith({
+      where: { storeId: 'store-1', status: ScheduleStatus.PUBLISHED, weeks: { some: {}, none: { weekStartDate: { gte: new Date('2027-02-23T00:00:00.000Z') } } } },
+      data: { status: ScheduleStatus.ARCHIVED },
+    });
   });
   it('does not publish archived schedules', async () => {
     db.storeUser.findUnique.mockResolvedValue(activeAdmin);

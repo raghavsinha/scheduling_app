@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react';
 import type { RouteObject } from 'react-router';
+import type { TabIconName } from './TabIcon';
 
 /** Who sees a nav item. Admins are employees too, so they see 'everyone' items; 'employee' items are for non-admins only. */
 export type Audience = 'everyone' | 'admin' | 'employee';
@@ -11,8 +12,8 @@ export interface NavItem {
   audience: Audience;
   /** Lower comes first. The first item a person can see is their home page in the store. */
   order: number;
-  /** A short glyph for the phone tab bar. */
-  icon?: string;
+  /** Its phone tab bar icon (app/TabIcon.tsx), which animates when tapped. */
+  icon?: TabIconName;
 }
 
 /**

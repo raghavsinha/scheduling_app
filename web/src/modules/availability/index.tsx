@@ -5,5 +5,5 @@ import { AvailabilityPage } from './AvailabilityPage';
 export const availabilityModule: AppModule = {
   id: 'availability',
   storeRoutes: [{ path: 'availability', element: <AvailabilityPage /> }],
-  nav: [{ to: 'availability', label: 'My availability', audience: 'everyone', order: 60, icon: '◷' }],
+  nav: [{ to: 'availability', label: 'My availability', audience: 'everyone', order: 60, icon: 'availability' }],
 };

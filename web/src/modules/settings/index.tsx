@@ -7,6 +7,6 @@ export const settingsModule: AppModule = {
   storeRoutes: [{ path: 'settings', element: <SettingsPage /> }],
   nav: [
     { to: 'settings', label: 'Settings', audience: 'admin', order: 48 },
-    { to: 'settings', label: 'Settings', audience: 'employee', order: 95, icon: '⚙' },
+    { to: 'settings', label: 'Settings', audience: 'employee', order: 95, icon: 'settings' },
   ],
 };

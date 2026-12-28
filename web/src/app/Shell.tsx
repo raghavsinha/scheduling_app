@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import type { AppModule, NavItem } from './types';
 import { useStore } from './store';
@@ -6,6 +6,7 @@ import { useMe } from './me';
 import { useSignOut } from './session';
 import { Button, Select } from '@/ui';
 import { ThemeToggle } from './theme';
+import { TabIcon } from './TabIcon';
 
 /** Nav items the caller may see, in order. Admin-only items come after a divider in the sidebar. */
 export function visibleNav(modules: AppModule[], isAdmin: boolean): NavItem[] {
@@ -36,11 +37,7 @@ export function Shell({ modules }: { modules: AppModule[] }) {
       <main className="main"><div className="page"><Outlet /></div></main>
       {/* Phones get the everyone items as tabs; admins also get Manage, which opens the admin pages. */}
       <nav className="tabbar" aria-label="Tabs">
-        {everyone.slice(0, admin.length ? 4 : 5).map((item) => (
-          <NavLink key={item.to} to={`/stores/${storeId}/${item.to}`} className={({ isActive }) => (isActive ? 'active' : '')}>
-            <span className="icon" aria-hidden>{item.icon ?? '•'}</span>{item.label}
-          </NavLink>
-        ))}
+        {everyone.slice(0, admin.length ? 4 : 5).map((item) => <Tab key={item.to} item={item} />)}
         {admin.length > 0 && <ManageTab items={admin} link={link} />}
       </nav>
     </div>
@@ -48,26 +45,58 @@ export function Shell({ modules }: { modules: AppModule[] }) {
 }
 
 /** The phone tab that opens the admin pages (the sidebar's Manage section, which phones don't show). */
+/** A phone tab; its icon animates each time it's tapped. */
+function Tab({ item }: { item: NavItem }) {
+  const { storeId } = useStore();
+  const [taps, setTaps] = useState(0);
+  return (
+    <NavLink to={`/stores/${storeId}/${item.to}`} className={({ isActive }) => (isActive ? 'active' : '')} onClick={() => setTaps((n) => n + 1)}>
+      {item.icon ? <TabIcon name={item.icon} play={taps} /> : <span className="icon" aria-hidden>•</span>}
+      {item.label}
+    </NavLink>
+  );
+}
+
+/** How long the Manage panel takes to slide away (keep in step with styles.css); it stays on screen until then. */
+export const SHEET_CLOSE_MS = 160;
+
 function ManageTab({ items, link }: { items: NavItem[]; link: (item: NavItem) => ReactElement }) {
   const { storeId } = useStore();
   const { pathname } = useLocation();
-  const [open, setOpen] = useState(false);
+  const [state, setState] = useState<'closed' | 'open' | 'closing'>('closed');
+  const timer = useRef<number>(undefined);
+  const open = state === 'open';
   const here = items.some((item) => pathname.startsWith(`/stores/${storeId}/${item.to}`));
-  useEffect(() => setOpen(false), [pathname]); // picking a page closes it
+  const close = () => {
+    setState((s) => (s === 'open' ? 'closing' : s));
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setState((s) => (s === 'closing' ? 'closed' : s)), SHEET_CLOSE_MS);
+  };
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(close, [pathname]); // picking a page closes it
   useEffect(() => {
     if (!open) return;
-    const close = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-    window.addEventListener('keydown', close);
-    return () => window.removeEventListener('keydown', close);
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, [open]);
   return (
     <>
-      <button type="button" className={`tab ${here ? 'active' : ''}`} aria-expanded={open} aria-controls="manage-sheet" onClick={() => setOpen(!open)}>
-        <span className="icon" aria-hidden>☰</span>Manage
+      <button type="button" className={`tab ${here ? 'active' : ''}`} aria-expanded={open} aria-controls="manage-sheet"
+        onClick={() => (open ? close() : setState('open'))}>
+        {/* Three bars that fold into an X while the panel is open. */}
+        <svg className="icon manage-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden>
+          <g stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <line className="bar top" x1="4" y1="6" x2="20" y2="6" />
+            <line className="bar mid" x1="4" y1="12" x2="20" y2="12" />
+            <line className="bar bot" x1="4" y1="18" x2="20" y2="18" />
+          </g>
+        </svg>
+        Manage
       </button>
-      {open && <>
-        <div className="sheet-backdrop" aria-hidden onClick={() => setOpen(false)} />
-        <nav id="manage-sheet" className="manage-sheet" aria-label="Manage">{items.map(link)}</nav>
+      {state !== 'closed' && <>
+        <div className={`sheet-backdrop ${state}`} aria-hidden onClick={close} />
+        <nav id="manage-sheet" className={`manage-sheet ${state}`} aria-label="Manage">{items.map(link)}</nav>
       </>}
     </>
   );

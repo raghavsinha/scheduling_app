@@ -6,5 +6,5 @@ import { ShiftPage } from './ShiftPage';
 export const shiftsModule: AppModule = {
   id: 'shifts',
   storeRoutes: [{ path: 'shifts', element: <MyShiftsPage /> }, { path: 'shifts/:assignmentId', element: <ShiftPage /> }],
-  nav: [{ to: 'shifts', label: 'My shifts', audience: 'everyone', order: 50, icon: '▦' }],
+  nav: [{ to: 'shifts', label: 'My shifts', audience: 'everyone', order: 50, icon: 'shifts' }],
 };

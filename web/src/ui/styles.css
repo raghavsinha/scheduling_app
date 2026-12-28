@@ -51,6 +51,49 @@
 :root[data-theme='dark'] .week-tab.on .week-x { color: var(--accent-strong); opacity: .7; }
 :root[data-theme='dark'] .modal-backdrop { background: rgba(1, 4, 9, 0.7); }
 
+@keyframes sheet-in { from { opacity: 0; transform: translateY(16px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes sheet-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(12px) scale(.97); } }
+@keyframes item-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes fade-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .manage-sheet, .manage-sheet .navlink, .sheet-backdrop { animation: none !important; }
+  .manage-icon .bar { transition: none; }
+}
+
+/* Phone tab icons: each plays once when tapped (TabIcon.tsx), then rests exactly as drawn. */
+.tab-icon { display: block; margin: 0 auto 2px; overflow: visible; }
+.tab-icon * { transform-box: view-box; }
+.tab-icon.play .bell { transform-origin: 12px 3px; animation: bell-ring 1s ease-in-out; }
+.tab-icon.play .clapper { transform-origin: 12px 3px; animation: clapper-swing 1s ease-in-out 40ms; }
+.tab-icon.play .face { transform-origin: 12px 12px; animation: clock-spin 700ms cubic-bezier(.3, .7, .4, 1); }
+.tab-icon.play .hand-m { transform-origin: 12px 12px; animation: hand-spin 700ms ease-out; }
+.tab-icon.play .track.right { animation: slide-right 1s cubic-bezier(.65, 0, .35, 1); }
+.tab-icon.play .track.left { animation: slide-left 1s cubic-bezier(.65, 0, .35, 1); }
+.tab-icon.play .cal { transform-origin: 12px 21px; animation: cal-hop 600ms ease-out; }
+.tab-icon.play .cell { transform-box: fill-box; transform-origin: center; animation: cell-pop 420ms ease-out backwards; }
+.tab-icon.play .cell:nth-of-type(2) { animation-delay: 80ms; } .tab-icon.play .cell:nth-of-type(3) { animation-delay: 160ms; }
+.tab-icon.play .cell:nth-of-type(4) { animation-delay: 240ms; } .tab-icon.play .cell:nth-of-type(5) { animation-delay: 320ms; }
+.tab-icon.play .cell:nth-of-type(6) { animation-delay: 400ms; }
+.tab-icon.play .gear { transform-origin: 12px 12px; animation: gear-spin 800ms cubic-bezier(.3, 1.5, .5, 1); }
+@keyframes bell-ring {
+  0%, 100% { transform: none; } 10% { transform: rotate(18deg); } 22% { transform: rotate(-16deg); } 34% { transform: rotate(13deg); }
+  46% { transform: rotate(-10deg); } 58% { transform: rotate(7deg); } 70% { transform: rotate(-4deg); } 82% { transform: rotate(2deg); }
+}
+@keyframes clapper-swing {
+  0%, 100% { transform: none; } 10% { transform: rotate(-12deg); } 22% { transform: rotate(12deg); } 34% { transform: rotate(-9deg); }
+  46% { transform: rotate(7deg); } 58% { transform: rotate(-4deg); } 70% { transform: rotate(2deg); }
+}
+@keyframes clock-spin { 0% { transform: none; } 35% { transform: rotate(160deg) scale(1.4); } 100% { transform: rotate(360deg) scale(1); } }
+@keyframes hand-spin { to { transform: rotate(720deg); } }
+/* The arrows travel three icon-widths; the copy that ends where each started makes the stop seamless. */
+@keyframes slide-right { to { transform: translateX(60px); } }
+@keyframes slide-left { to { transform: translateX(-60px); } }
+@keyframes cal-hop { 0%, 100% { transform: none; } 30% { transform: translateY(-2.5px) scale(1.06, .96); } 60% { transform: translateY(.5px) scale(.97, 1.03); } }
+@keyframes cell-pop { 0% { transform: scale(0); } 60% { transform: scale(1.8); } 100% { transform: scale(1); } }
+@keyframes gear-spin { to { transform: rotate(180deg); } }
+@media (prefers-reduced-motion: reduce) { .tab-icon * { animation: none !important; } }
+
 /* Switching themes: a circle grows from the toggle (View Transitions), or the colours fade where that's unsupported. */
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 ::view-transition-new(root) { animation: theme-reveal 500ms ease-in-out; }
@@ -144,7 +187,7 @@ p { margin: 0; }
   .main { padding: 16px 12px; }
   .tabbar { display: flex; position: fixed; bottom: 0; left: 0; right: 0; background: var(--surface); border-top: 1px solid var(--border); z-index: 10; }
   .tabbar a { flex: 1; text-align: center; padding: 8px 4px 10px; font-size: 12px; color: var(--muted); }
-  .tabbar a .icon { display: block; font-size: 18px; }
+  .tabbar a span.icon { display: block; font-size: 18px; }
   .tabbar a.active { color: var(--accent); }
   .tabbar .tab { flex: 1; font: inherit; font-size: 12px; text-align: center; padding: 8px 4px 10px; border: 0; background: none; color: var(--muted); cursor: pointer; }
   .tabbar .tab .icon { display: block; font-size: 18px; }
@@ -152,6 +195,20 @@ p { margin: 0; }
   .sheet-backdrop { position: fixed; inset: 0; background: rgba(1, 4, 9, .35); z-index: 9; }
   .manage-sheet { position: fixed; left: 8px; right: 8px; bottom: 64px; z-index: 11; display: flex; flex-direction: column; gap: 2px; padding: 8px;
     background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: 0 8px 24px rgba(1, 4, 9, .25); }
+  /* The panel rises and fades in from the tab bar, and sinks away on close (SHEET_CLOSE_MS in Shell.tsx). */
+  .manage-sheet { transform-origin: bottom right; animation: sheet-in 220ms cubic-bezier(.2, .9, .3, 1.15); }
+  .manage-sheet.closing { animation: sheet-out 160ms ease-in forwards; }
+  .sheet-backdrop { animation: fade-in 220ms ease-out; }
+  .sheet-backdrop.closing { animation: fade-out 160ms ease-in forwards; }
+  .manage-sheet .navlink { animation: item-in 260ms ease-out backwards; }
+  .manage-sheet .navlink:nth-child(2) { animation-delay: 20ms; } .manage-sheet .navlink:nth-child(3) { animation-delay: 40ms; }
+  .manage-sheet .navlink:nth-child(4) { animation-delay: 60ms; } .manage-sheet .navlink:nth-child(5) { animation-delay: 80ms; }
+  .manage-sheet .navlink:nth-child(6) { animation-delay: 100ms; }
+  .manage-icon { display: block; margin: 0 auto 2px; }
+  .manage-icon .bar { transform-box: fill-box; transform-origin: center; transition: transform 240ms cubic-bezier(.5, 1.4, .6, 1), opacity 160ms ease; }
+  .tab[aria-expanded='true'] .manage-icon .top { transform: translateY(6px) rotate(45deg); }
+  .tab[aria-expanded='true'] .manage-icon .mid { transform: scaleX(0); opacity: 0; }
+  .tab[aria-expanded='true'] .manage-icon .bot { transform: translateY(-6px) rotate(-45deg); }
   .tabbar .manage-sheet a.navlink { flex: none; text-align: left; font-size: 15px; padding: 12px 14px; color: var(--text); }
   .tabbar .manage-sheet a.navlink.active { color: var(--accent-strong); }
   .topbar .btn.link { white-space: nowrap; }

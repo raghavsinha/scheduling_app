@@ -64,23 +64,39 @@ describe('on a phone', () => {
   it('gives admins a Manage tab that opens the admin pages; employees have none', async () => {
     const { user } = startApp({ signedInAs: 'alice@example.com', path: `/stores/${IDS.teaShop}/shifts` });
     const tabs = within(await screen.findByRole('navigation', { name: 'Tabs' }));
+    expect(tabs.getByRole('button', { name: 'Manage' })).toHaveAttribute('aria-expanded', 'false'); // the bars
     await user.click(tabs.getByRole('button', { name: 'Manage' }));
+    expect(tabs.getByRole('button', { name: 'Manage' })).toHaveAttribute('aria-expanded', 'true'); // the X
     const sheet = within(screen.getByRole('navigation', { name: 'Manage' }));
     expect(sheet.getAllByRole('link').map((l) => l.textContent)).toEqual(['Schedules', 'Availability', 'Team', 'Setup', 'Messages', 'Settings']);
     await user.click(sheet.getByRole('link', { name: 'Team' }));
     await waitFor(() => expect(window.location.pathname).toBe(`/stores/${IDS.teaShop}/team`));
-    expect(screen.queryByRole('navigation', { name: 'Manage' })).not.toBeInTheDocument(); // closed after picking
+    await waitFor(() => expect(screen.queryByRole('navigation', { name: 'Manage' })).not.toBeInTheDocument()); // slides away after picking
     expect(tabs.getByRole('button', { name: 'Manage' })).toHaveClass('active'); // you're in Manage
     await user.click(tabs.getByRole('button', { name: 'Manage' }));
     await user.keyboard('{Escape}');
-    expect(screen.queryByRole('navigation', { name: 'Manage' })).not.toBeInTheDocument();
+    expect(tabs.getByRole('button', { name: 'Manage' })).toHaveAttribute('aria-expanded', 'false');
+    await waitFor(() => expect(screen.queryByRole('navigation', { name: 'Manage' })).not.toBeInTheDocument());
   });
 
   it("doesn't give employees a Manage tab", async () => {
     startApp({ signedInAs: 'bob@example.com', path: `/stores/${IDS.teaShop}/shifts` });
     const tabs = within(await screen.findByRole('navigation', { name: 'Tabs' }));
     expect(tabs.queryByRole('button', { name: 'Manage' })).not.toBeInTheDocument();
-    expect(tabs.getAllByRole('link').map((l) => l.textContent)).toEqual(['▦My shifts', '⇄Covers', '◷My availability', '🔔︎Notifications', '⚙Settings']);
+    expect(tabs.getAllByRole('link').map((l) => l.textContent)).toEqual(['My shifts', 'Covers', 'My availability', 'Notifications', 'Settings']);
+  });
+
+  it('plays a tab icon when it is tapped, and again on every tap', async () => {
+    const { user } = startApp({ signedInAs: 'bob@example.com', path: `/stores/${IDS.teaShop}/shifts` });
+    const tabs = within(await screen.findByRole('navigation', { name: 'Tabs' }));
+    const icon = (name: string) => tabs.getByRole('link', { name }).querySelector('svg')!;
+    expect(icon('Notifications')).not.toHaveClass('play'); // resting until tapped
+    await user.click(tabs.getByRole('link', { name: 'Notifications' }));
+    const first = icon('Notifications');
+    expect(first).toHaveClass('tab-icon', 'notifications', 'play');
+    expect(icon('Covers')).not.toHaveClass('play'); // only the one tapped
+    await user.click(tabs.getByRole('link', { name: 'Notifications' }));
+    expect(icon('Notifications')).not.toBe(first); // a fresh element, so the animation starts over
   });
 });
 

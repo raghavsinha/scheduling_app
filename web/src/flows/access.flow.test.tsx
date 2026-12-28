@@ -60,6 +60,30 @@ describe('signing in (SH-01, SH-07)', () => {
   });
 });
 
+describe('on a phone', () => {
+  it('gives admins a Manage tab that opens the admin pages; employees have none', async () => {
+    const { user } = startApp({ signedInAs: 'alice@example.com', path: `/stores/${IDS.teaShop}/shifts` });
+    const tabs = within(await screen.findByRole('navigation', { name: 'Tabs' }));
+    await user.click(tabs.getByRole('button', { name: 'Manage' }));
+    const sheet = within(screen.getByRole('navigation', { name: 'Manage' }));
+    expect(sheet.getAllByRole('link').map((l) => l.textContent)).toEqual(['Schedules', 'Availability', 'Team', 'Setup', 'Messages', 'Settings']);
+    await user.click(sheet.getByRole('link', { name: 'Team' }));
+    await waitFor(() => expect(window.location.pathname).toBe(`/stores/${IDS.teaShop}/team`));
+    expect(screen.queryByRole('navigation', { name: 'Manage' })).not.toBeInTheDocument(); // closed after picking
+    expect(tabs.getByRole('button', { name: 'Manage' })).toHaveClass('active'); // you're in Manage
+    await user.click(tabs.getByRole('button', { name: 'Manage' }));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('navigation', { name: 'Manage' })).not.toBeInTheDocument();
+  });
+
+  it("doesn't give employees a Manage tab", async () => {
+    startApp({ signedInAs: 'bob@example.com', path: `/stores/${IDS.teaShop}/shifts` });
+    const tabs = within(await screen.findByRole('navigation', { name: 'Tabs' }));
+    expect(tabs.queryByRole('button', { name: 'Manage' })).not.toBeInTheDocument();
+    expect(tabs.getAllByRole('link').map((l) => l.textContent)).toEqual(['▦My shifts', '⇄Covers', '◷My availability', '🔔︎Notifications', '⚙Settings']);
+  });
+});
+
 describe('store access (SH-08)', () => {
   it("sends someone back to their own stores when they open a link to a store they aren't in", async () => {
     const state = seedState();

@@ -1,4 +1,5 @@
-import { Link, Navigate, NavLink, Outlet, useNavigate } from 'react-router';
+import { useEffect, useState, type ReactElement } from 'react';
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import type { AppModule, NavItem } from './types';
 import { useStore } from './store';
 import { useMe } from './me';
@@ -33,15 +34,42 @@ export function Shell({ modules }: { modules: AppModule[] }) {
         {everyone.map(link)}
       </nav>
       <main className="main"><div className="page"><Outlet /></div></main>
-      {/* Phones get the everyone items as tabs; admins use a laptop for the rest. */}
+      {/* Phones get the everyone items as tabs; admins also get Manage, which opens the admin pages. */}
       <nav className="tabbar" aria-label="Tabs">
-        {everyone.slice(0, 5).map((item) => (
+        {everyone.slice(0, admin.length ? 4 : 5).map((item) => (
           <NavLink key={item.to} to={`/stores/${storeId}/${item.to}`} className={({ isActive }) => (isActive ? 'active' : '')}>
             <span className="icon" aria-hidden>{item.icon ?? '•'}</span>{item.label}
           </NavLink>
         ))}
+        {admin.length > 0 && <ManageTab items={admin} link={link} />}
       </nav>
     </div>
+  );
+}
+
+/** The phone tab that opens the admin pages (the sidebar's Manage section, which phones don't show). */
+function ManageTab({ items, link }: { items: NavItem[]; link: (item: NavItem) => ReactElement }) {
+  const { storeId } = useStore();
+  const { pathname } = useLocation();
+  const [open, setOpen] = useState(false);
+  const here = items.some((item) => pathname.startsWith(`/stores/${storeId}/${item.to}`));
+  useEffect(() => setOpen(false), [pathname]); // picking a page closes it
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [open]);
+  return (
+    <>
+      <button type="button" className={`tab ${here ? 'active' : ''}`} aria-expanded={open} aria-controls="manage-sheet" onClick={() => setOpen(!open)}>
+        <span className="icon" aria-hidden>☰</span>Manage
+      </button>
+      {open && <>
+        <div className="sheet-backdrop" aria-hidden onClick={() => setOpen(false)} />
+        <nav id="manage-sheet" className="manage-sheet" aria-label="Manage">{items.map(link)}</nav>
+      </>}
+    </>
   );
 }
 

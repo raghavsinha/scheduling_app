@@ -7,6 +7,7 @@ Status: **Built** (with flow tests) · **Next** (being built) · **Planned**.
 ## Navigation
 
 - **Admins, laptop:** left sidebar. *Manage:* Schedules, Availability, Team, Setup, Messages, Settings. *Me:* My shifts, Covers, Availability (my own), Notifications.
+- **Admins, phone:** the four Me tabs plus **Manage**, which opens a panel of the admin pages (closes on picking one, Escape or tapping outside).
 - **Employees, phone:** bottom tabs: Shifts, Covers, Availability, Notifications, Settings (their own name; nav audience `employee`). Top bar: the store menu (switch store, or Create a store), the bell, the dark mode toggle, sign out.
 - Signing in always lands on Your stores, even with one store. Dark mode: `app/theme.tsx` sets `data-theme` on `<html>` (saved choice, else the device's); styles.css swaps the colour tokens. The switch animates (circle reveal via View Transitions, else a colour fade; the icon morphs sun to moon) and ignores presses for the animation plus 300 ms. Reduced motion turns the animations off.
 - A person's home in a store is the first nav item they can see (`order` in each module's nav). Admins land on Schedules once it exists; until then, the first admin page that's built.

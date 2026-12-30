@@ -297,6 +297,9 @@ async function main() {
 
   console.log('Cover requests');
   const C = `${S}/cover-requests`;
+  const candidates = await req('bob sees who can take his Wednesday', 200, 'GET', `${C}/candidates?shiftAssignmentId=${wedShift.id}`, bob);
+  assert(candidates.some((c: any) => c.userId === david) && !candidates.some((c: any) => c.userId === bob), 'David (free) should be listed, never Bob himself.');
+  await req("only the shift's owner can see who can take it", 400, 'GET', `${C}/candidates?shiftAssignmentId=${wedShift.id}`, david);
   const preflight = await req('preflight a directed cover', 200, 'POST', `${C}/validate`, bob,
     { shiftAssignmentId: wedShift.id, requestType: 'COVER', coveringUserId: david });
   assert(preflight.allowed, `Directed cover should be allowed: ${preflight.reasons}`);

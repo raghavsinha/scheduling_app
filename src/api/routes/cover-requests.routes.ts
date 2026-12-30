@@ -2,11 +2,12 @@ import { z } from 'zod';
 import { CoverRequestStatus, CoverRequestType } from '@prisma/client';
 import { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { RouteOptions } from '../app';
-import { coverRequestResponse, coverValidationResponse } from '../responses';
+import { coverCandidatesResponse, coverRequestResponse, coverValidationResponse } from '../responses';
 import { id, storeParams } from '../schemas';
 import { listCoverRequests } from '../../handlers/cover-requests/list-cover-requests.handler';
 import { getCoverRequest } from '../../handlers/cover-requests/get-cover-request.handler';
 import { validateCoverRequest } from '../../handlers/cover-requests/validate-cover-request.handler';
+import { getCoverCandidates } from '../../handlers/cover-requests/get-cover-candidates.handler';
 import { createCoverRequest } from '../../handlers/cover-requests/create-cover-request.handler';
 import { acceptCoverRequest } from '../../handlers/cover-requests/accept-cover-request.handler';
 import { declineCoverRequest } from '../../handlers/cover-requests/decline-cover-request.handler';
@@ -34,6 +35,10 @@ export const coverRequestRoutes: FastifyPluginAsyncZod<RouteOptions> = async (ap
     mode: z.enum(['MY_REQUESTS', 'AVAILABLE', 'ADMIN']).default('MY_REQUESTS'),
     status: z.enum(CoverRequestStatus).optional(), requestType: requestType.optional() }) } },
   async (request) => listCoverRequests(db, { storeId: request.params.storeId, actorUserId: request.actor.userId, ...request.query }));
+
+  // For the shift's owner: who can take it outright (nobody else), and who's suggested.
+  app.get('/cover-requests/candidates', { schema: { response: { 200: coverCandidatesResponse }, params: storeParams, querystring: z.object({ shiftAssignmentId: id }) } },
+    async (request) => getCoverCandidates(db, { storeId: request.params.storeId, requestingUserId: request.actor.userId, ...request.query }));
 
   app.get('/cover-requests/:coverRequestId', { schema: { response: { 200: coverRequestResponse }, params } },
     async (request) => getCoverRequest(db, { ...request.params, actorUserId: request.actor.userId }));

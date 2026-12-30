@@ -154,6 +154,15 @@ describe('Cover request handlers — recovered tests adapted to Batch 5A',()=>{
   db.coverRequest.findMany.mockResolvedValue([full()] as any);
   expect(await listCoverRequests(db,{storeId:'store',actorUserId:'admin',mode:'ADMIN'})).toHaveLength(1);
  });
+ it('lists open shifts only for roles the viewer is qualified for',async()=>{
+  db.storeUser.findUnique.mockResolvedValue(member('target'));
+  db.storeUserWorkType.findMany.mockResolvedValue([{workTypeId:'work'}] as any);
+  db.coverRequest.findMany.mockResolvedValue([]);
+  await listCoverRequests(db,{storeId:'store',actorUserId:'target',mode:'AVAILABLE'});
+  expect(db.storeUserWorkType.findMany).toHaveBeenCalledWith(expect.objectContaining({where:{storeId:'store',userId:'target'}}));
+  expect(db.coverRequest.findMany).toHaveBeenCalledWith(expect.objectContaining({where:expect.objectContaining({
+   status:Status.OPEN,requestType:Type.COVER,requestingUserId:{not:'target'},assignment:{workTypeId:{in:['work']}}})}));
+ });
  it('waits for an admin when the store requires approval, without moving the shift',async()=>{
   db.coverRequest.findFirst.mockResolvedValue(request as any);published();qualified();db.shiftAssignment.findMany.mockResolvedValue([]);done(Status.PENDING_ADMIN);
   db.store.findUniqueOrThrow.mockResolvedValue({id:'store',timeZone:'UTC',coverApprovalRequired:true} as any);
@@ -161,6 +170,30 @@ describe('Cover request handlers — recovered tests adapted to Batch 5A',()=>{
   expect(r.status).toBe(Status.PENDING_ADMIN);
   expect(db.coverRequest.updateMany).toHaveBeenCalledWith(expect.objectContaining({data:{status:Status.PENDING_ADMIN,coveringUserId:'target'}}));
   expect(db.shiftAssignment.update).not.toHaveBeenCalled();
+ });
+ it('sends an open request to everyone qualified who is free that day (availability not considered), and the admins',async()=>{
+  db.coverRequest.findFirst.mockResolvedValue(null);published();qualified();
+  db.coverRequest.create.mockResolvedValue({...request,coveringUserId:null,status:Status.OPEN} as any);done(Status.OPEN);
+  db.shiftAssignment.findUnique.mockResolvedValue({...source,workType:{name:'Teamaker'},scheduleDay:{date}} as any);
+  db.storeUserWorkType.findMany.mockResolvedValue([{userId:'requester'},{userId:'free'},{userId:'busy'},{userId:'away'}] as any);
+  // 'busy' has a published shift that day; 'away' said they can't work then, which doesn't matter here.
+  db.shiftAssignment.findMany.mockImplementation((async(args:any)=>args.where.userId?.in?[{userId:'requester'},{userId:'busy'}]:[]) as any);
+  db.userAvailability.findFirst.mockImplementation((async(args:any)=>args.where.userId==='away'?{unavailableDates:[date]}:null) as any);
+  db.storeUser.findMany.mockImplementation((async(args:any)=>args.where.userType==='ADMIN'?[{userId:'admin'}]:args.where.userId.in.map((userId:string)=>({userId}))) as any);
+  await createCoverRequest(db,{storeId:'store',shiftAssignmentId:'source',requestingUserId:'requester',requestType:Type.COVER});
+  const rows=(db.notification.createMany.mock.calls[0][0] as any).data;
+  expect(rows.map((r:any)=>r.recipientUserId).sort()).toEqual(['admin','away','free']);
+  expect(db.shiftAssignment.findMany).toHaveBeenCalledWith(expect.objectContaining({where:expect.objectContaining({
+   userId:{in:['requester','free','busy','away']},scheduleDay:{date,scheduleWeek:{schedule:{status:ScheduleStatus.PUBLISHED}}}})}));
+ });
+ it("leaves open shifts off the list on a day the viewer already works",async()=>{
+  db.storeUser.findUnique.mockResolvedValue(member('target'));
+  db.storeUserWorkType.findMany.mockResolvedValue([{workTypeId:'work'}] as any);
+  const other=new Date('2031-09-16T00:00:00.000Z');
+  db.coverRequest.findMany.mockResolvedValue([{...full(Status.OPEN),id:'mon',assignment:{scheduleDay:{date}}},{...full(Status.OPEN),id:'tue',assignment:{scheduleDay:{date:other}}}] as any);
+  db.shiftAssignment.findMany.mockResolvedValue([{scheduleDay:{date}}] as any); // target works Monday
+  const list=await listCoverRequests(db,{storeId:'store',actorUserId:'target',mode:'AVAILABLE'});
+  expect(list.map(r=>r.id)).toEqual(['tue']);
  });
  it('notifies the asked employee and the admins when a directed request is sent',async()=>{
   db.coverRequest.findFirst.mockResolvedValue(null);published();qualified();db.shiftAssignment.findMany.mockResolvedValue([]);

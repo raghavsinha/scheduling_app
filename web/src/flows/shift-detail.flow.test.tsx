@@ -1,7 +1,7 @@
 /**
  * One shift: its details and who else is on, then asking for a cover (open or to one person) or a swap,
  * with the preflight's refusals and warnings shown before sending.
- * Stories: EM-11, EM-13 to EM-18 (USER_STORIES.md). Data: the seed (Bob and David are qualified
+ * Stories: EM-11, EM-13 to EM-18, EM-15a (USER_STORIES.md). Data: the seed (Bob and David are qualified
  * Teamakers, Carol isn't; Morning runs 10:00–14:00), plus a published schedule in March 2030.
  */
 import { screen, waitFor, within } from '@testing-library/react';
@@ -50,10 +50,10 @@ describe('asking for a cover (EM-13, EM-15, EM-16)', () => {
   it('opens it to everyone qualified, and shows it on My shifts', async () => {
     const { state, mine } = setup();
     const { user } = startApp({ state, signedInAs: 'bob@example.com', path: `/stores/${IDS.teaShop}/shifts/${mine.id}` });
-    expect(await screen.findByRole('combobox', { name: 'Ask' })).toHaveDisplayValue('Anyone qualified (open request)');
+    expect(await screen.findByRole('combobox', { name: 'Ask' })).toHaveDisplayValue('Anyone qualified and free that day (open request)');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Send request' })).toBeEnabled());
     await press(user, 'Send request');
-    expect(await screen.findByText('Open to everyone qualified. The first to accept takes it.')).toBeInTheDocument();
+    expect(await screen.findByText('Open to everyone qualified and free that day. The first to accept takes it.')).toBeInTheDocument();
     expect(state.coverRequests).toEqual([expect.objectContaining({ shiftAssignmentId: mine.id, status: 'OPEN', requestType: 'COVER', coveringUserId: null })]);
     await user.click(screen.getByRole('link', { name: '← My shifts' }));
     expect(await screen.findByText('Cover asked')).toBeInTheDocument();
@@ -63,7 +63,7 @@ describe('asking for a cover (EM-13, EM-15, EM-16)', () => {
     const { state, mine } = setup();
     const { user } = startApp({ state, signedInAs: 'bob@example.com', path: `/stores/${IDS.teaShop}/shifts/${mine.id}` });
     const ask = await screen.findByRole('combobox', { name: 'Ask' });
-    expect(within(ask).getAllByRole('option').map((o) => o.textContent)).toEqual(['Anyone qualified (open request)', 'Alice Chen', 'David Kim']); // not Carol
+    await waitFor(() => expect(within(ask).getAllByRole('option').map((o) => o.textContent)).toEqual(['Anyone qualified and free that day (open request)', 'Alice Chen', 'David Kim'])); // not Carol
     await user.selectOptions(ask, 'David Kim');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Send request' })).toBeEnabled());
     await press(user, 'Send request');
@@ -71,14 +71,18 @@ describe('asking for a cover (EM-13, EM-15, EM-16)', () => {
     expect(state.coverRequests[0]).toMatchObject({ status: 'PENDING_USER', coveringUserId: IDS.david });
   });
 
-  it("warns, without blocking, when the coworker said they can't or didn't pick it", async () => {
+  it("leaves out a coworker who said they can't work then; a swap with them still works, with a heads-up", async () => {
     const { state, mine } = setup();
     const p = addPeriod(state, IDS.teaShop, '2030-03-04', '2030-03-10');
-    addSubmission(state, p.id, IDS.david, { preferredShifts: [{ dayOfWeek: 'FRIDAY', shiftTypeId: IDS.morning }] });
+    addSubmission(state, p.id, IDS.david, { preferredShifts: [{ dayOfWeek: 'TUESDAY', shiftTypeId: IDS.morning }] }); // Tuesdays only
     const { user } = startApp({ state, signedInAs: 'bob@example.com', path: `/stores/${IDS.teaShop}/shifts/${mine.id}` });
-    await user.selectOptions(await screen.findByRole('combobox', { name: 'Ask' }), 'David Kim');
+    const ask = await screen.findByRole('combobox', { name: 'Ask' });
+    await waitFor(() => expect(within(ask).getAllByRole('option').map((o) => o.textContent)).toEqual(['Anyone qualified and free that day (open request)', 'Alice Chen']));
+    await user.click(screen.getByRole('radio', { name: /Swap it/ }));
+    await user.selectOptions(ask, IDS.david);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'For their shift' }), 'Tue 5 Mar · 10:00 – 14:00 · Morning · Teamaker');
     expect(await screen.findByText(/David didn't pick this shift/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Send request' })).toBeEnabled();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send request' })).toBeEnabled());
   });
 
   it("explains a shift with unreleased changes, and won't send", async () => {
@@ -90,16 +94,60 @@ describe('asking for a cover (EM-13, EM-15, EM-16)', () => {
   });
 });
 
+describe('who can take it, and who is suggested (EM-15a)', () => {
+  /** That week's availability: Alice only does Tuesdays; David does Monday and Tuesday mornings and wants `davidWants` shifts. */
+  function answered(davidWants: { preferredMinShifts?: number | null; preferredMaxShifts?: number | null }) {
+    const setupResult = setup();
+    const p = addPeriod(setupResult.state, IDS.teaShop, '2030-03-04', '2030-03-10');
+    addSubmission(setupResult.state, p.id, IDS.alice, { preferredShifts: [{ dayOfWeek: 'TUESDAY', shiftTypeId: IDS.morning }] });
+    addSubmission(setupResult.state, p.id, IDS.david, { ...davidWants, preferredShifts: ['MONDAY', 'TUESDAY'].map((dayOfWeek) => ({ dayOfWeek: dayOfWeek as 'MONDAY', shiftTypeId: IDS.morning })) });
+    return setupResult;
+  }
+
+  it("lists only who can take it, shows who's suggested on its own, and tapping a suggestion asks them", async () => {
+    const { state, mine } = answered({ preferredMinShifts: 3 }); // David has 1 shift that week: 2 short
+    const { user } = startApp({ state, signedInAs: 'bob@example.com', path: `/stores/${IDS.teaShop}/shifts/${mine.id}` });
+    const panel = await screen.findByRole('region', { name: 'Suggested' });
+    expect(within(panel).getAllByRole('button').map((b) => b.textContent)).toEqual(['David Kim']);
+    // Alice only does Tuesdays, so she isn't offered at all.
+    const ask = screen.getByRole('combobox', { name: 'Ask' });
+    expect(within(ask).getAllByRole('option').map((o) => o.textContent)).toEqual(['Anyone qualified and free that day (open request)', '★ David Kim (suggested)']);
+    expect(screen.queryByText(/Alice/)).not.toBeInTheDocument();
+
+    await user.click(within(panel).getByRole('button', { name: 'David Kim' }));
+    expect(within(panel).getByRole('button', { name: 'David Kim' })).toHaveAttribute('aria-pressed', 'true');
+    expect(ask).toHaveValue(IDS.david);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send request' })).toBeEnabled());
+    await press(user, 'Send request');
+    expect(await screen.findByText('Waiting for David to answer.')).toBeInTheDocument();
+  });
+
+  it('says when nobody is free, leaving the open request', async () => {
+    const { state, mine } = answered({ preferredMaxShifts: 1 }); // David already has his 1
+    startApp({ state, signedInAs: 'bob@example.com', path: `/stores/${IDS.teaShop}/shifts/${mine.id}` });
+    expect(await screen.findByText(/Nobody is free to take it that week/)).toBeInTheDocument();
+    expect(within(screen.getByRole('combobox', { name: 'Ask' })).getAllByRole('option').map((o) => o.textContent)).toEqual(['Anyone qualified and free that day (open request)']);
+    expect(screen.queryByRole('region', { name: 'Suggested' })).not.toBeInTheDocument();
+  });
+
+  it("isn't shown for a swap", async () => {
+    const { state, mine } = answered({ preferredMinShifts: 3 });
+    const { user } = startApp({ state, signedInAs: 'bob@example.com', path: `/stores/${IDS.teaShop}/shifts/${mine.id}` });
+    expect(await screen.findByRole('region', { name: 'Suggested' })).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: /Swap it/ }));
+    expect(screen.queryByRole('region', { name: 'Suggested' })).not.toBeInTheDocument();
+  });
+});
+
 describe('swapping (EM-17, EM-18)', () => {
-  it('offers a swap when the coworker already works that day', async () => {
+  it("swaps with a coworker who works that day (they can't be given it outright, so a cover doesn't list them)", async () => {
     const { state, mine } = setup({ davidMonday: true });
     const { user } = startApp({ state, signedInAs: 'bob@example.com', path: `/stores/${IDS.teaShop}/shifts/${mine.id}` });
-    await user.selectOptions(await screen.findByRole('combobox', { name: 'Ask' }), 'David Kim');
-    expect(await screen.findByText('David already works that day')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Send request' })).toBeDisabled();
-    await press(user, 'Swap instead');
-    expect(screen.getByRole('radio', { name: /Swap it/ })).toBeChecked();
-    expect(screen.getByRole('combobox', { name: 'For their shift' })).toHaveDisplayValue(/^Mon 4 Mar · 10:00 – 14:00/);
+    const ask = await screen.findByRole('combobox', { name: 'Ask' });
+    await waitFor(() => expect(within(ask).getAllByRole('option').map((o) => o.textContent)).toEqual(['Anyone qualified and free that day (open request)', 'Alice Chen']));
+    await user.click(screen.getByRole('radio', { name: /Swap it/ }));
+    await user.selectOptions(ask, IDS.david);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'For their shift' }), 'Mon 4 Mar · 10:00 – 14:00 · Morning · Teamaker');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Send request' })).toBeEnabled());
     await press(user, 'Send request');
     expect(await screen.findByText('You asked for a swap')).toBeInTheDocument();
@@ -110,7 +158,7 @@ describe('swapping (EM-17, EM-18)', () => {
     const { state, mine, davids } = setup();
     const { user } = startApp({ state, signedInAs: 'bob@example.com', path: `/stores/${IDS.teaShop}/shifts/${mine.id}` });
     await user.click(await screen.findByRole('radio', { name: /Swap it/ }));
-    expect(screen.queryByRole('option', { name: 'Anyone qualified (open request)' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Anyone qualified and free that day (open request)' })).not.toBeInTheDocument();
     await user.selectOptions(screen.getByRole('combobox', { name: 'Ask' }), 'David Kim');
     expect(screen.getByRole('button', { name: 'Send request' })).toBeDisabled(); // no shift picked yet
     await user.selectOptions(screen.getByRole('combobox', { name: 'For their shift' }), 'Tue 5 Mar · 10:00 – 14:00 · Morning · Teamaker');

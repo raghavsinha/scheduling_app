@@ -80,6 +80,35 @@ export function validate(ctx: Context, input: Draft) {
   return { allowed: reasons.length === 0, requiresSwap: input.requestType === 'COVER' && target.length > 0, reasons, warnings, sameDayAssignments };
 }
 
+/** Mirrors get-cover-candidates: only who can take the shift outright, and who's suggested, from that week only. */
+function candidates(ctx: Context, shiftAssignmentId: string) {
+  const { state } = ctx; const storeId = ctx.params.storeId; const me = ctx.actor.id;
+  const { a, day } = published(state, storeId, shiftAssignmentId);
+  if (a.userId !== me) throw bad('Requester must own the source assignment.');
+  active(state, storeId, me);
+  const week = state.schedules.flatMap((s) => s.weeks).find((w) => w.days.includes(day))!;
+  const sunday = new Date(`${week.weekStartDate}T00:00:00Z`); sunday.setUTCDate(sunday.getUTCDate() + 6);
+  const end = sunday.toISOString().slice(0, 10);
+  const weekShifts = state.schedules.filter((s) => s.storeId === storeId && s.status === 'PUBLISHED')
+    .flatMap((s) => s.weeks.flatMap((w) => w.days)).filter((d) => d.date >= week.weekStartDate && d.date <= end)
+    .flatMap((d) => d.assignments.map((x) => ({ userId: x.userId, date: d.date })));
+  const rows = state.memberships.filter((m) => m.storeId === storeId && !m.archivedAt && m.userId !== me
+    && state.qualifications.some((q) => q.storeId === storeId && q.userId === m.userId && q.workTypeId === a.workType.id)).map((m) => {
+    const mine = weekShifts.filter((x) => x.userId === m.userId);
+    const { available, sub } = signals(state, storeId, m.userId, day.date, day.dayOfWeek, a);
+    const period = sub && state.availabilityPeriods.find((p) => p.id === sub.availabilityPeriodId);
+    const picks = period?.entryMode === 'SHIFT' ? sub!.preferredShifts : [];
+    const picked = !picks.length || picks.some((p) => p.dayOfWeek === day.dayOfWeek && (!a.shiftType || p.shiftTypeId === a.shiftType.id));
+    const wants = sub?.preferredMinShifts ?? sub?.preferredMaxShifts ?? null;
+    const max = sub?.preferredMaxShifts ?? null;
+    const canTake = !mine.some((x) => x.date === day.date) && available && picked && (max == null || mine.length < max);
+    const short = wants == null ? 0 : wants - mine.length;
+    return { userId: m.userId, name: state.users.find((u) => u.id === m.userId)!.name, canTake, suggested: short >= 2, short };
+  });
+  return rows.filter((c) => c.canTake).sort((x, y) => Number(y.suggested) - Number(x.suggested) || y.short - x.short || x.name.localeCompare(y.name))
+    .map(({ userId, name, suggested }) => ({ userId, name, suggested }));
+}
+
 const person = (state: State, id: string | null) => {
   const u = id ? state.users.find((x) => x.id === id) : undefined;
   return u ? { id: u.id, name: u.name, email: u.email, phoneNumber: u.phoneNumber } : null;
@@ -87,6 +116,7 @@ const person = (state: State, id: string | null) => {
 
 export const coverHandlers = [
   route('post', '/stores/{storeId}/cover-requests/validate', (ctx) => validate(ctx, ctx.body)),
+  route('get', '/stores/{storeId}/cover-requests/candidates', (ctx) => candidates(ctx, ctx.query.get('shiftAssignmentId') ?? '')),
 
   route('post', '/stores/{storeId}/cover-requests', (ctx) => {
     const exists = () => ctx.state.coverRequests.some((r) => r.shiftAssignmentId === ctx.body.shiftAssignmentId && ACTIVE.includes(r.status));
@@ -114,9 +144,16 @@ export const coverHandlers = [
 
   route('get', '/stores/{storeId}/cover-requests', ({ state, params, query, actor }) => {
     const mode = query.get('mode') ?? 'MY_REQUESTS';
+    // Open shifts only for a role I'm qualified for, on a day I don't already work, as list-cover-requests filters them.
+    const myRole = (r: CoverRequest) => {
+      const day = state.schedules.flatMap((s) => s.weeks.flatMap((w) => w.days)).find((d) => d.assignments.some((x) => x.id === r.shiftAssignmentId));
+      const a = day?.assignments.find((x) => x.id === r.shiftAssignmentId);
+      return !!a && state.qualifications.some((q) => q.storeId === params.storeId && q.userId === actor.id && q.workTypeId === a.workType.id)
+        && !sameDay(state, params.storeId, actor.id, day!.date).length;
+    };
     return state.coverRequests.filter((r) => r.storeId === params.storeId && (mode === 'MY_REQUESTS'
       ? r.requestingUserId === actor.id || r.coveringUserId === actor.id
-      : mode === 'AVAILABLE' ? r.status === 'OPEN' && r.requestType === 'COVER' && r.requestingUserId !== actor.id : true))
+      : mode === 'AVAILABLE' ? r.status === 'OPEN' && r.requestType === 'COVER' && r.requestingUserId !== actor.id && myRole(r) : true))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }),
 ];

@@ -52,6 +52,17 @@ export function useCoverPreflight(draft: CoverDraft | null) {
   });
 }
 
+/** For your own shift: who could take it outright, and who's suggested, best first. Advisory only. */
+export function useCoverCandidates(shiftAssignmentId: string) {
+  const api = useApi();
+  const { storeId } = useStore();
+  return useQuery({
+    queryKey: ['cover-candidates', storeId, shiftAssignmentId],
+    queryFn: () => unwrap(api.GET('/stores/{storeId}/cover-requests/candidates', { params: { path: { storeId }, query: { shiftAssignmentId } } })),
+  });
+}
+export type CoverCandidate = NonNullable<ReturnType<typeof useCoverCandidates>['data']>[number];
+
 export function useCoverRequest(coverRequestId: string | undefined) {
   const api = useApi();
   const { storeId } = useStore();

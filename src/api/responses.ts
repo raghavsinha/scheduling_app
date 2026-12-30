@@ -120,6 +120,9 @@ export const coverRequestResponse = s({
   events: z.array(s({ id: uuid, actorUserId: uuid, eventType: z.string(), createdAt: timestamp })),
 });
 
+/** Only those who can take a shift outright, best first (see get-cover-candidates.handler.ts). */
+export const coverCandidatesResponse = z.array(s({ userId: uuid, name: z.string(), suggested: z.boolean() }));
+
 export const coverValidationResponse = s({
   allowed: z.boolean(), requiresSwap: z.boolean(), reasons: z.array(z.string()),
   warnings: z.array(s({ code: z.enum(['OUTSIDE_AVAILABILITY', 'NOT_PREFERRED']), message: z.string() })),

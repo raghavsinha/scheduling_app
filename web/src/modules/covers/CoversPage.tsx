@@ -3,8 +3,9 @@ import { useSearchParams } from 'react-router';
 import { useStore } from '@/app/store';
 import { useMembers, type Member } from '@/app/data';
 import { errorMessage } from '@/lib/api';
-import { formatDay, formatLongDay } from '@/lib/dates';
+import { formatDay, formatLongDay, today } from '@/lib/dates';
 import { Badge, Banner, Button, Empty, Field, Loader, PageHeader, Select } from '@/ui';
+import { useCoverCandidates } from '@/modules/shifts/api';
 import { useCoverActions, useCoverList, useRedirectCheck, useReleasedSchedules, type CoverRequest, type Redirect, type Released } from './api';
 
 type Tab = 'for-you' | 'mine' | 'open' | 'all';
@@ -134,7 +135,7 @@ function OpenCard({ r, ctx }: { r: CoverRequest; ctx: Ctx }) {
   return (
     <Card r={r} ctx={ctx} lead={`${first(r.requester.name)} offers this shift`} error={error}>
       <div className="row"><Button variant="primary" disabled={busy} onClick={() => run(actions.accept, r.id)}>Take it</Button></div>
-      <p className="muted small">First to take it gets it. You need to be qualified and not already working that day.</p>
+      <p className="muted small">First to take it gets it.</p>
     </Card>
   );
 }
@@ -150,7 +151,7 @@ function statusLine(r: CoverRequest) {
   const them = first(r.coveringUser?.name);
   const last = r.events[r.events.length - 1]?.eventType;
   switch (r.status) {
-    case 'OPEN': return 'Anyone qualified can take it.';
+    case 'OPEN': return 'Anyone qualified and free that day can take it.';
     case 'PENDING_USER': return `Waiting for ${them} to answer.`;
     case 'PENDING_ADMIN': return `${them} accepted. Waiting for an admin to approve.`;
     case 'DECLINED': return last === 'REJECTED' ? 'An admin rejected it. Send it to someone else, open it to everyone, or cancel it.' : `${them} declined. Send it to someone else, open it to everyone, or cancel it.`;
@@ -163,49 +164,71 @@ function statusLine(r: CoverRequest) {
 
 function MineCard({ r, ctx }: { r: CoverRequest; ctx: Ctx }) {
   const { actions, error, run, busy } = useAct();
-  const [redirecting, setRedirecting] = useState(false);
+  const [redirecting, setRedirecting] = useState<'COVER' | 'SWAP' | null>(null);
   const directed = r.status === 'PENDING_USER' || r.status === 'DECLINED';
   return (
     <Card r={r} ctx={ctx} badge={badge(r)} status={statusLine(r)} error={error}>
       {UNRESOLVED.includes(r.status) && r.status !== 'PENDING_ADMIN' && !redirecting && (
         <div className="row small">
-          {directed && <Button variant="link" onClick={() => setRedirecting(true)}>Send to someone else</Button>}
+          {directed && <Button variant="link" onClick={() => setRedirecting('COVER')}>Send to someone else</Button>}
+          {directed && <Button variant="link" onClick={() => setRedirecting('SWAP')}>Swap instead</Button>}
           {directed && <Button variant="link" disabled={busy} onClick={() => run(actions.open, r.id)}>Open to everyone</Button>}
           <Button variant="link" className="danger-text" disabled={busy} onClick={() => run(actions.cancel, r.id)}>Cancel request</Button>
         </div>
       )}
-      {redirecting && <RedirectForm r={r} ctx={ctx} onDone={() => setRedirecting(false)} />}
+      {redirecting && <RedirectForm key={redirecting} kind={redirecting} r={r} ctx={ctx} onDone={() => setRedirecting(null)} />}
       {r.status === 'OPEN' && <p className="muted small">Found someone yourself? Cancel this, then ask them from the shift's page.</p>}
     </Card>
   );
 }
 
-/** Send a pending or declined request to a different coworker, as a cover or (if they already work that day) a swap. */
-function RedirectForm({ r, ctx, onDone }: { r: CoverRequest; ctx: Ctx; onDone: () => void }) {
+/**
+ * Pass a pending or declined request on. COVER ("Send to someone else"): only coworkers who can take the shift outright
+ * (the shift page's list), not the person already asked. SWAP ("Swap instead"): any qualified coworker, for one of their upcoming shifts.
+ */
+function RedirectForm({ kind, r, ctx, onDone }: { kind: 'COVER' | 'SWAP'; r: CoverRequest; ctx: Ctx; onDone: () => void }) {
   const actions = useCoverActions();
   const shift = shiftOf(ctx.schedules, r.shiftAssignmentId);
-  const people = ctx.members.filter((m) => m.userId !== ctx.me && m.userId !== r.coveringUserId && !m.archivedAt && (!shift || m.workTypes.some((w) => w.id === shift.workType.id)));
+  const candidates = useCoverCandidates(r.shiftAssignmentId ?? '');
+  const qualified = ctx.members.filter((m) => m.userId !== ctx.me && !m.archivedAt && !!shift && m.workTypes.some((w) => w.id === shift.workType.id));
+  const people = kind === 'COVER'
+    ? (candidates.data ?? []).filter((c) => c.userId !== r.coveringUserId).map((c) => ({ userId: c.userId, label: c.suggested ? `★ ${c.name} (suggested)` : c.name }))
+    : qualified.map((m) => ({ userId: m.userId, label: m.user.name }));
   const [who, setWho] = useState('');
-  const [swapId, setSwapId] = useState<string>();
-  const body: Redirect | null = who ? { coveringUserId: who, requestType: swapId ? 'SWAP' : 'COVER', ...(swapId ? { swapAssignmentId: swapId } : {}) } : null;
+  const [swapId, setSwapId] = useState('');
+  // Their upcoming published shifts, for a swap.
+  const theirs = ctx.schedules.flatMap((s) => s.weeks.flatMap((w) => w.days)).filter((d) => d.date >= today())
+    .flatMap((d) => d.assignments.filter((a) => who && a.userId === who).map((a) => ({ ...a, date: d.date })))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
+  const body: Redirect | null = !who || (kind === 'SWAP' && !swapId) ? null
+    : { coveringUserId: who, requestType: kind, ...(kind === 'SWAP' ? { swapAssignmentId: swapId } : {}) };
   const check = useRedirectCheck(r.shiftAssignmentId, body);
-  const name = first(people.find((m) => m.userId === who)?.user.name);
+  const name = first(ctx.members.find((m) => m.userId === who)?.user.name);
   return (
-    <div className="redirect stack">
-      <Field label="Send to">
-        <Select value={who} onChange={(e) => { setWho(e.target.value); setSwapId(undefined); }}>
+    <div className="redirect stack" role="group" aria-label={kind === 'COVER' ? 'Send to someone else' : 'Swap instead'}>
+      <Field label={kind === 'COVER' ? 'Send to' : 'Swap with'}>
+        <Select value={who} onChange={(e) => { setWho(e.target.value); setSwapId(''); }}>
           <option value="">Choose someone</option>
-          {people.map((m) => <option key={m.userId} value={m.userId}>{m.user.name}</option>)}
+          {people.map((p) => <option key={p.userId} value={p.userId}>{p.label}</option>)}
         </Select>
       </Field>
+      {kind === 'COVER' && candidates.data && (
+        <p className="muted small">{people.length
+          ? 'Only people free to take it are listed: qualified, not working that day, available by what they said for that week, and not already at the most shifts they asked for.'
+          : 'Nobody else is free to take it that week. You can open it to everyone, or swap instead.'}</p>
+      )}
+      {kind === 'SWAP' && who && (
+        <Field label="For their shift">
+          <Select value={swapId} onChange={(e) => setSwapId(e.target.value)}>
+            <option value="">Choose one of {name}'s shifts</option>
+            {theirs.map((a) => <option key={a.id} value={a.id}>{when(a)} · {what(a)}</option>)}
+          </Select>
+        </Field>
+      )}
+      {kind === 'SWAP' && who && !theirs.length && <p className="muted small">{name} has no upcoming shifts to trade.</p>}
       {check.error && <Banner tone="error">{errorMessage(check.error)}</Banner>}
-      {check.data?.requiresSwap ? (
-        <div className="heads-up" role="status">
-          <span><strong>{name} already works that day</strong>, so they can't take it as well. Swap shifts with them instead?</span>
-          <Button onClick={() => setSwapId(check.data!.sameDayAssignments[0].id)}>Swap instead</Button>
-        </div>
-      ) : check.data && !check.data.allowed && <Banner tone="error">{check.data.reasons.join(' ')}</Banner>}
-      {swapId && <p className="small">As a swap: you'd take {name}'s other shift that day.</p>}
+      {check.data && !check.data.allowed && <Banner tone="error">{check.data.reasons.join(' ')}</Banner>}
+      {check.data?.warnings.map((w) => <div key={w.code} className="heads-up" role="status"><span><strong>Heads up:</strong> {w.code === 'OUTSIDE_AVAILABILITY' ? `${name} didn't say they can work then.` : `${name} didn't pick this shift.`}</span></div>)}
       {actions.redirect.error && <Banner tone="error">{errorMessage(actions.redirect.error)}</Banner>}
       <div className="row">
         <Button variant="primary" disabled={!check.data?.allowed || actions.redirect.isPending} onClick={() => body && actions.redirect.mutate({ id: r.id, body }, { onSuccess: onDone })}>Send</Button>

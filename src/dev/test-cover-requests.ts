@@ -3,6 +3,9 @@ import { CoverRequestStatus, CoverRequestType, DayType, ScheduleStatus, UserType
 import { prisma } from '../database/prisma.client';
 import { createCoverRequest } from '../handlers/cover-requests/create-cover-request.handler';
 import { validateCoverRequest } from '../handlers/cover-requests/validate-cover-request.handler';
+import { cancelCoverRequest } from '../handlers/cover-requests/cancel-cover-request.handler';
+import { listCoverRequests } from '../handlers/cover-requests/list-cover-requests.handler';
+import { getCoverCandidates } from '../handlers/cover-requests/get-cover-candidates.handler';
 import { declineCoverRequest } from '../handlers/cover-requests/decline-cover-request.handler';
 import { makeCoverRequestOpen } from '../handlers/cover-requests/make-cover-request-open.handler';
 import { acceptCoverRequest } from '../handlers/cover-requests/accept-cover-request.handler';
@@ -49,6 +52,7 @@ async function main(){
     assert(declined.status===CoverRequestStatus.DECLINED,'Decline failed');
     const opened=await makeCoverRequestOpen(prisma,{storeId:store.id,coverRequestId:directed.id,actorUserId:requester});
     assert(opened.status===CoverRequestStatus.OPEN,'Make-open failed');
+    assert((await listCoverRequests(prisma,{storeId:store.id,actorUserId:target,mode:'AVAILABLE'})).some(x=>x.id===directed.id),'A qualified coworker must see the open request');
     const accepted=await acceptCoverRequest(prisma,{storeId:store.id,coverRequestId:directed.id,actorUserId:target});
     assert(accepted.status===CoverRequestStatus.ACCEPTED,'Accept failed');
     assert((await prisma.shiftAssignment.findUniqueOrThrow({where:{id:first.id}})).userId===target,'One-way transfer failed');
@@ -58,6 +62,19 @@ async function main(){
     assert(!probe.allowed&&probe.requiresSwap,'Same-day rule not enforced');
     assert(probe.sameDayAssignments.some(a=>a.id===third.id),'Same-day candidate not returned');
     console.log('PASS: same-day one-way cover requires swap');
+    const candidates=await getCoverCandidates(prisma,{storeId:store.id,shiftAssignmentId:second.id,requestingUserId:requester});
+    assert(!candidates.some(c=>c.userId===target),'Cover candidates must leave out someone working that day');
+    assert(!candidates.some(c=>c.userId===requester),'Cover candidates must leave out the requester');
+    let refused=false;try{await getCoverCandidates(prisma,{storeId:store.id,shiftAssignmentId:second.id,requestingUserId:target});}catch{refused=true;}
+    assert(refused,'Only the shift owner may list cover candidates');
+    console.log('PASS: cover candidates for the shift owner');
+    // An open request on Tuesday, when the target already works: they neither see it nor hear about it.
+    const busyOpen=await createCoverRequest(prisma,{storeId:store.id,shiftAssignmentId:second.id,requestingUserId:requester,requestType:CoverRequestType.COVER});ids.push(busyOpen.id);
+    assert(!(await listCoverRequests(prisma,{storeId:store.id,actorUserId:target,mode:'AVAILABLE'})).some(x=>x.id===busyOpen.id),'Someone working that day must not see the open request');
+    const heard=(await prisma.notification.findMany({where:{recipientUserId:target,createdAt:{gte:since}}})).some(n=>(n.data as {coverRequestId?:string}|null)?.coverRequestId===busyOpen.id);
+    assert(!heard,'Someone working that day must not be notified of the open request');
+    await cancelCoverRequest(prisma,{storeId:store.id,coverRequestId:busyOpen.id,actorUserId:requester});
+    console.log('PASS: open request skips people already working that day');
     const swap=await createCoverRequest(prisma,{storeId:store.id,shiftAssignmentId:second.id,requestingUserId:requester,coveringUserId:target,requestType:CoverRequestType.SWAP,swapAssignmentId:third.id});ids.push(swap.id);
     const swapped=await acceptCoverRequest(prisma,{storeId:store.id,coverRequestId:swap.id,actorUserId:target});
     assert(swapped.status===CoverRequestStatus.ACCEPTED,'Swap failed');

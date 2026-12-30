@@ -23,6 +23,7 @@ it('moves a shift from Bob to David once David accepts', async () => {
   await signInTo(user, 'bob@example.com');
   await go(user, 'My shifts');
   await user.click(within(await monday()).getByRole('link'));
+  await screen.findByRole('option', { name: 'David Kim' }); // once we know who can take it
   await user.selectOptions(await screen.findByRole('combobox', { name: 'Ask' }), 'David Kim');
   await waitFor(() => expect(screen.getByRole('button', { name: 'Send request' })).toBeEnabled());
   await user.click(screen.getByRole('button', { name: 'Send request' }));

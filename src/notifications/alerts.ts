@@ -1,4 +1,4 @@
-import { CoverRequestType, NotificationType, UserType } from '@prisma/client';
+import { CoverRequestType, NotificationType, ScheduleStatus, UserType } from '@prisma/client';
 import { DatabaseExecutor } from '../database/database-client.type';
 import { Schedule } from '../domain/schedule.model';
 import { localDate, localTime } from '../handlers/shared';
@@ -23,7 +23,7 @@ interface CoverAlertRequest {
 
 /**
  * Who hears about a cover request, by what happened:
- *  - SENT: the person asked (or, for an open request, everyone qualified) and the admins;
+ *  - SENT: the person asked (or, for an open request, everyone qualified who isn't already working that day) and the admins;
  *  - ACCEPTED / PENDING_APPROVAL / DECLINED: the requester and the admins;
  *  - APPROVED / REJECTED (admin decisions): the requester, the person covering and the admins;
  *  - CLOSED (an admin changed the requester's shift): the requester and the person asked.
@@ -47,14 +47,18 @@ export async function coverAlert(db: DatabaseExecutor, input: {
     case 'SENT': {
       let asked: Array<string | null> = [request.coveringUserId];
       if (!request.coveringUserId && request.shiftAssignmentId) {
-        const a = await db.shiftAssignment.findUnique({ where: { id: request.shiftAssignmentId }, select: { workTypeId: true } });
-        asked = a ? (await db.storeUserWorkType.findMany({ where: { storeId: request.storeId, workTypeId: a.workTypeId, membership: { archivedAt: null } }, select: { userId: true } })).map((q) => q.userId) : [];
+        const a = await db.shiftAssignment.findUnique({ where: { id: request.shiftAssignmentId }, select: { workTypeId: true, scheduleDay: { select: { date: true } } } });
+        const qualified = a ? (await db.storeUserWorkType.findMany({ where: { storeId: request.storeId, workTypeId: a.workTypeId, membership: { archivedAt: null } }, select: { userId: true } })).map((q) => q.userId) : [];
+        // Not anyone with a published shift that day: they can't take it (accepting refuses them). Availability isn't considered.
+        const busy = a && qualified.length ? new Set((await db.shiftAssignment.findMany({ where: { storeId: request.storeId, userId: { in: qualified },
+          scheduleDay: { date: a.scheduleDay.date, scheduleWeek: { schedule: { status: ScheduleStatus.PUBLISHED } } } }, select: { userId: true } })).map((x) => x.userId)) : new Set();
+        asked = qualified.filter((id) => !busy.has(id));
       }
       type = NotificationType.COVER_REQUEST_SENT;
       title = `Cover request: ${shift}`;
       body = request.coveringUserId
         ? `${requester} asked ${coverer} to ${swap} ${shift}.`
-        : `${requester} is looking for someone to cover ${shift}. Anyone qualified can take it.`;
+        : `${requester} is looking for someone to cover ${shift}. You're qualified and free that day, so you can take it.`;
       recipients = [...asked.filter((id) => id !== request.requestingUserId), ...admins];
       break;
     }

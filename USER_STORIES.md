@@ -930,9 +930,21 @@ As an employee, I want to offer my shift to eligible coworkers without naming a 
 
 **Acceptance criteria**
 - An open request is a one-way COVER with no selected recipient or swap target and status OPEN.
-- Other active members can discover it in the available-request list.
+- It goes only to active members qualified for the shift's role who don't already have a published shift that day: only they get the notification and see it in the available-request list. Availability isn't considered here. (Admins are still told about every request.) The same applies when a directed request is opened to everyone (EM-27).
 - I remain responsible until another member successfully accepts.
 - The first valid claim wins; if the store requires approval, it then waits for an admin (AD-46a).
+
+#### EM-15a — Only see who can take my shift, and who's suggested · UI built
+As an employee giving a shift away, I want to pick only from coworkers who can actually take it, with the best ones suggested, so that I ask someone likely to say yes.
+
+**Acceptance criteria**
+- For "Give it away", the Ask list holds only coworkers qualified for the shift's role who can take it, judged from that week only (plus the open request, which goes to everyone qualified and free that day, see EM-15):
+  - not working another published shift that day;
+  - available then by that week's availability: not a day off; when answering by time, a range covering the shift; when answering by shifts, that weekday's shift picked (no picks at all, or no answer, counts as free);
+  - not already at the most shifts they asked for that week.
+- Nobody else is shown or sent to the browser, not even as "can't". If nobody can take it, the screen says so; the open request and a swap are still there.
+- A separate ★ Suggested panel lists those who can take it and are at least two shifts short of what they asked for that week (their "at least" number, or their "at most" if that's all they gave). Tapping one picks them. In the Ask list suggested people come first, starred, then the rest by how far short they are.
+- Swaps list every qualified coworker as before and show no suggestions. Only the shift's owner can get the list.
 
 #### EM-16 — Send a directed cover request · UI built
 As an employee, I want to ask a particular coworker to cover my shift, so that they can directly accept or decline it.
@@ -943,7 +955,7 @@ As an employee, I want to ask a particular coworker to cover my shift, so that t
 - Only the intended recipient may accept or decline it.
 - A one-way cover is not allowed if the recipient already has any other published shift on the source date, even when hours do not overlap.
 
-#### EM-17 — Be offered a same-day swap instead of a cover · UI built
+#### EM-17 — Swap with someone who works that day · UI built
 As an employee, I want the app to identify when my intended covering coworker already works that day and offer a swap, so that we can switch shifts without violating the same-day cover rule.
 
 **Acceptance criteria**
@@ -952,6 +964,7 @@ As an employee, I want the app to identify when my intended covering coworker al
 - I can choose an eligible target shift owned by the recipient and revalidate the proposal as a SWAP.
 - Both parties must be qualified for their incoming shifts and must not retain conflicting assignments after the exchange.
 - If no valid swap is possible, the one-way request remains blocked; the user can choose a different recipient or abandon it.
+- Someone who works that day isn't offered for a cover at all (EM-15a, EM-26a), so I choose "Swap it" on the shift page, or "Swap instead" on Covers, for them directly.
 
 #### EM-18 — Propose a swap across different dates · UI built
 As an employee, I want to trade one of my published shifts for a coworker's shift on another day, so that we can agree to a two-way exchange in one transaction.
@@ -977,8 +990,8 @@ As an employee, I want a list of requests I initiated or received, so that I can
 As an employee, I want to browse openly offered shifts, so that I can volunteer to cover extra work.
 
 **Acceptance criteria**
-- The available list shows OPEN covers made by other members of the same store, not my own.
-- The list is discovery, not a guarantee that I qualify for every displayed request.
+- The available list shows OPEN covers made by other members of the same store, not my own, and only for roles I'm qualified for on days I don't already work (availability isn't considered).
+- The list is discovery: I may still be unable to take one (for example, I already work that day), and taking it explains why.
 - I can inspect an open request; accepting rechecks qualifications, same-day and overlap rules.
 
 #### EM-21 — View details and event history of a request · UI built
@@ -1038,6 +1051,14 @@ As an employee, I want to send a pending or declined request to a different cowo
 - The new recipient and requested type/target undergo preflight validation again.
 - The resulting request is PENDING_USER for the new recipient; the previous recipient can no longer respond as the intended recipient.
 - The REDIRECTED event is recorded and no shift moves yet.
+
+#### EM-26a — Send it on, or swap instead, from Covers · UI built
+As an employee whose request is pending or was declined, I want to pass it on only to people who can actually take it, or offer a swap instead, so that I don't send it somewhere it can't land.
+
+**Acceptance criteria**
+- My pending or declined request offers "Send to someone else" and "Swap instead" as separate choices (plus "Open to everyone" and "Cancel request").
+- "Send to someone else" is a one-way cover: it lists only the people EM-15a lists (qualified, not working that day, available by that week's answers, not at their max), minus the person already asked, with suggested people starred first. If nobody else can, it says so.
+- "Swap instead" lists every qualified coworker (including the person already asked) and then one of their upcoming shifts, as on the shift page. Availability shows as a heads-up that doesn't block.
 
 #### EM-27 — Convert a directed request to an open cover · UI built
 As an employee, I want to offer my shift publicly after an individual request is declined or no longer suitable, so that more coworkers can volunteer.
@@ -1245,10 +1266,10 @@ Each file starts with single-step checks and builds to a full journey. Test name
 | AD-16–AD-20 Weekly templates | `setup`: tiles per day and shift saved as requirement counts; days a shift doesn't run; the first template is the default; switch default; archive; employees can't open Setup; a new store set up from empty |
 | AD-28–AD-30b, AD-33 Schedules | `schedules`: the admin's home; a draft from the default template (lands on it); only Mondays, defaulting to the Monday after the newest schedule; copy a week with its people, anyone no longer qualified left empty; empty days; newest first with weeks, unfilled slots and live revision; availability answers and unfilled-in-drafts counts; delete a draft after confirming; archive a schedule that has ended and unarchive it; a schedule with no weeks; employees can't open it |
 | AD-21–AD-25, AD-44 Availability periods | `availability-periods`: create opens the period and asks everyone but the admin; overlapping dates refused; edit (Save and Cancel close it) and delete while nobody has answered; a row click shows a period; everyone's answers side by side, as shift tiles or hours; dates locked after the first answer; close keeps answers, reopen asks again |
-| EM-11, EM-13–EM-18 Shift detail and cover requests | `shift-detail`: a shift opened from My shifts with its hours, length and who else is on; a shift that isn't mine; opening a cover to everyone qualified (then "Cover asked" on My shifts); sending it to one qualified coworker (Carol, unqualified, isn't offered); availability warnings that don't block; a shift with unreleased changes can't be sent; the swap offered when the coworker already works that day; trading for a coworker's shift on another day |
+| EM-11, EM-13–EM-18, EM-15a Shift detail and cover requests | `shift-detail`: a shift opened from My shifts with its hours, length and who else is on; a shift that isn't mine; opening a cover to everyone qualified (then "Cover asked" on My shifts); sending it to one qualified coworker (Carol, unqualified, isn't offered); a coworker who can't work then isn't offered for a cover, and a swap with them shows a heads-up that doesn't block; a shift with unreleased changes can't be sent; swapping with a coworker who works that day (not offered for a cover); trading for a coworker's shift on another day; who can take it (EM-15a): only those who can, the suggested panel and starred first, tapping a suggestion asks them, nobody free, not shown for swaps |
 | AD-01, AD-01a, AD-02, AD-30a Store settings | `settings`: the owner renames the store and changes its time zone (the top bar follows); another admin can change the time zone but not the name, and is told who can; employees can't open it; cover approval turns on and off; archiving shows how many published schedules end before the date, asks first, and leaves drafts alone; a store in use can't be deleted and says why; an empty one is deleted and the owner goes back to their stores; only the owner is offered Delete |
 | AD-49b Messages | `messages`: how many each audience reaches, leaving out the sender; a message to everyone qualified as a Teamaker reaches Bob and David, not Carol, and the sent list reads "Teamaker (2)", "0 of 2"; chosen people can be added and taken off; a subject and message are needed; employees can't open it |
-| EM-19–EM-30, AD-46, AD-46a, AD-47 Covers | `covers`: a request sent to me shows on My shifts and accepting moves the shift at once (working copy and released); declining leaves it; the requester sends a declined one to someone else (only qualified people not already asked); opening a directed request to everyone, then cancelling it, with the history kept; a qualified coworker takes an open one; an unqualified one, or one already working that day, is told why and the list refreshes; a swap exchanges both shifts; with approval on, an accepted cover waits for the admin's Approve; a rejection counts as declined; employees get no All tab |
+| EM-19–EM-30, EM-26a, AD-46, AD-46a, AD-47 Covers | `covers`: a request sent to me shows on My shifts and accepting moves the shift at once (working copy and released); declining leaves it; the requester sends a declined one to someone else (only people who can take it, not the person already asked); nobody else free says so; "Swap instead" as its own choice with any qualified coworker for one of their shifts; opening a directed request to everyone, then cancelling it, with the history kept; a qualified coworker takes an open one; open requests aren't shown to someone unqualified or already working that day, but are shown to someone who said they can't work then; a swap exchanges both shifts; with approval on, an accepted cover waits for the admin's Approve; a rejection counts as declined; employees get no All tab |
 | EM-08–EM-10a My shifts | `my-shifts`: the week in the old spreadsheet layout, in a popup (opens on this week; a column per person and day in their stored colour, filled half-hours, empty slots, the day's note; steps back to the oldest published week by button or arrow key; gaps say nothing is published; schedules for the same week merged); an employee's home, with each shift's day, hours, shift and role, week by week; only what was published (no drafts, no later edits); nothing coming up; the whole store's week telling my shifts from coworkers' and empty slots, and switching weeks; admins see the published version; the availability nudge while an open period is unanswered, gone once answered. Journey `first-schedule` now ends with Bob finding his new shift on My shifts and the open slot on the store's week |
 | AD-43b Editing the week as text | `builder`: each day its own block by shift and person; adding a person outside the shifts by editing a day as text (with the "Apply will" summary and the Outside template mark); a deleted person's slot stays empty; unknown names flagged and Apply held, rule breaks only warned; editing a single line; adding from a day, hiding a day, switching weeks. `dayText` unit tests: time formats, writing a day, unchanged text, fills, moves, new and removed slots, long-day and role warnings, unclear lines |
 | AD-34–AD-43 Editing fast | `builder`: issues in a popup over the Build tab (Escape keeps editing, "Go to Review anyway" goes on); undo and redo with the buttons and the keyboard; copying a person onto another slot keeping its role; picking several slots with Shift+arrows and Ctrl+click, emptying them with Backspace; removing a week, never the last. `editor` unit tests: applying edits, undo, saving only the difference (with client ids), keeping unsaved edits over a fresh copy |

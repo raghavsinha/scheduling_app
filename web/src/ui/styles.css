@@ -423,6 +423,11 @@ a.shift-card:hover { border-color: var(--accent); }
 .choice label { border: 1px solid var(--border); border-radius: 10px; padding: 12px; display: flex; gap: 10px; align-items: flex-start; cursor: pointer; background: var(--surface); }
 .choice label.picked { border: 2px solid var(--accent); padding: 11px; }
 .choice label > span { display: flex; flex-direction: column; gap: 2px; }
+.who-can { display: flex; flex-direction: column; gap: 8px; }
+.who-can h3 { margin: 0; font-size: 14px; font-weight: 500; }
+.who-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.who { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: inherit; font: inherit; cursor: pointer; }
+.who.picked { border: 2px solid var(--accent); padding: 5px 11px; }
 .heads-up { background: var(--warn-soft); color: var(--warn-text); border-radius: 10px; padding: 12px 14px; font-size: 13px; line-height: 1.5; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 
 /* Popups */
